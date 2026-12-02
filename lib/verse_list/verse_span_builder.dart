@@ -2,32 +2,11 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import '../core/highlighting_controller.dart';
 import '../core/app_state.dart';
+import '../ui/widgets/dialogs/dialog_service.dart';
 
 /// Pure helper for generating high-performance, styled [InlineSpan] lists for Quranic verses.
 /// Handles zero-GPU blur hiding for unrecited words, and word gesture binding.
 class VerseSpanBuilder {
-  /// Resolves the word display color, handling zero-GPU blur hiding for unrecited words.
-  static Color resolveWordDisplayColor({
-    required int ayah,
-    required int wordIndex,
-    required HighlightingController controller,
-    required ThemeColors colors,
-    required bool isAutoScrolling,
-    int? surah,
-    bool isBlurEffective = false,
-  }) {
-    if (isAutoScrolling) return colors.text;
-    return QuranInteractionService.resolveWordDisplayColor(
-      ayah: ayah,
-      wordIndex: wordIndex,
-      controller: controller,
-      app: AppState.instance,
-      colors: colors,
-      surah: surah,
-      isBlurEffective: isBlurEffective,
-    );
-  }
-
   /// Builds the complete list of [InlineSpan]s representing an Ayah's text.
   static List<InlineSpan> buildSpans({
     required List<String> words,
@@ -95,12 +74,12 @@ class VerseSpanBuilder {
 
     for (int i = 0; i < words.length; i++) {
       final Color color = needsBlurCheck
-          ? resolveWordDisplayColor(
+          ? QuranInteractionService.resolveWordDisplayColor(
               ayah: ayah,
               wordIndex: i,
               controller: controller,
+              app: app,
               colors: colors,
-              isAutoScrolling: isAutoScrolling,
               surah: surah,
               isBlurEffective: isBlurEffective,
             )

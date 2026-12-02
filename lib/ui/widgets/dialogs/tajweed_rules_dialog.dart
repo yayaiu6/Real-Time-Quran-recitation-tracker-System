@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:quran_tarteel/quran_tarteel.dart' show TajweedConfig;
 import '../../../core/app_state.dart';
-import '../../../core/highlighting_controller.dart';
 import 'dialog_base.dart';
 
 // ══════════════════════════════════════════════════════════════════════════════
@@ -13,19 +13,14 @@ import 'dialog_base.dart';
 /// - Built on [AppDialog] and [DialogTokens] for consistent modal styling.
 /// - Single unified rule column with instant reactive state persistence.
 class TajweedRulesDialog extends StatefulWidget {
-  final HighlightingController? controller;
-
-  const TajweedRulesDialog({super.key, this.controller});
+  const TajweedRulesDialog({super.key});
 
   /// Displays the Tajweed rules dialog modally.
-  static Future<void> show(
-    BuildContext context, {
-    HighlightingController? controller,
-  }) {
+  static Future<void> show(BuildContext context) {
     return showDialog<void>(
       context: context,
       barrierColor: DialogTokens.barrierColor,
-      builder: (_) => TajweedRulesDialog(controller: controller),
+      builder: (_) => const TajweedRulesDialog(),
     );
   }
 
@@ -123,14 +118,12 @@ class _TajweedRulesDialogState extends State<TajweedRulesDialog> {
 
   void _onDone() {
     final app = AppState.instance;
-    app.setTajweedConfig(_config, widget.controller);
+    app.setTajweedConfig(_config);
     if (!_config.isAnyCheckEnabled) {
       app.setMode(AppMode.wordChecker);
-      widget.controller?.setTajweedMode(false);
       app.dismissTajweedBanner();
     } else {
       app.setMode(AppMode.tajweed);
-      widget.controller?.setTajweedMode(true);
       app.showTajweedBanner();
     }
     Navigator.of(context).pop();
@@ -139,7 +132,6 @@ class _TajweedRulesDialogState extends State<TajweedRulesDialog> {
   void _onTurnOff() {
     final app = AppState.instance;
     app.setMode(AppMode.wordChecker);
-    widget.controller?.setTajweedMode(false);
     app.dismissTajweedBanner();
     Navigator.of(context).pop();
   }

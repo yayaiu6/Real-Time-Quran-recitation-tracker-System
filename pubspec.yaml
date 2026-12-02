@@ -4,12 +4,14 @@ publish_to: 'none'
 version: 1.2.0+24
 
 environment:
-  sdk: '>=3.5.0 <4.0.0'
+  sdk: '^3.11.0'
+  flutter: ">=3.44.0"
 
 dependencies:
   flutter:
     sdk: flutter
-  quran_tarteel: ^0.1.0
+  quran_tarteel:
+    path: ../quran_tarteel
   qvp_flutter: ^0.11.0
   url_launcher: ^6.3.2
 
@@ -23,7 +25,9 @@ dependencies:
   super_sliver_list: ^0.4.1
   archive: ^4.0.0
 
-# Dependency overrides removed (Sherpa-ONNX replaced by TajweedFormer V4).
+dependency_overrides:
+  quran_tarteel:
+    path: ../quran_tarteel
 
 dev_dependencies:
   flutter_test:

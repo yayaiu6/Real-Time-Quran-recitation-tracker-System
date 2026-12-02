@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
+import 'package:quran_tarteel/quran_tarteel.dart';
 import 'package:super_sliver_list/super_sliver_list.dart';
 import '../core/highlighting_controller.dart';
 import '../core/app_state.dart';
@@ -12,15 +13,19 @@ import 'verse_row.dart';
 /// auto-scrolling, eye-horizon viewport management, and tactile navigation.
 class VerseListView extends StatefulWidget {
   final HighlightingController controller;
+  final QuranRepository repository;
   final bool isRecording;
   final VoidCallback onToggleRecord;
+  final VoidCallback? onFinalizeEngine;
   final ValueChanged<bool>? onAutoScrollChanged;
 
   const VerseListView({
     super.key,
     required this.controller,
+    required this.repository,
     required this.isRecording,
     required this.onToggleRecord,
+    this.onFinalizeEngine,
     this.onAutoScrollChanged,
   });
 
@@ -48,11 +53,12 @@ class VerseListViewState extends State<VerseListView>
   bool get isAutoScrolling => _isAutoScrolling;
 
   List<QuranVerse> get _displayVerses {
+    if (!widget.repository.isLoaded) return const [];
     if (_cachedDisplayVerses == null ||
         _cachedDisplayVerses!.isEmpty ||
         _cachedDisplayVerses!.first.surah != widget.controller.targetSurah) {
       _cachedDisplayVerses =
-          widget.controller.repository.getSurah(widget.controller.targetSurah);
+          widget.repository.getSurah(widget.controller.targetSurah);
     }
     return _cachedDisplayVerses!;
   }
@@ -99,10 +105,7 @@ class VerseListViewState extends State<VerseListView>
     super.didUpdateWidget(oldWidget);
     if (widget.isRecording && !oldWidget.isRecording) {
       AppState.instance.dismissBanner();
-      final int targetAyah =
-          widget.controller.currentMatchedVerse?.verse.ayah ??
-              widget.controller.activeAyah.value ??
-              1;
+      final int targetAyah = widget.controller.activeAyah.value ?? 1;
       _lastAyah = targetAyah;
       _ensureAyahVisibleSmart(targetAyah);
     }
@@ -334,7 +337,7 @@ class VerseListViewState extends State<VerseListView>
 
   void startAutoScrolling() {
     widget.controller.clearHighlights();
-    widget.controller.finalize();
+    widget.onFinalizeEngine?.call();
     setState(() => _isAutoScrolling = true);
     widget.onAutoScrollChanged?.call(true);
 
@@ -418,13 +421,9 @@ class VerseListViewState extends State<VerseListView>
       _scroll.jumpTo(0);
     }
 
-    await widget.controller.setTargetSurah(newSurah);
+    widget.controller.setTargetSurah(newSurah);
     widget.controller.setManualAyah(newSurah, 1);
-    AppState.instance.saveLastPosition(newSurah, 1);
-    final mappedPage = MushafProvider.instance.getPageForAyah(newSurah, 1);
-    if (mappedPage != null) {
-      AppState.instance.saveMushafPage(mappedPage);
-    }
+    MushafProvider.instance.syncPositionAndPage(newSurah, 1);
 
     if (mounted) {
       setState(() {

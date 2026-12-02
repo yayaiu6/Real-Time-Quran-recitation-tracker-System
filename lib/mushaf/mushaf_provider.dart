@@ -9,8 +9,6 @@ import 'package:path_provider/path_provider.dart';
 import 'package:qvp_flutter/qvp_flutter.dart';
 
 import '../core/app_state.dart';
-import '../core/highlighting_controller.dart'
-    show QuranMetadata, HighlightingController;
 import 'web/mushaf_web_storage.dart'
     if (dart.library.js_interop) 'web/mushaf_web_storage_web.dart'
     as web_storage;
@@ -46,7 +44,7 @@ class MushafProvider {
     padSide: 4,
     lineSpacing: 1.0,
     fillHeight: true,
-    surahFrames: true,
+    surahFrames: false,
   );
 
   QvpEngine? _engine;
@@ -494,6 +492,16 @@ class MushafProvider {
     return _atlas!.pageOf(surah, ayah);
   }
 
+  /// Persists the active coordinate and its mapped Mushaf page together, returning the mapped page.
+  int? syncPositionAndPage(int surah, int ayah) {
+    AppState.instance.saveLastPosition(surah, ayah);
+    final mappedPage = getPageForAyah(surah, ayah);
+    if (mappedPage != null) {
+      AppState.instance.saveMushafPage(mappedPage);
+    }
+    return mappedPage;
+  }
+
   MushafWordRef? getLastWordOnPage(int pageNumber) {
     final page = _pageCache[pageNumber];
     if (page != null && page.words.isNotEmpty) {
@@ -517,36 +525,6 @@ class MushafProvider {
       );
     }
     return null;
-  }
-
-  Future<void> ensureActiveAyahOnCurrentPage({
-    required HighlightingController controller,
-    int? pageNumber,
-  }) async {
-    if (!_isReady) {
-      await loadData();
-    }
-    final page = pageNumber ?? AppState.instance.currentMushafPage.value;
-    final int? activeAyah = controller.activeAyah.value;
-    final int targetSurah = controller.targetSurah != 0
-        ? controller.targetSurah
-        : AppState.instance.lastSurah;
-
-    final bool isOnCurrentPage = activeAyah != null &&
-        isAyahOnPage(pageNumber: page, surah: targetSurah, ayah: activeAyah);
-
-    if (!isOnCurrentPage) {
-      final first = getFirstAyahOnPage(page);
-      if (first != null) {
-        isSyncingSurah = true;
-        try {
-          controller.setManualAyah(first.$1, first.$2);
-          AppState.instance.saveLastPosition(first.$1, first.$2);
-        } finally {
-          isSyncingSurah = false;
-        }
-      }
-    }
   }
 }
 

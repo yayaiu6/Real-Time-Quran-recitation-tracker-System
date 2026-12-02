@@ -122,3 +122,7 @@ packages/recite_quran/native/
 
 # Private offline FFI engine and model weights (Local only; never push to Git)
 offline_engine/
+
+# Quran Lab SDK keys (never commit)
+quranlab*.json
+quranlab-sdk.checked

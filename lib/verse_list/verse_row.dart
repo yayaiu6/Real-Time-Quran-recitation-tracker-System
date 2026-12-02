@@ -5,8 +5,10 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
+import 'package:quran_tarteel/quran_tarteel.dart' show QuranVerse;
 import '../core/app_state.dart';
 import '../core/highlighting_controller.dart';
+import '../ui/widgets/dialogs/dialog_service.dart';
 import 'verse_span_builder.dart';
 
 /// Displays a single Quranic verse (Ayah) with word-by-word highlighting.
@@ -73,92 +75,20 @@ class VerseRow extends StatefulWidget {
     return _quranWords?[(surah << 16) | ayah] ?? const [];
   }
 
-  /// Converts an integer to Eastern Arabic numeral glyphs (e.g. 1 -> '١').
-  static String toArabicDigits(Object number) =>
-      QuranTypography.toArabicDigits(number);
-
-  /// Handles selecting/tapping an Ayah: manual selection, and persisting last position.
-  static Future<void> selectAyah({
-    required int surah,
-    required int ayah,
-    required HighlightingController controller,
-    VoidCallback? onTap,
-  }) =>
-      QuranInteractionService.selectAyah(
-        surah: surah,
-        ayah: ayah,
-        controller: controller,
-        onTap: onTap,
-      );
-
-  /// Determines if an Ayah is active (reciting active, selected, or audio active).
-  static bool isAyahActive({
-    required int surah,
-    required int ayah,
-    required HighlightingController controller,
-    required AppState app,
-    bool isAutoScrolling = false,
-  }) =>
-      isAutoScrolling ? false : controller.isAyahActive(surah, ayah);
-
-  /// Handles tapping a Quranic word:
-  /// - When not recording: any word tap (including yellow words) requires selecting the Ayah first.
-  /// - When recording: yellow words open Tajweed dialog, and words play audio, without selecting Ayah.
-  static void handleWordTap({
-    required BuildContext context,
-    required int surah,
-    required int ayah,
-    required int wordIndex,
-    required String wordText,
-    required HighlightingController controller,
-    required bool isAutoScrolling,
-    bool isRecording = false,
-    VoidCallback? onWordErrorTap,
-    VoidCallback? onAyahTap,
-  }) {
-    if (isAutoScrolling) return;
-    QuranInteractionService.handleWordTap(
-      context: context,
-      surah: surah,
-      ayah: ayah,
-      wordIndex: wordIndex,
-      wordText: wordText,
-      controller: controller,
-      isRecording: isRecording,
-      onWordErrorTap: onWordErrorTap,
-      onAyahTap: onAyahTap,
-    );
-  }
-
-  /// Generates the active Ayah gold border without background band.
-  static BoxDecoration activeAyahBorderDecoration({
-    required bool isActive,
-    required AppState app,
-    double borderRadius = 10,
-  }) {
-    final palette = QuranHighlightPalette.fromTheme(
-      colors: app.colors,
-      isDark: app.isDarkMode,
-    );
-    return BoxDecoration(
-      borderRadius: BorderRadius.circular(borderRadius),
-      border: Border.all(
-        color: isActive ? palette.activeAyahBorder : Colors.transparent,
-        width: 1.0,
-      ),
-    );
-  }
-
   @override
   State<VerseRow> createState() => _VerseRowState();
 }
 
 class _VerseRowState extends State<VerseRow> {
   /// Words for this verse loaded strictly from assets/quran_words.json.
-  List<String> get _words => VerseRow.getWordsForAyah(
-        widget.verse.surah,
-        widget.verse.ayah,
-      );
+  List<String> get _words {
+    final list = VerseRow.getWordsForAyah(
+      widget.verse.surah,
+      widget.verse.ayah,
+    );
+    if (list.isNotEmpty) return list;
+    return widget.verse.phonemeWords;
+  }
 
   /// Cached fingerprint — only rebuilds when visual state changes.
   int _lastFingerprint = -1;
@@ -183,11 +113,6 @@ class _VerseRowState extends State<VerseRow> {
   @override
   void initState() {
     super.initState();
-    if (VerseRow._quranWords == null) {
-      VerseRow.ensureWordsLoaded().then((_) {
-        if (mounted) setState(() {});
-      });
-    }
     widget.controller.activeAyah.addListener(_onActiveAyahChanged);
     AppState.instance.blurModeNotifier.addListener(_onStateChanged);
     AppState.instance.fontSizeNotifier.addListener(_onFontSizeChanged);
@@ -452,13 +377,8 @@ class _VerseRowState extends State<VerseRow> {
     final surah = widget.verse.surah;
     final bool isSelected =
         !widget.isAutoScrolling && ctrl.activeAyah.value == ayah;
-    final bool isActive = VerseRow.isAyahActive(
-      surah: surah,
-      ayah: ayah,
-      controller: ctrl,
-      app: app,
-      isAutoScrolling: widget.isAutoScrolling,
-    );
+    final bool isActive =
+        !widget.isAutoScrolling && ctrl.isAyahActive(surah, ayah);
     final bool isCompleted = ctrl.completedAyahs.contains(ayah);
 
     int hash = isActive ? 1 : 0;
@@ -544,54 +464,50 @@ class _VerseRowState extends State<VerseRow> {
     final words = _words;
     final surah = widget.verse.surah;
     final ayah = widget.verse.ayah;
-    final bool isActive = VerseRow.isAyahActive(
-      surah: surah,
-      ayah: ayah,
-      controller: widget.controller,
-      app: app,
-      isAutoScrolling: widget.isAutoScrolling,
-    );
+    final ctrl = widget.controller;
+    final bool isActive =
+        !widget.isAutoScrolling && ctrl.isAyahActive(surah, ayah);
     final bool hasHighlights = isActive ||
         (widget.isRecording && isActive) ||
-        widget.controller.completedAyahsFor(surah).contains(ayah) ||
-        widget.controller.hasAyahHighlights(surah, ayah);
+        ctrl.completedAyahsFor(surah).contains(ayah) ||
+        ctrl.hasAyahHighlights(surah, ayah);
 
     if (_cachedSpans == null) {
       _disposeRecognizers();
       _cachedSpans = VerseSpanBuilder.buildSpans(
         words: words,
-        ayah: widget.verse.ayah,
-        surah: widget.verse.surah,
+        ayah: ayah,
+        surah: surah,
         isActive: isActive,
         isAutoScrolling: widget.isAutoScrolling,
         isRecording: widget.isRecording,
-        controller: widget.controller,
+        controller: ctrl,
         app: app,
         colors: c,
         recognizersSink: _recognizers,
         onWordErrorTap: (ayah, wordIdx, word) {
-          VerseRow.handleWordTap(
+          if (widget.isAutoScrolling) return;
+          QuranInteractionService.handleWordTap(
             context: context,
-            surah: widget.verse.surah,
+            surah: surah,
             ayah: ayah,
             wordIndex: wordIdx,
             wordText: word,
-            controller: widget.controller,
-            isAutoScrolling: widget.isAutoScrolling,
+            controller: ctrl,
             isRecording: widget.isRecording,
             onWordErrorTap: widget.onWordErrorTap,
             onAyahTap: widget.onTap,
           );
         },
         onWordTap: (ayah, wordIdx) {
-          VerseRow.handleWordTap(
+          if (widget.isAutoScrolling) return;
+          QuranInteractionService.handleWordTap(
             context: context,
-            surah: widget.verse.surah,
+            surah: surah,
             ayah: ayah,
             wordIndex: wordIdx,
             wordText: words[wordIdx],
-            controller: widget.controller,
-            isAutoScrolling: widget.isAutoScrolling,
+            controller: ctrl,
             isRecording: widget.isRecording,
             onAyahTap: widget.onTap,
           );
@@ -599,14 +515,19 @@ class _VerseRowState extends State<VerseRow> {
       );
     }
 
+    final palette = QuranHighlightPalette.fromTheme(
+      colors: c,
+      isDark: app.isDarkMode,
+    );
+
     return ExcludeSemantics(
       child: GestureDetector(
         onTap: widget.isAutoScrolling
             ? null
-            : () => VerseRow.selectAyah(
-                  surah: widget.verse.surah,
-                  ayah: widget.verse.ayah,
-                  controller: widget.controller,
+            : () => QuranInteractionService.selectAyah(
+                  surah: surah,
+                  ayah: ayah,
+                  controller: ctrl,
                   onTap: widget.onTap,
                 ),
         child: Directionality(
@@ -616,10 +537,12 @@ class _VerseRowState extends State<VerseRow> {
               horizontal: 10,
               vertical: 3.5,
             ),
-            decoration: VerseRow.activeAyahBorderDecoration(
-              isActive: isActive,
-              app: app,
-              borderRadius: 16,
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(
+                color: isActive ? palette.activeAyahBorder : Colors.transparent,
+                width: 1.0,
+              ),
             ),
             child: Stack(
               children: [
@@ -674,7 +597,7 @@ class _VerseRowState extends State<VerseRow> {
                   width: 38,
                   child: GestureDetector(
                     behavior: HitTestBehavior.opaque,
-                    onTap: () => VerseRow.selectAyah(
+                    onTap: () => QuranInteractionService.selectAyah(
                       surah: widget.verse.surah,
                       ayah: widget.verse.ayah,
                       controller: widget.controller,

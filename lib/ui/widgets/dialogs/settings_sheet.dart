@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:quran_tarteel/quran_tarteel.dart' show TajweedSharing;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../../core/app_state.dart';
-import '../../../core/highlighting_controller.dart';
 import 'dialog_service.dart';
 
 // ══════════════════════════════════════════════════════════════════════════════
@@ -150,13 +150,11 @@ class SettingTile extends StatelessWidget {
 class TajweedRulesTile extends StatelessWidget {
   final ThemeColors c;
   final bool isAr;
-  final HighlightingController? controller;
 
   const TajweedRulesTile({
     super.key,
     required this.c,
     required this.isAr,
-    this.controller,
   });
 
   @override
@@ -167,7 +165,7 @@ class TajweedRulesTile extends StatelessWidget {
       c: c,
       onTap: () {
         Navigator.of(context).pop();
-        DialogService.showTajweedSettings(context, controller: controller);
+        DialogService.showTajweedSettings(context);
       },
       trailing: Icon(
         Icons.arrow_forward_ios_rounded,
@@ -184,9 +182,9 @@ class TajweedRulesTile extends StatelessWidget {
 
 /// Settings modal bottom sheet with modern styling and responsive reactivity.
 class SettingsSheet extends StatelessWidget {
-  final HighlightingController? controller;
+  final TajweedSharing? sharing;
 
-  const SettingsSheet({super.key, this.controller});
+  const SettingsSheet({super.key, this.sharing});
 
   @override
   Widget build(BuildContext context) {
@@ -302,8 +300,25 @@ class SettingsSheet extends StatelessWidget {
                       TajweedRulesTile(
                         c: c,
                         isAr: isAr,
-                        controller: controller,
                       ),
+
+                      if (sharing case final sharing?) ...[
+                        SettingDivider(c: c),
+                        SettingTile(
+                          icon: Icons.volunteer_activism_rounded,
+                          title: isAr ? 'مشاركة التلاوة' : 'Recitation Sharing',
+                          c: c,
+                          trailing: Icon(
+                            Icons.arrow_forward_ios_rounded,
+                            size: 15,
+                            color: c.muted,
+                          ),
+                          onTap: () {
+                            Navigator.of(context).pop();
+                            sharing.openSettings();
+                          },
+                        ),
+                      ],
 
                       // 4. Sliders in reading mode
                       if (!app.isMushafMode) ...[

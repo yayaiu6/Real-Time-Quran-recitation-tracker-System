@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
+import 'package:quran_tarteel/quran_tarteel.dart';
 
 import '../core/highlighting_controller.dart';
 import '../core/platform_utils.dart';
@@ -15,6 +16,8 @@ import '../verse_list/verse_list_view.dart';
 /// Supports high-performance vector Mushaf and dedicated Verse List modes.
 class TrackingScreen extends StatefulWidget {
   final HighlightingController controller;
+  final QuranRepository repository;
+  final TajweedSharing? sharing;
   final bool isRecording;
   final bool isVoiceSearching;
   final String voiceSearchText;
@@ -22,8 +25,8 @@ class TrackingScreen extends StatefulWidget {
   final VoidCallback onToggleRecord;
   final VoidCallback onVoiceSearchToggle;
   final bool isLoadingEngine;
-  final ValueNotifier<bool>? isVoiceSearchLoading;
-  final VoiceSearchController? voiceSearchController;
+  final ValueListenable<bool>? isVoiceSearchLoading;
+  final ValueListenable<VoiceSearchResult?>? voiceSearchResultNotifier;
   final void Function(int surah, int ayah)? onSelectVoiceCandidate;
   final ValueChanged<bool>? onVoiceSearchHoldChanged;
   final VoidCallback onClearBuffer;
@@ -31,11 +34,13 @@ class TrackingScreen extends StatefulWidget {
   const TrackingScreen({
     super.key,
     required this.controller,
+    required this.repository,
+    this.sharing,
     required this.isRecording,
     required this.isVoiceSearching,
     this.voiceSearchText = '',
     this.voiceSearchTextNotifier,
-    this.voiceSearchController,
+    this.voiceSearchResultNotifier,
     this.onSelectVoiceCandidate,
     this.onVoiceSearchHoldChanged,
     required this.onToggleRecord,
@@ -143,10 +148,7 @@ class _TrackingScreenState extends State<TrackingScreen>
     }
     if (widget.isRecording && !oldWidget.isRecording) {
       AppState.instance.dismissBanner();
-      final int targetAyah =
-          widget.controller.currentMatchedVerse?.verse.ayah ??
-              widget.controller.activeAyah.value ??
-              1;
+      final int targetAyah = widget.controller.activeAyah.value ?? 1;
       _lastAyah = targetAyah;
     }
 
@@ -159,7 +161,7 @@ class _TrackingScreenState extends State<TrackingScreen>
             isLoading: widget.isVoiceSearchLoading,
             asrTextNotifier:
                 widget.voiceSearchTextNotifier ?? _voiceSearchNotifier,
-            searchResultNotifier: widget.voiceSearchController?.currentResult,
+            searchResultNotifier: widget.voiceSearchResultNotifier,
             onSelectCandidate: widget.onSelectVoiceCandidate,
             onHoldChanged: widget.onVoiceSearchHoldChanged,
           );
@@ -211,8 +213,8 @@ class _TrackingScreenState extends State<TrackingScreen>
       final int currentAyah =
           widget.controller.activeAyah.value ?? AppState.instance.lastAyah;
       final mappedPage =
-          MushafView.getPageForAyah(currentSurah, currentAyah) ??
-              MushafView.getPageForAyah(currentSurah, 1);
+          MushafProvider.instance.getPageForAyah(currentSurah, currentAyah) ??
+              MushafProvider.instance.getPageForAyah(currentSurah, 1);
       if (mappedPage != null) {
         AppState.instance.saveMushafPage(mappedPage);
       }
@@ -244,18 +246,18 @@ class _TrackingScreenState extends State<TrackingScreen>
       final activeAyah = widget.controller.activeAyah.value;
       final activeSurah = widget.controller.targetSurah;
       if (activeAyah != null &&
-          MushafView.isAyahOnPage(
+          MushafProvider.instance.isAyahOnPage(
             pageNumber: page,
             surah: activeSurah,
             ayah: activeAyah,
           )) {
         return activeSurah;
       }
-      final dominant = MushafView.getDominantSurahOnPage(page);
+      final dominant = MushafProvider.instance.getDominantSurahOnPage(page);
       if (dominant != null) {
         return dominant;
       }
-      final first = MushafView.getFirstAyahOnPage(page);
+      final first = MushafProvider.instance.getFirstAyahOnPage(page);
       if (first != null) {
         return first.$1;
       }
@@ -267,7 +269,6 @@ class _TrackingScreenState extends State<TrackingScreen>
     DialogService.showSurahPicker(
       context,
       current: _effectiveSurah,
-      controller: widget.controller,
       isRecording: widget.isRecording,
       isVoiceSearching: widget.isVoiceSearching,
       onToggleRecord: widget.onToggleRecord,
@@ -282,18 +283,13 @@ class _TrackingScreenState extends State<TrackingScreen>
           if (!mounted) return;
 
           final targetAyah = ayah ?? 1;
-          await widget.controller.setTargetSurah(
+          widget.controller.setTargetSurah(
             n,
             preserveOtherSurahStates: true,
             clearTargetSurah: false,
           );
           widget.controller.setManualAyah(n, targetAyah);
-          AppState.instance.saveLastPosition(n, targetAyah);
-          final mappedPage =
-              MushafView.getPageForAyah(n, targetAyah);
-          if (mappedPage != null) {
-            AppState.instance.saveMushafPage(mappedPage);
-          }
+          MushafProvider.instance.syncPositionAndPage(n, targetAyah);
 
           setState(() {
             _lastAyah = null;
@@ -303,7 +299,7 @@ class _TrackingScreenState extends State<TrackingScreen>
   }
 
   void _showSettingsDialog() {
-    DialogService.showSettings(context, controller: widget.controller);
+    DialogService.showSettings(context, sharing: widget.sharing);
   }
 
   void _showSpeedSelectionDialog() {
@@ -384,10 +380,7 @@ class _TrackingScreenState extends State<TrackingScreen>
                                 },
                                 isTajweed: app.currentMode == AppMode.tajweed,
                                 onToggleTajweed: () {
-                                  DialogService.showTajweedSettings(
-                                    context,
-                                    controller: widget.controller,
-                                  );
+                                  DialogService.showTajweedSettings(context);
                                 },
                                 surahName: surahName,
                                 onSurahTap: _showSurahPicker,
@@ -574,8 +567,10 @@ class _TrackingScreenState extends State<TrackingScreen>
       child: VerseListView(
         key: _verseListKey,
         controller: widget.controller,
+        repository: widget.repository,
         isRecording: widget.isRecording,
         onToggleRecord: widget.onToggleRecord,
+        onFinalizeEngine: widget.onClearBuffer,
         onAutoScrollChanged: (scrolling) {
           _isAutoScrolling.value = scrolling;
         },

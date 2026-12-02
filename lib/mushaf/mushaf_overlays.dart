@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart' show listEquals;
+import 'package:quran_tarteel/quran_tarteel.dart' show QuranCoordinate;
 import 'package:qvp_flutter/qvp_flutter.dart';
 import '../core/app_state.dart';
 import '../core/highlighting_controller.dart';
@@ -13,12 +14,7 @@ class MushafOverlays {
   static final Paint _headerFillPaint = Paint()..style = PaintingStyle.fill;
   static final Paint _headerBorderPaint = Paint()
     ..style = PaintingStyle.stroke
-    ..strokeWidth = 1.0
-    ..isAntiAlias = true;
-  static final Paint _headerInnerBorderPaint = Paint()
-    ..style = PaintingStyle.stroke
-    ..strokeWidth = 0.5
-    ..isAntiAlias = true;
+    ..strokeWidth = 0.8;
 
   static final Paint _highlightFillPaint = Paint()..style = PaintingStyle.fill;
   static final Paint _wordFillPaint = Paint()
@@ -96,29 +92,36 @@ class MushafOverlays {
     required ThemeColors colors,
   }) {
     if (page.isDisposed) return;
-    final cache = _getLayoutCache(page, layout);
-    final headerRRects = cache.surahHeaderRRects;
-    if (headerRRects.isEmpty) return;
+    final headers = page.surahHeadersView();
+    if (headers.isEmpty) return;
+
+    final l = layout ?? page.readLayout() ?? page.currentLayout;
+    if (l == null) return;
+
+    final double contentW = l.contentW;
 
     _headerFillPaint.color = isDark
         ? const Color(0xFF1E252D).withValues(alpha: 0.75)
-        : const Color(0xFFF7F4EB).withValues(alpha: 0.90);
+        : const Color(0xFFF7F4EB);
 
     _headerBorderPaint.color = isDark
-        ? colors.gold.withValues(alpha: 0.40)
-        : colors.gold.withValues(alpha: 0.50);
-
-    _headerInnerBorderPaint.color = isDark
         ? colors.gold.withValues(alpha: 0.20)
-        : colors.gold.withValues(alpha: 0.25);
+        : colors.gold.withValues(alpha: 0.30);
 
-    final innerRRects = cache.surahHeaderInnerRRects;
-    for (var i = 0; i < headerRRects.length; i++) {
-      canvas.drawRRect(headerRRects[i], _headerFillPaint);
-      canvas.drawRRect(headerRRects[i], _headerBorderPaint);
-      if (i < innerRRects.length) {
-        canvas.drawRRect(innerRRects[i], _headerInnerBorderPaint);
-      }
+    for (final h in headers) {
+      final double top = h.y1 > h.y0 ? h.y0 : (h.titleY0 - 6.0);
+      final double bottom = h.y1 > h.y0 ? h.y1 : (h.titleY1 + 6.0);
+      if (bottom <= top) continue;
+
+      final double left = (h.x1 > h.x0 && h.x0 >= 0) ? h.x0 : 0.0;
+      final double right = (h.x1 > h.x0 && h.x1 <= contentW) ? h.x1 : contentW;
+
+      final rect = Rect.fromLTRB(left, top, right, bottom);
+      canvas.drawRect(rect, _headerFillPaint);
+      canvas.drawLine(
+          Offset(left, top), Offset(right, top), _headerBorderPaint);
+      canvas.drawLine(
+          Offset(left, bottom), Offset(right, bottom), _headerBorderPaint);
     }
   }
 
@@ -343,9 +346,7 @@ class MushafOverlays {
             controller.getWordStatus(w.ayah, w.word - 1, surah: w.surah);
 
         // ONLY word text is colored when FALSE / RIGHT (evaluated words):
-        final Color? color = status == 1
-            ? c.green
-            : (status == 2 ? c.warning : (status == 3 ? c.red : null));
+        final Color? color = QuranHighlightPalette.inkForStatus(status, c);
 
         if (color == null) continue;
 
@@ -547,8 +548,6 @@ class _PageWordLayoutCache {
   final Map<(int, int), List<QvpWordInfo>> wordsByAyah;
   final Map<(int, int), int> maxWordPerAyah;
   final Map<int, QvpPlacement> placementOfPath;
-  final List<RRect> surahHeaderRRects;
-  final List<RRect> surahHeaderInnerRRects;
   final Map<(int, int), List<_LineHighlightGeometry>> _lineGeometriesCache = {};
 
   _PageWordLayoutCache._({
@@ -556,8 +555,6 @@ class _PageWordLayoutCache {
     required this.wordsByAyah,
     required this.maxWordPerAyah,
     required this.placementOfPath,
-    required this.surahHeaderRRects,
-    required this.surahHeaderInnerRRects,
   });
 
   factory _PageWordLayoutCache.fromPage(QvpPage page,
@@ -586,42 +583,11 @@ class _PageWordLayoutCache {
       } catch (_) {}
     }
 
-    final List<RRect> surahHeaderRRects = [];
-    final List<RRect> surahHeaderInnerRRects = [];
-    if (!page.isDisposed) {
-      try {
-        final headers = page.surahHeadersView();
-        final double contentW = currentLayout?.contentW ?? page.width;
-        for (final h in headers) {
-          final double top = h.y1 > h.y0 ? h.y0 : (h.titleY0 - 6.0);
-          final double bottom = h.y1 > h.y0 ? h.y1 : (h.titleY1 + 6.0);
-          if (bottom <= top) continue;
-
-          final double left = (h.x1 > h.x0 && h.x0 >= 0) ? h.x0 : 0.0;
-          final double right =
-              (h.x1 > h.x0 && h.x1 <= contentW) ? h.x1 : contentW;
-
-          final rect = Rect.fromLTRB(left, top, right, bottom);
-          surahHeaderRRects.add(
-            RRect.fromRectAndRadius(rect, const Radius.circular(5.0)),
-          );
-          surahHeaderInnerRRects.add(
-            RRect.fromRectAndRadius(
-              rect.deflate(2.0),
-              const Radius.circular(3.5),
-            ),
-          );
-        }
-      } catch (_) {}
-    }
-
     return _PageWordLayoutCache._(
       layout: currentLayout,
       wordsByAyah: wordsByAyah,
       maxWordPerAyah: maxWordPerAyah,
       placementOfPath: placementOfPath,
-      surahHeaderRRects: surahHeaderRRects,
-      surahHeaderInnerRRects: surahHeaderInnerRRects,
     );
   }
 

@@ -8,14 +8,14 @@
 ///
 /// The _Orchestrator initializes:
 ///   1. Microphone permissions
-///   2. TajweedFormer V4 ASR engine (in a background Isolate)
-///   3. Quran reference metadata (expected_tj3.zfx)
+///   2. TajweedFormer V4 ASR engine (`TarteelRecitationEngine`)
+///   3. Quran reference metadata (`words_phonemes.json`)
 ///   4. HighlightingController (bridges ASR → UI)
 ///
 /// Recording flow:
-///   AudioProcessor captures mic → feeds chunks to Controller →
-///   Controller sends to TajweedFormerEngine (Isolate) → gets transcription →
-///   matches words against expected Quran text → updates highlighting
+///   AudioProcessor captures mic → feeds chunks to TarteelRecitationEngine →
+///   gets transcription → scores words against expected Quran text →
+///   emits HighlightPackets to HighlightingController → updates UI
 library;
 
 import 'dart:async';
@@ -25,11 +25,12 @@ import 'package:flutter/services.dart';
 import 'package:in_app_update/in_app_update.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:flutter_displaymode/flutter_displaymode.dart';
+import 'package:quran_tarteel/quran_tarteel.dart';
 
+import 'engine/recitation_engine.dart';
 import 'core/app_state.dart';
 import 'core/highlighting_controller.dart';
 import 'ui/tracking_screen.dart';
-import 'verse_list/verse_row.dart';
 import 'mushaf/mushaf_view.dart';
 import 'core/app_audio_processor.dart';
 import 'core/platform_utils.dart';
@@ -63,7 +64,9 @@ void main() async {
       runApp(const QuranApp());
     },
     (error, stack) {
-      DebugLogger.logSimple('Error', 'Uncaught Error: $error');
+      if (kDebugMode) {
+        debugPrint('[Error] Uncaught Error: $error');
+      }
     },
     zoneSpecification: ZoneSpecification(
       print: (Zone self, ZoneDelegate parent, Zone zone, String line) {
@@ -137,8 +140,9 @@ class QuranApp extends StatelessWidget {
               final constrainedWidth = isWide ? 480.0 : media.size.width;
 
               appWidget = Scaffold(
-                backgroundColor:
-                    isDark ? Colors.black : const Color(0xFFE5E7EB),
+                backgroundColor: isDark
+                    ? Colors.black
+                    : const Color(0xFFE5E7EB),
                 body: Center(
                   child: ConstrainedBox(
                     constraints: const BoxConstraints(maxWidth: 480),
@@ -176,7 +180,6 @@ class QuranApp extends StatelessWidget {
   }
 }
 
-
 /// The conductor — owns the ASR engine, audio processor, and controller.
 /// Manages the full lifecycle of a recording session.
 class _Orchestrator extends StatefulWidget {
@@ -187,67 +190,115 @@ class _Orchestrator extends StatefulWidget {
 
 class _OrchestratorState extends State<_Orchestrator>
     with WidgetsBindingObserver {
-  static ReciteEngine _resolveEngine() {
-    const String quranLabApiKey = String.fromEnvironment(
-      'QURANLAB_KEY',
-      defaultValue: 'qlk_v1_kn2gmnitsiua_R002fODh50Laz7Epx0gvyD',
-    );
-    return QuranLabSdkEngine(apiKey: quranLabApiKey);
+  static void _log(String tag, String message) {
+    if (kDebugMode) {
+      debugPrint('[$tag] $message');
+    }
   }
 
-  final ReciteEngine _engine = _resolveEngine();
-  final AppAudioProcessor _audio = AppAudioProcessor();
-  late final VoiceSearchController _voiceSearchCtrl;
+  static const String _quranLabKeyMobile = String.fromEnvironment(
+    'QURANLAB_KEY',
+  );
+  static const String _quranLabKeyDesktop = String.fromEnvironment(
+    'QURANLAB_KEY_DESKTOP',
+  );
+  static const String _quranLabKeyWeb = String.fromEnvironment(
+    'QURANLAB_KEY_WEB',
+  );
 
-  QuranRepository? _repo;
+  static String get _quranLabKey {
+    if (PlatformCapabilities.isWindows && _quranLabKeyDesktop.isNotEmpty) {
+      return _quranLabKeyDesktop;
+    }
+    if (PlatformCapabilities.isWeb && _quranLabKeyWeb.isNotEmpty) {
+      return _quranLabKeyWeb;
+    }
+    return _quranLabKeyMobile;
+  }
+
+  final AppAudioProcessor _audio = AppAudioProcessor();
+  final QuranRepository _repo = QuranRepository();
+  late final RecitationEngine _engine;
+  final ValueNotifier<bool> _voiceSearchLoadingNotifier = ValueNotifier(false);
+  final ValueNotifier<VoiceSearchResult?> _voiceSearchResultNotifier =
+      ValueNotifier(null);
+  StreamSubscription<bool>? _voiceSearchLoadingSub;
+  StreamSubscription<VoiceSearchResult?>? _voiceSearchResultSub;
+  StreamSubscription<WordMatchedEvent>? _wordEvalSub;
+  StreamSubscription<AutoReanchorEvent>? _reanchorSub;
+  StreamSubscription<Object>? _engineErrorSub;
+
   HighlightingController? _ctrl;
+  int? _lastAdvancedSurah;
 
   bool _isInit = true;
   bool _isRecording = false;
   String _initStatus = 'Starting…';
   bool _isToggling = false; // Prevents double-tap hardware crashes
   bool _isEngineLoading =
-      false; // Tracks if ASR is compiling/extracting when user presses record
+      false; // Tracks if ASR is downloading/opening when user presses record
+  bool _isCancellingEngineDownload = false;
   bool _isVoiceSearching = false;
   bool _isVoiceSearchPaused = false;
   final ValueNotifier<String> _voiceSearchAsrNotifier = ValueNotifier('');
   String get _voiceSearchAsrText => _voiceSearchAsrNotifier.value;
   StreamSubscription? _transcriptionSub;
-  bool _isBackgrounded = false;
-  Timer? _enginePrewarmTimer;
-  int _prewarmEpoch = 0;
-
-  void _cancelEnginePrewarm() {
-    _prewarmEpoch++;
-    _enginePrewarmTimer?.cancel();
-    _enginePrewarmTimer = null;
-  }
-
-  // Endpointing: VAD endpoint with silence threshold
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    _voiceSearchCtrl = VoiceSearchController(engine: _engine);
+    _engine = TarteelRecitationEngine(
+      repository: _repo,
+      apiKey: _quranLabKey,
+      clientOptions: TajweedClientOptions(
+        appId: PlatformCapabilities.isWindows ? 'com.recitequran.app' : null,
+      ),
+      initialConfig: AppState.instance.trackerConfig,
+      initialTajweed: AppState.instance.currentMode == AppMode.tajweed,
+      ignoreSearchPrefixes: const ['ءaعuuذuبiلaaهiمiنaشaيطaaنiرaجiiم'],
+    );
+    _engineErrorSub = _engine.onEngineError.listen((err) {
+      if (!mounted) return;
+      if (err is TajweedError &&
+          (err.code == TajweedErrorCode.cancelled ||
+              err.code == TajweedErrorCode.sessionClosed ||
+              err.code == TajweedErrorCode.sessionOpen)) {
+        return;
+      }
+      _resetActiveCaptureOnEngineError();
+      if (err is TajweedError) {
+        AppState.instance.showSdkErrorBanner(err);
+      } else {
+        AppState.instance.showEngineSetupErrorBanner();
+      }
+    });
+    _voiceSearchLoadingSub = _engine.onSearchLoadingChanged.listen((loading) {
+      _voiceSearchLoadingNotifier.value = loading;
+    });
+    _voiceSearchResultSub = _engine.onSearchResult.listen((res) {
+      _voiceSearchResultNotifier.value = res;
+    });
+    _wordEvalSub = _engine.onWordEvaluated.listen(_onAsrWordEvaluated);
+    _reanchorSub = _engine.onAutoReanchored.listen(_onAsrAutoReanchored);
+    AppState.instance.tajweedConfigNotifier.addListener(
+      _onTajweedConfigChanged,
+    );
+    AppState.instance.modeNotifier.addListener(_onAppModeChanged);
 
     // Global subscription for Voice Search text and Endpoint auto-stopping
-    _transcriptionSub = _engine.transcriptionStream.listen((res) {
+    _transcriptionSub = _engine.onTranscript.listen((res) {
       if (_isVoiceSearching && !_isVoiceSearchPaused && mounted) {
         _voiceSearchAsrNotifier.value = res.text;
 
         // REAL-TIME SEARCH EVALUATION
-        _voiceSearchCtrl.processRealtime(res.text).then((rtResult) {
-          if (rtResult != null) {
-            // Unique match found! Instantly navigate to it without waiting.
-            _stopVoiceSearch(precalculatedResult: rtResult);
+        _engine.processRealtimeSearch(res.text).then((target) {
+          if (target != null) {
+            _stopVoiceSearch(precalculatedTarget: target);
           } else if (res.isFinal && _isVoiceSearching) {
-            final current = _voiceSearchCtrl.currentResult.value;
-            // Only auto-stop on silence endpoint if NO candidates were found at all.
-            // When candidates exist, VoiceSearchDialog handles the user selection,
-            // the dynamic countdown, and the Hold/Pause state.
+            final current = _engine.currentSearchResult;
             if (current == null || !current.hasCandidates) {
-              DebugLogger.log(
+              _log(
                 'VoiceSearch',
                 'Auto-stopping on VAD endpoint (no matches found)',
               );
@@ -259,9 +310,7 @@ class _OrchestratorState extends State<_Orchestrator>
     });
 
     _init();
-    // Defer update check by 5s so Play Core native code doesn't compete
-    // with XNNPACK/ONNX initialization for memory and IPC resources
-    // during the critical startup window.
+    // Defer update check so startup UI and SDK warm-up settle cleanly.
     Future.delayed(const Duration(seconds: 15), _checkForUpdates);
 
     if (PlatformCapabilities.supportsHighRefreshRate) {
@@ -269,10 +318,7 @@ class _OrchestratorState extends State<_Orchestrator>
         try {
           await FlutterDisplayMode.setHighRefreshRate();
         } catch (e) {
-          DebugLogger.logSimple(
-            'DisplayMode',
-            'Failed to set high refresh rate: $e',
-          );
+          _log('DisplayMode', 'Failed to set high refresh rate: $e');
         }
       });
     }
@@ -282,12 +328,15 @@ class _OrchestratorState extends State<_Orchestrator>
     if (!PlatformCapabilities.isAndroid) return;
     try {
       const platform = MethodChannel('com.recitequran.app/playstore');
-      final bool hasPlayStore =
-          await platform.invokeMethod('isPlayStoreInstalled');
+      final bool hasPlayStore = await platform.invokeMethod(
+        'isPlayStoreInstalled',
+      );
 
       if (!hasPlayStore) {
-        DebugLogger.logSimple('Update',
-            'Play Store missing (LineageOS). Bypassing Play Core API.');
+        _log(
+          'Update',
+          'Play Store missing (LineageOS). Bypassing Play Core API.',
+        );
         return;
       }
 
@@ -296,45 +345,136 @@ class _OrchestratorState extends State<_Orchestrator>
         await InAppUpdate.performImmediateUpdate();
       }
     } catch (e) {
-      DebugLogger.logSimple(
-          'Update', "Play Core update check aborted safely: $e");
+      _log('Update', "Play Core update check aborted safely: $e");
     }
   }
 
-  @override
-  void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.detached) {
-      _cancelEnginePrewarm();
-      return;
+  void _onTajweedConfigChanged() {
+    _engine.updateTajweedConfig(AppState.instance.tajweedConfig);
+    _engine.updateConfig(AppState.instance.trackerConfig);
+  }
+
+  void _onAppModeChanged() {
+    final bool isTajweed = AppState.instance.currentMode == AppMode.tajweed;
+    _engine.setTajweedMode(isTajweed);
+    _engine.updateConfig(AppState.instance.trackerConfig);
+  }
+
+  Future<void> _syncEngineWithController({int? surah}) {
+    final int targetSurah =
+        surah ?? (_ctrl?.targetSurah ?? AppState.instance.lastSurah);
+    final int targetAyah =
+        _ctrl?.activeAyah.value ?? AppState.instance.lastAyah;
+    return _engine.prepareTracker(
+      surah: targetSurah,
+      ayah: targetAyah,
+      config: AppState.instance.trackerConfig,
+      isTajweed: AppState.instance.currentMode == AppMode.tajweed,
+    );
+  }
+
+  void _onAsrWordEvaluated(WordMatchedEvent e) {
+    if (!mounted || _ctrl == null || e.surah <= 0 || e.ayah <= 0) return;
+
+    final HighlightVerdict verdict = switch (e.verdict) {
+      WordEvaluationVerdict.skipped => HighlightVerdict.red,
+      WordEvaluationVerdict.tajweedWarning => HighlightVerdict.yellow,
+      WordEvaluationVerdict.correct => HighlightVerdict.green,
+    };
+
+    final int wordCount = _repo.isLoaded
+        ? _repo.getAyahWordCount(e.surah, e.ayah)
+        : 0;
+    final bool ayahCompleted = wordCount > 0 && e.wordInAyah >= wordCount - 1;
+
+    final int prevSurah = _ctrl!.targetSurah;
+    final int? prevAyah = _ctrl!.activeAyah.value;
+
+    _ctrl!.applyPacket(
+      HighlightPacket(
+        source: HighlightSource.asr,
+        surah: e.surah,
+        ayah: e.ayah,
+        words: [
+          HighlightWordUpdate(
+            wordIndex: e.wordInAyah,
+            verdict: verdict,
+            errors: e.tajweedErrors,
+          ),
+        ],
+        markAyahCompleted: ayahCompleted,
+        updateCoordinate: true,
+      ),
+    );
+
+    if (e.surah != prevSurah || e.ayah != prevAyah) {
+      AppState.instance.saveLastPosition(e.surah, e.ayah);
     }
 
-    if (state == AppLifecycleState.resumed) {
-      _isBackgrounded = false;
-      if (!_engine.isInitialized) {
-        _scheduleEnginePrewarm();
-      }
+    if (ayahCompleted &&
+        _isRecording &&
+        QuranMetadata.isLastAyahInSurah(e.surah, e.ayah) &&
+        e.surah < QuranMetadata.maxSurah &&
+        _lastAdvancedSurah != e.surah) {
+      _lastAdvancedSurah = e.surah;
+      unawaited(_advanceToNextSurah(e.surah + 1));
     }
+  }
 
-    final bool isDesktopOrWeb =
-        PlatformCapabilities.isWeb || PlatformCapabilities.isDesktop;
+  void _onAsrAutoReanchored(AutoReanchorEvent e) {
+    if (!mounted || _ctrl == null || e.surah <= 0 || e.ayah <= 0) return;
+    _ctrl!.applyPacket(
+      HighlightPacket(
+        source: HighlightSource.asr,
+        cursorSurah: e.surah,
+        cursorAyah: e.ayah,
+        leadWord: e.wordInAyah,
+        updateCoordinate: true,
+      ),
+    );
+  }
 
-    if (state == AppLifecycleState.paused) {
-      _cancelEnginePrewarm();
-      if (!isDesktopOrWeb) {
-        _isBackgrounded = true;
-      }
-    }
+  Future<void> _advanceToNextSurah(int nextSurah) async {
+    if (!mounted || _ctrl == null || !_isRecording) return;
+    if (!QuranMetadata.isValidSurah(nextSurah)) return;
+
+    await _engine.setTargetSurah(
+      nextSurah,
+      preserveOtherSurahStates: true,
+      clearTargetSurah: false,
+    );
+    _engine.setTargetAyah(nextSurah, 1);
+
+    _ctrl!.setTargetSurah(
+      nextSurah,
+      preserveOtherSurahStates: true,
+      clearTargetSurah: false,
+      notifyCoordinator: false,
+    );
+    _ctrl!.setManualAyah(nextSurah, 1, notifyCoordinator: false);
+    MushafProvider.instance.syncPositionAndPage(nextSurah, 1);
   }
 
   @override
   void dispose() {
-    _cancelEnginePrewarm();
+    AppState.instance.tajweedConfigNotifier.removeListener(
+      _onTajweedConfigChanged,
+    );
+    AppState.instance.modeNotifier.removeListener(_onAppModeChanged);
     if (!PlatformCapabilities.isWeb) {
       WidgetsBinding.instance.removeObserver(this);
     }
+    _voiceSearchLoadingSub?.cancel();
+    _voiceSearchResultSub?.cancel();
+    _wordEvalSub?.cancel();
+    _reanchorSub?.cancel();
+    _engineErrorSub?.cancel();
+    _voiceSearchLoadingNotifier.dispose();
+    _voiceSearchResultNotifier.dispose();
     _transcriptionSub?.cancel();
     _audio.dispose();
     _ctrl?.dispose();
+    _engine.destroy();
     _voiceSearchAsrNotifier.dispose();
     super.dispose();
   }
@@ -343,58 +483,51 @@ class _OrchestratorState extends State<_Orchestrator>
   /// Does not block the splash screen for the heavy model extraction.
   Future<void> _init() async {
     try {
-      // ASR engine initialization is lazily deferred until the user initiates recitation
-      // or voice search via _ensureEngineReady(), keeping silent reading cool, lean, and jank-free.
+      // ASR engine initialization is deferred until user action so silent
+      // Mushaf reading stays instant without forcing a first-run download.
       if (mounted) setState(() => _initStatus = 'Loading Quran database…');
-      // Start Mushaf preload before phoneme JSON loading so native extraction/atlas
-      // load does not wait behind the 12.8 MB phoneme dataset.
-      MushafView.preloadData();
-      final service = QuranMetadataService();
-      _repo = QuranRepository(service);
+      MushafProvider.instance.preloadData();
       final initialSurah = AppState.instance.lastSurah;
       final initialAyah = AppState.instance.lastAyah;
-      await Future.wait([
-        VerseRow.ensureWordsLoaded(),
-        _repo!.loadSurahAsync(initialSurah),
-      ]);
-      _voiceSearchCtrl.repository = _repo;
-
-      // Voice search phonetic index is lazily loaded on first voice search tap,
-      // saving ~20MB RAM and preventing background isolate CPU churn during startup and silent reading.
 
       _ctrl = HighlightingController(
-        engine: _engine,
-        repository: _repo!,
-        isTajweed: AppState.instance.currentMode == AppMode.tajweed,
-        config: AppState.instance.trackerConfig,
-        // onAyahChanged is called on explicit user actions (manual tap, session start).
-        // Automatic ayah-advance uses flushAndResetForNextAyah() inside
-        // HighlightingController itself — that handles the flush-before-reset pattern.
-        // We only clear the audio processor's frame buffer here (which is a no-op anyway).
-        onAyahChanged: () {
-          // DO NOT call _audio.clearBuffer() here: in continuous recitation,
-          // clearing the frame buffer discards up to 480ms of audio, causing
-          // the model to drop the first 2 letters of the incoming ayah.
-          // DO NOT call _engine.resetBuffer() here.
-          // The correct reset path at ayah boundaries is flushAndResetForNextAyah()
-          // which is triggered from _onIsolateWordMatched in HighlightingController.
-          // Calling resetBuffer() here would wipe the live cache before the flush,
-          // silently discarding the final word's right-context tail every ayah.
-        },
+        initialSurah: initialSurah,
+        initialAyah: initialAyah,
       );
-      await _ctrl!.setTargetSurah(initialSurah);
-      _ctrl!.setManualAyah(initialSurah, initialAyah);
+      _ctrl!.onCoordinateSelected =
+          (
+            surah,
+            ayah, {
+            bool preserveOtherSurahStates = false,
+            bool clearTargetSurah = true,
+          }) {
+            unawaited(
+              _engine
+                  .setTargetSurah(
+                    surah,
+                    preserveOtherSurahStates: preserveOtherSurahStates,
+                    clearTargetSurah: clearTargetSurah,
+                  )
+                  .then((_) {
+                    if (ayah != null) {
+                      _engine.setTargetAyah(surah, ayah);
+                    }
+                  }),
+            );
+            AppState.instance.saveLastPosition(surah, ayah ?? 1);
+          };
+      if (!_repo.isLoaded) {
+        unawaited(_repo.loadAsset());
+      }
+      unawaited(_syncEngineWithController(surah: initialSurah));
 
       if (mounted) setState(() => _isInit = false);
 
-      // Unified ASR pre-warming: warms up lazily in background ONLY if model is cached on disk
-      _scheduleEnginePrewarm();
-
       WidgetsBinding.instance.addPostFrameCallback((_) async {
         if (!mounted) return;
-
-        if (PlatformCapabilities.isWeb)
+        if (PlatformCapabilities.isWeb) {
           return; // Zero intro / popup interruptions on Web
+        }
         final prefs = await SharedPreferences.getInstance();
         final hasChosenTheme = prefs.getBool('has_chosen_theme') ?? false;
         if (!hasChosenTheme && mounted) {
@@ -414,7 +547,7 @@ class _OrchestratorState extends State<_Orchestrator>
         }
       });
     } catch (e) {
-      DebugLogger.logSimple('INIT', '❌ Error: $e');
+      _log('INIT', '❌ Error: $e');
       if (mounted) setState(() => _initStatus = 'Error: $e');
     }
   }
@@ -427,116 +560,82 @@ class _OrchestratorState extends State<_Orchestrator>
     }
   }
 
-  /// Silently pre-warms the ASR neural engine in the background
-  /// only after Mushaf data is ready and if the model is already cached on disk.
-  void _scheduleEnginePrewarm() {
-    if (_engine.isInitialized) return;
-    final int epoch = ++_prewarmEpoch;
-    _enginePrewarmTimer?.cancel();
-    _enginePrewarmTimer = null;
-    unawaited(_waitAndArmEnginePrewarm(epoch));
+  Future<bool> _confirmPrimaryModelDownload() async {
+    if (mounted) setState(() => _isEngineLoading = false);
+    if (!mounted) return false;
+    final accepted = await DialogService.showModelDownload(context);
+    if (accepted && mounted) {
+      setState(() => _isEngineLoading = true);
+    }
+    return accepted;
   }
 
-  Future<void> _waitAndArmEnginePrewarm(int epoch) async {
-    if (AppState.instance.isMushafMode && !MushafProvider.instance.isReady) {
-      await MushafProvider.instance.loadData();
-    }
-    if (!mounted ||
-        _isBackgrounded ||
-        _engine.isInitialized ||
-        epoch != _prewarmEpoch) {
-      return;
-    }
-
-    _enginePrewarmTimer = Timer(const Duration(milliseconds: 1500), () async {
-      _enginePrewarmTimer = null;
-      if (!mounted ||
-          _isBackgrounded ||
-          _engine.isInitialized ||
-          epoch != _prewarmEpoch) {
-        return;
-      }
-
-      // CRITICAL: Only pre-warm in the background if the model is ALREADY CACHED on disk!
-      // Never download ~56MB silently over cellular/background without explicit user consent.
-      final bool isCached = await _engine.isModelCached();
-      if (!isCached ||
-          !mounted ||
-          _isBackgrounded ||
-          _engine.isInitialized ||
-          epoch != _prewarmEpoch) {
-        DebugLogger.logSimple(
-          'ASR',
-          'ℹ️ Model not cached on disk. Skipping background prewarm download.',
-        );
-        return;
-      }
-
-      DebugLogger.logSimple('ASR', '⚡ Background pre-warming ASR engine...');
-      unawaited(_engine.initialize().catchError((e) {
-        DebugLogger.logSimple(
-          'ASR',
-          '⚠️ Background engine pre-warm safely handled error: $e',
-        );
-      }));
-    });
-  }
-
-  /// Ensures the ASR engine is initialized.
-  /// Prompts for user consent across all platforms if the model is not yet downloaded.
   Future<bool> _ensureEngineReady() async {
-    _cancelEnginePrewarm();
-
-    if (_engine.isInitialized) return true;
-
-    final bool isCached = await _engine.isModelCached();
-    if (!isCached && mounted) {
-      final bool? proceed = await DialogService.showModelDownload(context);
-      if (proceed != true) {
-        return false;
+    bool startedDownloadProgress = false;
+    void handleDownloadProgress(int done, int total) {
+      if (done <= 0 && total <= 0) return;
+      if (!startedDownloadProgress && done > 0) {
+        startedDownloadProgress = true;
+        AppState.instance.startModelDownload();
       }
+      AppState.instance.updateModelDownloadProgress(
+        isDownloading: true,
+        progress: total > 0 ? (done / total).clamp(0.0, 1.0) : null,
+        loadedBytes: done,
+        totalBytes: total,
+      );
     }
 
     if (!_engine.isInitialized) {
-      if (mounted) setState(() => _isEngineLoading = true);
-      AppState.instance.startModelDownload();
-
-      // Hook up download progress to AppState so mic bar displays live % and MB
-      _engine.onDownloadProgress = (done, total) {
-        AppState.instance.updateModelDownloadProgress(
-          loaded: done,
-          total: total,
-          fraction: total > 0 ? done / total : 0.0,
-        );
-      };
-
+      if (mounted) {
+        setState(() => _isEngineLoading = true);
+      }
       try {
-        await _engine.initialize();
-        if (_engine.isInitialized) {
-          AppState.instance.completeModelDownload();
-        } else {
-          AppState.instance.resetModelDownload();
+        final bool cached = await _engine.isModelCached();
+        if (!cached) {
+          final accepted = await _confirmPrimaryModelDownload();
+          if (!accepted) return false;
         }
-      } catch (e, stack) {
-        DebugLogger.logSimple('ASR', '❌ Engine initialization failed: $e\n$stack');
+        await _engine.initialize(onDownloadProgress: handleDownloadProgress);
         AppState.instance.resetModelDownload();
-        AppState.instance.showBanner(const AppBannerInfo(
-          id: 'model_download_failed',
-          messageAr: 'فشل تنزيل النموذج • تأكد من اتصالك بالإنترنت وحاول مجدداً',
-          messageEn: 'Model download failed • Check internet connection and try again',
-          icon: Icons.wifi_off_rounded,
-          isWarning: true,
-        ));
+      } on TajweedError catch (e, stack) {
+        AppState.instance.resetModelDownload();
+        if (e.code == TajweedErrorCode.cancelled) {
+          return false;
+        }
+        _log(
+          'SDK',
+          '❌ Quran Lab SDK initialization failed (${e.code}): ${e.message} | fix: ${e.fix}\n$stack',
+        );
+        AppState.instance.showSdkErrorBanner(e);
+        return false;
+      } catch (e, stack) {
+        _log('SDK', '❌ Engine initialization failed: $e\n$stack');
+        AppState.instance.resetModelDownload();
+        AppState.instance.showEngineSetupErrorBanner();
+        return false;
       } finally {
-        if (mounted) setState(() => _isEngineLoading = false);
+        if (mounted) {
+          setState(() => _isEngineLoading = false);
+        }
+        _isCancellingEngineDownload = false;
       }
     }
+
+    final int targetSurah = (_ctrl?.targetSurah ?? 0) > 0
+        ? _ctrl!.targetSurah
+        : AppState.instance.lastSurah;
+    await _syncEngineWithController(surah: targetSurah);
     return _engine.isInitialized;
   }
 
   Future<bool> _ensureMicPermission(PermissionReason reason) async {
     if (!PlatformCapabilities.isMobile) {
-      return true;
+      final granted = await _audio.hasPermission();
+      if (!granted && mounted) {
+        DialogService.showPermission(context, reason: reason);
+      }
+      return granted;
     }
     final status = await Permission.microphone.status;
     if (status.isGranted) return true;
@@ -550,31 +649,66 @@ class _OrchestratorState extends State<_Orchestrator>
     return false;
   }
 
+  void _resetActiveCaptureOnEngineError() {
+    final wasRecording = _isRecording;
+    final wasVoiceSearching = _isVoiceSearching;
+    if (!wasRecording && !wasVoiceSearching) {
+      return;
+    }
+    _isVoiceSearchPaused = false;
+    unawaited(_audio.stop().catchError((_) {}));
+    if (wasVoiceSearching) {
+      _engine.clearSearch();
+    }
+    if (mounted && (_isRecording || _isVoiceSearching)) {
+      setState(() {
+        _isRecording = false;
+        _isVoiceSearching = false;
+      });
+    }
+  }
+
   Future<void> _startAudioRecordingStream() async {
     try {
       await _audio.start(
         onChunk: (chunk, isFinal) {
           if (!_isRecording) return;
-          _ctrl?.feed(chunk, isFinal: isFinal);
+          _engine.transcribe(chunk, isFinal: isFinal);
         },
       );
     } catch (e) {
-      DebugLogger.logSimple('AUDIO', '❌ ERROR: $e');
-      if (mounted) setState(() => _isRecording = false);
+      _log('AUDIO', '❌ ERROR: $e');
+      if (mounted) {
+        setState(() => _isRecording = false);
+        AppState.instance.showMicErrorBanner();
+      }
     }
   }
 
   /// Toggles recording on/off with hardware-safe locking.
   Future<void> _toggleRecord() async {
+    if (_isEngineLoading) {
+      if (_isCancellingEngineDownload) return;
+      _isCancellingEngineDownload = true;
+      AppState.instance.resetModelDownload();
+      unawaited(
+        _engine.cancelPendingDownload().whenComplete(() {
+          _isCancellingEngineDownload = false;
+          if (mounted) {
+            setState(() => _isEngineLoading = false);
+          }
+        }),
+      );
+      return;
+    }
     if (_isToggling) return;
     _isToggling = true;
 
     try {
       if (_isRecording) {
+        _lastAdvancedSurah = null;
         await _audio.stop();
         _engine.flushThenReset();
-        _ctrl?.finalize(resetEngine: false);
-        // Screen remains awake continuously
         if (mounted) {
           setState(() {
             _isRecording = false;
@@ -601,65 +735,79 @@ class _OrchestratorState extends State<_Orchestrator>
               ? _ctrl!.targetSurah
               : AppState.instance.lastSurah;
 
+          int selectedSurah = QuranMetadata.isValidSurah(activeSurah)
+              ? activeSurah
+              : 1;
+          int selectedAyah = (activeAyah != null && activeAyah > 0)
+              ? activeAyah
+              : AppState.instance.lastAyah;
+
           if (AppState.instance.isMushafMode) {
-            // ── MUSHAF MODE: One-time page-limited auto-anchor ──
-            // If user did not manually select an ayah on this page, do NOT auto-select.
-            // Page remains clean and neutral; speech will auto-anchor to any verse on the page.
-            final bool hasValidActiveAyah = activeAyah != null &&
-                activeAyah > 0 &&
-                MushafProvider.instance.isAyahOnPage(
+            if (activeAyah == null ||
+                !MushafProvider.instance.isAyahOnPage(
                   pageNumber: currentPage,
-                  surah: activeSurah,
+                  surah: selectedSurah,
                   ayah: activeAyah,
-                );
-
-            if (!hasValidActiveAyah) {
-              _ctrl!.activeAyah.value = null;
+                )) {
+              final firstOnPage = MushafProvider.instance.getFirstAyahOnPage(
+                currentPage,
+              );
+              if (firstOnPage != null) {
+                selectedSurah = firstOnPage.$1;
+                selectedAyah = firstOnPage.$2;
+              } else {
+                selectedAyah = 1;
+              }
             } else {
-              _ctrl!.clearHighlightsForwardFrom(activeSurah, activeAyah);
+              selectedAyah = activeAyah;
             }
-
-            final List<(int, int)> pageAyahs =
-                MushafProvider.instance.getAyahsOnPage(currentPage);
-
-            _ctrl!.globalRevision.value++;
-
-            _ctrl!.startRecordingSession(
-              pageNumber: currentPage,
-              pageAyahs: pageAyahs,
-            );
           } else {
-            // ── VERSE ROW / VERSE LIST MODE: Traditional sequential tracking ──
-            // Auto-reanchor is NOT armed on record start; it only works on stall (>100 phonemes).
-            // First ayah in surah is selected like before if none is active.
-            final int effectiveAyah = (activeAyah != null && activeAyah > 0)
+            // In Verse List mode:
+            // Verses are chosen manually in the active surah. Do not reset to first ayah of Mushaf page!
+            selectedSurah = QuranMetadata.isValidSurah(_ctrl!.targetSurah)
+                ? _ctrl!.targetSurah
+                : AppState.instance.lastSurah;
+            selectedAyah = (activeAyah != null && activeAyah > 0)
                 ? activeAyah
-                : 1;
-
-            if (_ctrl!.activeAyah.value != effectiveAyah) {
-              _ctrl!.setManualAyah(activeSurah, effectiveAyah);
-            } else {
-              _ctrl!.clearHighlightsForwardFrom(activeSurah, effectiveAyah);
-            }
-
-            _ctrl!.globalRevision.value++;
-
-            _ctrl!.startRecordingSession(
-              pageNumber: null,
-              pageAyahs: null, // Disarms one-time auto-anchor; normal sequential tracking begins!
-            );
+                : (AppState.instance.lastAyah > 0
+                      ? AppState.instance.lastAyah
+                      : 1);
           }
 
+          if (_ctrl!.targetSurah != selectedSurah) {
+            _ctrl!.setTargetSurah(
+              selectedSurah,
+              preserveOtherSurahStates: true,
+              clearTargetSurah: false,
+            );
+          }
+          _ctrl!.setManualAyah(selectedSurah, selectedAyah);
+          MushafProvider.instance.syncPositionAndPage(
+            selectedSurah,
+            selectedAyah,
+          );
+
+          // Only clear highlighting when the reciter presses the record button:
+          // The current verse and any verse coming after it clears its coloring/highlighting
+          // so it can be recolored by the new record. Verses before are strictly preserved.
+          _ctrl!.clearHighlightsForwardFrom(selectedSurah, selectedAyah);
+
+          _lastAdvancedSurah = null;
+
+          _ctrl!.globalRevision.value++;
+
+          _engine.resumeTracking(selectedSurah, selectedAyah);
           if (mounted) setState(() => _isRecording = true);
           await _startAudioRecordingStream();
         }
       }
     } catch (e) {
-      DebugLogger.logSimple('RECORD', '❌ ERROR: $e');
-      if (mounted)
+      _log('RECORD', '❌ ERROR: $e');
+      if (mounted) {
         setState(() {
           _isRecording = false;
         });
+      }
     } finally {
       _isToggling = false;
     }
@@ -694,8 +842,8 @@ class _OrchestratorState extends State<_Orchestrator>
         return;
       }
 
-      // Suspend highlighting controller so it doesn't consume/reset the engine buffer!
-      _ctrl?.finalize();
+      // Suspend highlighting tracking while voice search uses the engine buffer.
+      _engine.finalize();
 
       // SHOW UI IMMEDIATELY!
       if (mounted) {
@@ -705,28 +853,37 @@ class _OrchestratorState extends State<_Orchestrator>
       }
       _voiceSearchAsrNotifier.value = '';
 
-      await _voiceSearchCtrl.startSearch();
+      await _engine.startSearch();
+      _engine.resetBuffer();
 
       _isVoiceSearchPaused = false;
-      _audio.start(
-        onChunk: (chunk, isFinal) {
-          if (!_isVoiceSearchPaused) {
-            _engine.transcribe(chunk, isFinal: isFinal);
-          }
-        },
-      ).catchError((e) {
-        DebugLogger.logSimple('AUDIO', '❌ ERROR in Voice Search: $e');
-        if (mounted) setState(() => _isVoiceSearching = false);
-      });
+      _audio
+          .start(
+            onChunk: (chunk, isFinal) {
+              if (!_isVoiceSearchPaused) {
+                _engine.transcribe(chunk, isFinal: isFinal);
+              }
+            },
+          )
+          .catchError((e) {
+            _log('AUDIO', '❌ ERROR in Voice Search: $e');
+            _engine.clearSearch();
+            if (mounted) {
+              setState(() => _isVoiceSearching = false);
+              AppState.instance.showMicErrorBanner();
+            }
+          });
     } catch (e) {
-      DebugLogger.logSimple('VOICE_SEARCH', '❌ START ERROR: $e');
+      _log('VOICE_SEARCH', '❌ START ERROR: $e');
       if (mounted) setState(() => _isVoiceSearching = false);
     } finally {
       _isToggling = false;
     }
   }
 
-  Future<void> _stopVoiceSearch({AnchorResult? precalculatedResult}) async {
+  Future<void> _stopVoiceSearch({
+    ({int surah, int ayah})? precalculatedTarget,
+  }) async {
     if (!_isVoiceSearching || _isToggling) return;
     _isToggling = true;
     _isVoiceSearchPaused = false;
@@ -734,7 +891,6 @@ class _OrchestratorState extends State<_Orchestrator>
     try {
       await _audio.stop();
       _engine.resetBuffer();
-      // Screen remains awake continuously
 
       if (mounted) {
         setState(() {
@@ -742,32 +898,28 @@ class _OrchestratorState extends State<_Orchestrator>
         });
       }
 
-      AnchorResult? result = precalculatedResult;
-      if (result == null) {
-        result = await _voiceSearchCtrl.stopSearch(_voiceSearchAsrText);
-      }
-      _voiceSearchCtrl.clear();
-      if (result != null && _ctrl != null) {
-        await _ctrl!.setTargetSurah(
-          result.surah,
+      ({int surah, int ayah})? target = precalculatedTarget;
+      target ??= await _engine.stopSearch(_voiceSearchAsrText);
+      _engine.clearSearch();
+      if (target != null && _ctrl != null) {
+        _ctrl!.setTargetSurah(
+          target.surah,
           preserveOtherSurahStates: true,
           clearTargetSurah: false,
         );
-        _ctrl!.setManualAyah(result.surah, result.ayah);
-        AppState.instance.saveLastPosition(result.surah, result.ayah);
-        final mappedPage =
-            MushafProvider.instance.getPageForAyah(result.surah, result.ayah);
-        if (mappedPage != null) {
-          AppState.instance.saveMushafPage(mappedPage);
-        }
+        _ctrl!.setManualAyah(target.surah, target.ayah);
+        MushafProvider.instance.syncPositionAndPage(target.surah, target.ayah);
       } else {
         // Fallback: resume previous state if no Ayah was found
-        _ctrl?.resumeTracking();
+        _engine.resumeTracking(
+          _ctrl?.targetSurah ?? AppState.instance.lastSurah,
+          _ctrl?.activeAyah.value ?? AppState.instance.lastAyah,
+        );
 
         AppState.instance.showAyahNotFoundBanner();
       }
     } catch (e) {
-      DebugLogger.logSimple('VOICE_SEARCH', '❌ STOP ERROR: $e');
+      _log('VOICE_SEARCH', '❌ STOP ERROR: $e');
     } finally {
       _isToggling = false;
     }
@@ -785,10 +937,7 @@ class _OrchestratorState extends State<_Orchestrator>
   Widget _loadingScreen() {
     final ThemeColors c = AppState.instance.colors;
     if (kIsWeb) {
-      return Scaffold(
-        backgroundColor: c.bg,
-        body: const SizedBox.expand(),
-      );
+      return Scaffold(backgroundColor: c.bg, body: const SizedBox.expand());
     }
     return Scaffold(
       backgroundColor: c.bg,
@@ -881,20 +1030,20 @@ class _OrchestratorState extends State<_Orchestrator>
     if (_isInit) return _loadingScreen();
     return TrackingScreen(
       controller: _ctrl!,
+      repository: _repo,
+      sharing: _engine.sharing,
       isRecording: _isRecording,
       isLoadingEngine: _isEngineLoading,
       isVoiceSearching: _isVoiceSearching,
       voiceSearchText: _voiceSearchAsrText,
       voiceSearchTextNotifier: _voiceSearchAsrNotifier,
-      voiceSearchController: _voiceSearchCtrl,
+      voiceSearchResultNotifier: _voiceSearchResultNotifier,
       onToggleRecord: _toggleRecord,
       onVoiceSearchToggle: _toggleVoiceSearch,
-      isVoiceSearchLoading: _voiceSearchCtrl.isIndexLoading,
+      isVoiceSearchLoading: _voiceSearchLoadingNotifier,
       onVoiceSearchHoldChanged: _onVoiceSearchHoldChanged,
       onSelectVoiceCandidate: (surah, ayah) {
-        _stopVoiceSearch(
-          precalculatedResult: AnchorResult(surah: surah, ayah: ayah),
-        );
+        _stopVoiceSearch(precalculatedTarget: (surah: surah, ayah: ayah));
       },
       onClearBuffer: () {
         _engine.resetBuffer();

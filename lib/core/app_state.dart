@@ -8,10 +8,18 @@
 // This keeps the codebase dependency-free and startup instant.
 
 import 'dart:async';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'dart:ui' as ui;
+import 'package:quran_tarteel/quran_tarteel.dart'
+    show
+        RecitationSpeed,
+        TajweedConfig,
+        TajweedError,
+        TajweedErrorCause,
+        TajweedErrorCode,
+        TrackerConfig;
 import 'package:shared_preferences/shared_preferences.dart';
-import 'highlighting_controller.dart';
 
 // Supported UI languages.
 enum AppLanguage { ar, en }
@@ -22,23 +30,23 @@ enum AppMode { wordChecker, tajweed }
 // Available color themes: White and Black.
 enum AppTheme { white, black }
 
-/// Real-time ASR model download progress tracker for Web.
+/// Real-time SDK model download and preparation progress tracker.
 class ModelDownloadProgress {
   final bool isDownloading;
-  final double progress;
+  final double? progress;
   final int loadedBytes;
   final int totalBytes;
 
   const ModelDownloadProgress({
     this.isDownloading = false,
-    this.progress = 0.0,
+    this.progress,
     this.loadedBytes = 0,
-    this.totalBytes = 58720256,
+    this.totalBytes = 0,
   });
 
   double get loadedMB => loadedBytes / (1024 * 1024);
   double get totalMB => totalBytes / (1024 * 1024);
-  int get percent => (progress * 100).clamp(0, 100).toInt();
+  int get percent => progress != null ? (progress! * 100).clamp(0, 100).toInt() : 0;
 }
 
 /// Data payload for modern floating slide-up banners across the app.
@@ -69,9 +77,6 @@ class AppState extends ChangeNotifier {
     _lang = (deviceLang == 'ar') ? AppLanguage.ar : AppLanguage.en;
     languageNotifier = ValueNotifier<AppLanguage>(_lang);
     themeNotifier = ValueNotifier<AppTheme>(_theme);
-    HighlightingController.onAutoSavePosition = (surah, ayah) {
-      saveLastPosition(surah, ayah);
-    };
   }
 
   /// Singleton instance — accessed everywhere as `AppState.instance`.
@@ -85,38 +90,128 @@ class AppState extends ChangeNotifier {
   final ValueNotifier<AppBannerInfo?> bannerNotifier =
       ValueNotifier<AppBannerInfo?>(null);
 
-  /// Web AI model download progress notifier (fine-grained reactive updates).
+  /// Quran Lab SDK model download/load progress notifier.
   final ValueNotifier<ModelDownloadProgress> modelDownloadNotifier =
       ValueNotifier<ModelDownloadProgress>(const ModelDownloadProgress());
 
   void updateModelDownloadProgress({
-    required int loaded,
-    required int total,
-    required double fraction,
+    required bool isDownloading,
+    double? progress,
+    int loadedBytes = 0,
+    int totalBytes = 0,
   }) {
+    if (!isDownloading) {
+      modelDownloadNotifier.value = const ModelDownloadProgress();
+      return;
+    }
     modelDownloadNotifier.value = ModelDownloadProgress(
-      isDownloading: fraction < 1.0,
-      progress: fraction,
-      loadedBytes: loaded,
-      totalBytes: total > 0 ? total : 58720256,
+      isDownloading: true,
+      progress: progress,
+      loadedBytes: loadedBytes,
+      totalBytes: totalBytes,
     );
+  }
+
+  void showSdkErrorBanner(TajweedError error) {
+    final String arMsg;
+    final String enMsg;
+    final IconData icon;
+
+    switch (error.code) {
+      case TajweedErrorCode.needsConnection:
+      case TajweedErrorCode.networkNotPermitted:
+        icon = Icons.wifi_off_rounded;
+        if (error.cause?.needs == TajweedErrorCause.needsLease) {
+          arMsg = 'يرجى الاتصال بالإنترنت لإتمام تشغيل التعرف الصوتي';
+          enMsg = 'Connect briefly to the internet to verify voice recognition';
+        } else {
+          arMsg = 'يرجى الاتصال بالإنترنت لتنزيل نموذج التلاوة لأول مرة';
+          enMsg = 'Connect to the internet to download the Quran speech model';
+        }
+        break;
+      case TajweedErrorCode.downloadFailed:
+      case TajweedErrorCode.modelUnavailable:
+      case TajweedErrorCode.checksumMismatch:
+      case TajweedErrorCode.modelInvalid:
+      case TajweedErrorCode.signatureInvalid:
+      case TajweedErrorCode.modelMissing:
+      case TajweedErrorCode.modelIncompatible:
+        icon = Icons.cloud_off_rounded;
+        arMsg = 'تعذر تنزيل نموذج التلاوة • تحقق من الشبكة وحاول ثانية';
+        enMsg = 'Could not download speech model • Check connection and retry';
+        break;
+      case TajweedErrorCode.microphoneDenied:
+      case TajweedErrorCode.microphoneUnavailable:
+      case TajweedErrorCode.interrupted:
+      case TajweedErrorCode.sharingUnavailable:
+        icon = Icons.mic_off_rounded;
+        arMsg = 'تعذر الوصول إلى الميكروفون • تحقق من الأذونات أو التطبيقات الأخرى';
+        enMsg = 'Microphone unavailable • Check permission or other audio apps';
+        break;
+      case TajweedErrorCode.storageFull:
+      case TajweedErrorCode.storageFailed:
+        icon = Icons.storage_rounded;
+        arMsg = 'المساحة التخزينية غير كافية لتثبيت نموذج التلاوة';
+        enMsg = 'Not enough device storage for the speech model';
+        break;
+      case TajweedErrorCode.invalidKey:
+      case TajweedErrorCode.serverRejected:
+        icon = Icons.vpn_key_off_rounded;
+        arMsg = 'تعذر تشغيل التعرف الصوتي على هذا الجهاز';
+        enMsg = 'Voice recognition could not be verified on this device';
+        break;
+      case TajweedErrorCode.sdkTooOld:
+        icon = Icons.system_update_rounded;
+        arMsg = 'يرجى تحديث التطبيق لاستخدام نموذج التلاوة';
+        enMsg = 'Please update the app to run the speech model';
+        break;
+      case TajweedErrorCode.runtimeUnsupported:
+        icon = Icons.devices_other_rounded;
+        arMsg = 'ميزة التعرف الصوتي غير مدعومة في هذا المتصفح أو الجهاز';
+        enMsg = 'Voice recognition is not supported on this device or browser';
+        break;
+      default:
+        icon = Icons.error_outline_rounded;
+        arMsg = 'تعذر تشغيل محرك التلاوة • يرجى المحاولة مرة أخرى';
+        enMsg = 'Could not start speech engine • Please try again';
+        break;
+    }
+
+    showBanner(AppBannerInfo(
+      id: 'sdk_error_${error.code}',
+      messageAr: arMsg,
+      messageEn: enMsg,
+      icon: icon,
+      isWarning: true,
+      customDuration: const Duration(milliseconds: 4200),
+    ));
+  }
+
+  void showEngineSetupErrorBanner() {
+    showBanner(const AppBannerInfo(
+      id: 'engine_setup_error',
+      messageAr: 'تعذر تهيئة محرك التلاوة • يرجى المحاولة مرة أخرى',
+      messageEn: 'Could not initialize speech engine • Please retry',
+      icon: Icons.error_outline_rounded,
+      isWarning: true,
+      customDuration: Duration(milliseconds: 3600),
+    ));
+  }
+
+  void showMicErrorBanner() {
+    showBanner(const AppBannerInfo(
+      id: 'mic_capture_error',
+      messageAr: 'تعذر تشغيل الميكروفون • تحقق من الأذونات أو التطبيقات الأخرى',
+      messageEn: 'Microphone failed to start • Check permissions or other audio apps',
+      icon: Icons.mic_off_rounded,
+      isWarning: true,
+      customDuration: Duration(milliseconds: 3600),
+    ));
   }
 
   void startModelDownload() {
     modelDownloadNotifier.value = const ModelDownloadProgress(
       isDownloading: true,
-      progress: 0.0,
-      loadedBytes: 0,
-      totalBytes: 58720256,
-    );
-  }
-
-  void completeModelDownload() {
-    modelDownloadNotifier.value = const ModelDownloadProgress(
-      isDownloading: false,
-      progress: 1.0,
-      loadedBytes: 58720256,
-      totalBytes: 58720256,
     );
   }
 
@@ -358,6 +453,7 @@ class AppState extends ChangeNotifier {
     checkShaddah: false,
     checkQalqalah: false,
     checkLetterSwap: false,
+    checkPlainLetters: false,
   );
 
   TajweedConfig _tajweedConfig = defaultTajweedConfig;
@@ -365,11 +461,10 @@ class AppState extends ChangeNotifier {
   final ValueNotifier<TajweedConfig> tajweedConfigNotifier =
       ValueNotifier<TajweedConfig>(defaultTajweedConfig);
 
-  void setTajweedConfig(TajweedConfig config, [HighlightingController? controller]) async {
+  void setTajweedConfig(TajweedConfig config) async {
     if (_tajweedConfig == config) return;
     _tajweedConfig = config;
     tajweedConfigNotifier.value = config;
-    controller?.updateTajweedConfig(config);
     notifyListeners();
 
     try {
@@ -381,18 +476,21 @@ class AppState extends ChangeNotifier {
       await prefs.setBool('tajweed_check_shaddah', config.checkShaddah);
       await prefs.setBool('tajweed_check_qalqalah', config.checkQalqalah);
       await prefs.setBool('tajweed_check_letter_swap', config.checkLetterSwap);
+      await prefs.setBool(
+          'tajweed_check_plain_letters', config.checkPlainLetters);
     } catch (_) {}
   }
 
   // ── Tracker Configuration ──────────────────────────────────────────────────
-  // Recitation tracking uses standard normal calibration with continuous auto-reanchor enabled (stall threshold: 100).
-  TrackerConfig _trackerConfig = TrackerConfig.normal(
-    enableEarlyMatching: true,
-    enableAutoReanchor: true,
-    reanchorStallThreshold: 100,
-  );
-  TrackerConfig get trackerConfig =>
-      _trackerConfig.copyWith(tajweed: _tajweedConfig);
+  // Easy matching is the default for both Tajweed and Dictation modes
+  // (normal strictness is reserved for professional slow reciting).
+  TrackerConfig get trackerConfig => TrackerConfig.easy(
+        speed: currentMode == AppMode.tajweed
+            ? RecitationSpeed.normal
+            : RecitationSpeed.fast,
+        enableAutoReanchor: true,
+        tajweed: _tajweedConfig,
+      );
 
   /// Currently active modern banner (replaces old SnackBars and unifies feedback).
   AppBannerInfo? currentBanner;
@@ -683,6 +781,8 @@ class AppState extends ChangeNotifier {
           checkShaddah: prefs.getBool('tajweed_check_shaddah') ?? false,
           checkQalqalah: prefs.getBool('tajweed_check_qalqalah') ?? false,
           checkLetterSwap: prefs.getBool('tajweed_check_letter_swap') ?? false,
+          checkPlainLetters:
+              prefs.getBool('tajweed_check_plain_letters') ?? false,
         );
       } else {
         _tajweedConfig = defaultTajweedConfig;
@@ -705,7 +805,9 @@ class AppState extends ChangeNotifier {
 
       notifyListeners();
     } catch (e) {
-      DebugLogger.logSimple('AppState', "Error loading settings: $e");
+      if (kDebugMode) {
+        debugPrint('[AppState] Error loading settings: $e');
+      }
     }
   }
 }
@@ -807,4 +909,251 @@ class ThemeColors {
   Color get wordCorrect => green;
   Color get wordSkipped => red;
   Color get wordWrong => warning;
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Quran Highlight Palette & Styling
+// ─────────────────────────────────────────────────────────────────────────────
+
+/// Unified Quran Highlight Palette.
+/// Centralizes all recitation highlight and cursor shades, borders, and opacities
+/// ensuring identical visual fidelity across Mushaf Vector Canvas and Verse List Row viewports.
+class QuranHighlightPalette {
+  final Color greenBand;
+  final Color yellowBand;
+  final Color redBand;
+  final Color leadWordBand;
+  final Color activeAyahBorder;
+  final Color activeAyahBand;
+
+  const QuranHighlightPalette({
+    required this.greenBand,
+    required this.yellowBand,
+    required this.redBand,
+    required this.leadWordBand,
+    required this.activeAyahBorder,
+    required this.activeAyahBand,
+  });
+
+  /// Derives consistent, serene highlight shades from the active app theme.
+  factory QuranHighlightPalette.fromTheme({
+    required ThemeColors colors,
+    required bool isDark,
+  }) {
+    final sig = Object.hash(
+      colors.green,
+      colors.warning,
+      colors.red,
+      colors.wordHighlight,
+      colors.gold,
+      isDark,
+    );
+    if (_memoSig == sig) return _memoPalette!;
+    final palette = QuranHighlightPalette(
+      greenBand: colors.green.withValues(alpha: isDark ? 0.18 : 0.14),
+      yellowBand: colors.warning.withValues(alpha: isDark ? 0.18 : 0.20),
+      redBand: colors.red.withValues(alpha: isDark ? 0.18 : 0.14),
+      leadWordBand: colors.wordHighlight.withValues(alpha: isDark ? 0.20 : 0.18),
+      activeAyahBorder: colors.gold.withValues(alpha: isDark ? 0.45 : 0.35),
+      activeAyahBand: isDark
+          ? colors.gold.withValues(alpha: 0.14)
+          : colors.gold.withValues(alpha: 0.09),
+    );
+    _memoSig = sig;
+    return _memoPalette = palette;
+  }
+
+  static int? _memoSig;
+  static QuranHighlightPalette? _memoPalette;
+
+  /// Resolves the band color for a numeric word highlight state:
+  /// 1: Green, 2: Yellow, 3: Red, isLead: Active anticipatory cursor.
+  Color bandForState(int state, {bool isLead = false}) {
+    if (isLead) return leadWordBand;
+    if (state == 1) return greenBand;
+    if (state == 2) return yellowBand;
+    if (state == 3) return redBand;
+    return Colors.transparent;
+  }
+
+  /// Resolves the foreground ink color for an evaluated word highlight status
+  /// (1: green, 2: warning/yellow, 3: red). Returns null for unevaluated words.
+  static Color? inkForStatus(int? status, ThemeColors colors) => status == 1
+      ? colors.green
+      : (status == 2 ? colors.warning : (status == 3 ? colors.red : null));
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Quran Domain Metadata & Arithmetic
+// ─────────────────────────────────────────────────────────────────────────────
+
+/// Canonical Quran Metadata & Navigation arithmetic.
+abstract final class QuranMetadata {
+  static const int minSurah = 1;
+  static const int maxSurah = 114;
+  static const int minPage = 1;
+  static const int maxPage = 604;
+
+  static bool isValidSurah(int surah) => surah >= minSurah && surah <= maxSurah;
+  static bool isValidPage(int page) => page >= minPage && page <= maxPage;
+  static int clampSurah(int surah) => surah.clamp(minSurah, maxSurah);
+  static int clampPage(int page) => page.clamp(minPage, maxPage);
+
+  static String formatPageKey(int page) =>
+      '${page.toString().padLeft(3, '0')}.qvp';
+
+  static const List<int> surahAyahCounts = [
+    7, 286, 200, 176, 120, 165, 206, 75, 129, 109,
+    123, 111, 43, 52, 99, 128, 111, 110, 98, 135,
+    112, 78, 118, 64, 77, 227, 93, 88, 69, 60,
+    34, 30, 73, 54, 45, 83, 182, 88, 75, 85,
+    54, 53, 89, 59, 37, 35, 38, 29, 18, 45,
+    60, 49, 62, 55, 78, 96, 29, 22, 24, 13,
+    14, 11, 11, 18, 12, 12, 30, 52, 52, 44,
+    28, 28, 20, 56, 40, 31, 50, 40, 46, 42,
+    29, 19, 36, 25, 22, 17, 19, 26, 30, 20,
+    15, 21, 11, 8, 8, 19, 5, 8, 8, 11,
+    11, 8, 3, 9, 5, 4, 7, 3, 6, 3,
+    5, 4, 5, 6,
+  ];
+
+  static int getAyahCount(int surah) {
+    if (surah >= 1 && surah <= 114) return surahAyahCounts[surah - 1];
+    return 0;
+  }
+
+  static bool isValidAyah(int surah, int ayah) {
+    if (!isValidSurah(surah)) return false;
+    return ayah >= 1 && ayah <= surahAyahCounts[surah - 1];
+  }
+
+  static bool isLastAyahInSurah(int surah, int ayah) {
+    if (!isValidSurah(surah)) return false;
+    return ayah == surahAyahCounts[surah - 1];
+  }
+
+  static (int surah, int ayah)? getNextAyah(int surah, int ayah) {
+    if (!isValidSurah(surah)) return null;
+    final max = surahAyahCounts[surah - 1];
+    if (ayah < max) return (surah, ayah + 1);
+    if (surah < 114) return (surah + 1, 1);
+    return null;
+  }
+
+  static (int surah, int ayah)? getPreviousAyah(int surah, int ayah) {
+    if (!isValidSurah(surah)) return null;
+    if (ayah > 1) return (surah, ayah - 1);
+    if (surah > 1) {
+      final prevSurah = surah - 1;
+      return (prevSurah, surahAyahCounts[prevSurah - 1]);
+    }
+    return null;
+  }
+
+  static const List<String> surahNamesAr = [
+    'الفاتحة', 'البقرة', 'آل عمران', 'النساء', 'المائدة', 'الأنعام',
+    'الأعراف', 'الأنفال', 'التوبة', 'يونس', 'هود', 'يوسف', 'الرعد',
+    'إبراهيم', 'الحجر', 'النحل', 'الإسراء', 'الكهف', 'مريم', 'طه',
+    'الأنبياء', 'الحج', 'المؤمنون', 'النور', 'الفرقان', 'الشعراء',
+    'النمل', 'القصص', 'العنكبوت', 'الروم', 'لقمان', 'السجدة',
+    'الأحزاب', 'سبأ', 'فاطر', 'يس', 'الصافات', 'ص', 'الزمر', 'غافر',
+    'فصلت', 'الشورى', 'الزخرف', 'الدخان', 'الجاثية', 'الأحقاف',
+    'محمد', 'الفتح', 'الحجرات', 'ق', 'الذاريات', 'الطور', 'النجم',
+    'القمر', 'الرحمن', 'الواقعة', 'الحديد', 'المجادلة', 'الحشر',
+    'الممتحنة', 'الصف', 'الجمعة', 'المنافقون', 'التغابن', 'الطلاق',
+    'التحريم', 'الملك', 'القلم', 'الحاقة', 'المعارج', 'نوح', 'الجن',
+    'المزمل', 'المدثر', 'القيامة', 'الإنسان', 'المرسلات', 'النبأ',
+    'النازعات', 'عبس', 'التكوير', 'الانفطار', 'المطففين', 'الانشقاق',
+    'البروج', 'الطارق', 'الأعلى', 'الغاشية', 'الفجر', 'البلد',
+    'الشمس', 'الليل', 'الضحى', 'الشرح', 'التين', 'العلق', 'القدر',
+    'البينة', 'الزلزلة', 'العاديات', 'القارعة', 'التكاثر', 'العصر',
+    'الهمزة', 'الفيل', 'قريش', 'الماعون', 'الكوثر', 'الكافرون',
+    'النصر', 'المسد', 'الإخلاص', 'الفلق', 'الناس',
+  ];
+
+  static const List<String> surahNamesEn = [
+    'Al-Fatihah', 'Al-Baqarah', 'Ali \'Imran', 'An-Nisa', 'Al-Ma\'idah',
+    'Al-An\'am', 'Al-A\'raf', 'Al-Anfal', 'At-Tawbah', 'Yunus', 'Hud',
+    'Yusuf', 'Ar-Ra\'d', 'Ibrahim', 'Al-Hijr', 'An-Nahl', 'Al-Isra',
+    'Al-Kahf', 'Maryam', 'Ta-Ha', 'Al-Anbiya', 'Al-Hajj', 'Al-Mu\'minun',
+    'An-Nur', 'Al-Furqan', 'Ash-Shu\'ara', 'An-Naml', 'Al-Qasas',
+    'Al-\'Ankabut', 'Ar-Rum', 'Luqman', 'As-Sajdah', 'Al-Ahzab', 'Saba',
+    'Fatir', 'Ya-Sin', 'As-Saffat', 'Sad', 'Az-Zumar', 'Ghafir',
+    'Fussilat', 'Ash-Shura', 'Az-Zukhruf', 'Ad-Dukhan', 'Al-Jathiyah',
+    'Al-Ahqaf', 'Muhammad', 'Al-Fath', 'Al-Hujurat', 'Qaf',
+    'Adh-Dhariyat', 'At-Tur', 'An-Najm', 'Al-Qamar', 'Ar-Rahman',
+    'Al-Waqi\'ah', 'Al-Hadid', 'Al-Mujadila', 'Al-Hashr',
+    'Al-Mumtahanah', 'As-Saff', 'Al-Jumu\'ah', 'Al-Munafiqun',
+    'At-Taghabun', 'At-Talaq', 'At-Tahrim', 'Al-Mulk', 'Al-Qalam',
+    'Al-Haqqah', 'Al-Ma\'arij', 'Nuh', 'Al-Jinn', 'Al-Muzzammil',
+    'Al-Muddaththir', 'Al-Qiyamah', 'Al-Insan', 'Al-Mursalat', 'An-Naba',
+    'An-Nazi\'at', '\'Abasa', 'At-Takwir', 'Al-Infitar', 'Al-Mutaffifin',
+    'Al-Inshiqaq', 'Al-Buruj', 'At-Tariq', 'Al-A\'la', 'Al-Ghashiyah',
+    'Al-Fajr', 'Al-Balad', 'Ash-Shams', 'Al-Layl', 'Ad-Duha',
+    'Ash-Sharh', 'At-Tin', 'Al-\'Alaq', 'Al-Qadr', 'Al-Bayyinah',
+    'Az-Zalzalah', 'Al-\'Adiyat', 'Al-Qari\'ah', 'At-Takathur', 'Al-\'Asr',
+    'Al-Humazah', 'Al-Fil', 'Quraysh', 'Al-Ma\'un', 'Al-Kawthar',
+    'Al-Kafirun', 'An-Nasr', 'Al-Masad', 'Al-Ikhlas', 'Al-Falaq',
+    'An-Nas',
+  ];
+
+  static String getSurahNameArabic(int surah) =>
+      (surah >= 1 && surah <= 114) ? surahNamesAr[surah - 1] : '';
+
+  static String getSurahNameEnglish(int surah) =>
+      (surah >= 1 && surah <= 114) ? surahNamesEn[surah - 1] : '';
+}
+
+/// Dedicated high-performance typography formatter for Eastern Arabic numbers and Quran text.
+abstract final class QuranTypography {
+  static const String quranWordsFont = 'HafsSmart';
+  static const String uiFontFamily = 'cairo';
+  static const List<String> _easternDigits = [
+    '٠',
+    '١',
+    '٢',
+    '٣',
+    '٤',
+    '٥',
+    '٦',
+    '٧',
+    '٨',
+    '٩',
+  ];
+
+  static final List<String> _arabicDigitsCache = List<String>.generate(
+    650,
+    (i) => i.toString().split('').map((e) => _easternDigits[int.parse(e)]).join(''),
+  );
+
+  static String toArabicDigits(Object value) {
+    if (value is int && value >= 0 && value < _arabicDigitsCache.length) {
+      return _arabicDigitsCache[value];
+    }
+    final s = value.toString();
+    final buffer = StringBuffer();
+    for (int i = 0; i < s.length; i++) {
+      final code = s.codeUnitAt(i);
+      if (code >= 48 && code <= 57) {
+        buffer.write(_easternDigits[code - 48]);
+      } else {
+        buffer.writeCharCode(code);
+      }
+    }
+    return buffer.toString();
+  }
+
+  static String toWesternDigits(String input) {
+    String result = input;
+    for (int i = 0; i < 10; i++) {
+      result = result.replaceAll(_easternDigits[i], '$i');
+    }
+    return result;
+  }
+
+  static String formatDigits(String input, {required bool isArabic}) {
+    if (input.isEmpty) return input;
+    final normalized = toWesternDigits(input);
+    return isArabic ? toArabicDigits(normalized) : normalized;
+  }
 }

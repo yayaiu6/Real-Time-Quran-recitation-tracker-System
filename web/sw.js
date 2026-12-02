@@ -16,9 +16,6 @@ const STATIC_PRECACHE = [
   'icons/Icon-maskable-512.png',
   'js/pwa_install.js',
   'js/qvp.js',
-  'js/sherpa-onnx-asr.js',
-  'js/sherpa_official_app.js',
-  'js/sherpa-onnx-wasm-main-asr.js',
   'flutter_bootstrap.js',
   'flutter.js',
   'main.dart.js',
@@ -38,8 +35,6 @@ const STATIC_PRECACHE = [
   'assets/fonts/HafsSmart_08.ttf',
   'assets/fonts/MaterialIcons-Regular.otf',
   'assets/assets/icon/app_icon.png',
-  'assets/packages/quran_tajweedformer/assets/model/tokens.txt',
-  'assets/packages/quran_tajweedformer/assets/json/riwayat.json',
   'assets/packages/qvp_flutter/assets/wasm/qvp_ffi.wasm',
   'assets/packages/record_web/assets/js/record.worklet.js',
   'assets/packages/wakelock_plus/assets/no_sleep.js',
@@ -126,6 +121,9 @@ self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
 
   const url = new URL(event.request.url);
+
+  // Never intercept cross-origin requests (CDN, external SDK loaders/APIs)
+  if (url.origin !== self.location.origin) return;
 
   // Model download endpoint is saved directly to IndexedDB
   if (url.pathname.includes('/download-model')) return;

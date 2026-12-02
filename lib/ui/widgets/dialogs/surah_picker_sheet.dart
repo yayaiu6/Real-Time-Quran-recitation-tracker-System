@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import '../../../core/app_state.dart';
-import '../../../core/highlighting_controller.dart';
 import 'dialog_base.dart';
 
 // ══════════════════════════════════════════════════════════════════════════════
@@ -160,9 +159,9 @@ class SurahListTile extends StatelessWidget {
 class SurahPickerSheet extends StatefulWidget {
   final int current;
   final void Function(int surah, {int? ayah}) onPick;
-  final HighlightingController controller;
   final bool isRecording;
   final bool isVoiceSearching;
+  final bool showLayoutToggle;
   final VoidCallback onToggleRecord;
   final VoidCallback onVoiceSearchToggle;
 
@@ -170,9 +169,9 @@ class SurahPickerSheet extends StatefulWidget {
     super.key,
     required this.current,
     required this.onPick,
-    required this.controller,
     required this.isRecording,
     required this.isVoiceSearching,
+    this.showLayoutToggle = true,
     required this.onToggleRecord,
     required this.onVoiceSearchToggle,
   });
@@ -298,27 +297,29 @@ class _SurahPickerSheetState extends State<SurahPickerSheet> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 2, 16, 10),
-            child: AppSegmentedPillSelector(
-              icons: const [
-                Icons.format_list_bulleted_rounded,
-                Icons.auto_stories_rounded,
-              ],
-              labels: isAr
-                  ? const ['قائمة الآيات', 'مصحف']
-                  : const ['List View', 'Mushaf Layout'],
-              selected: app.isMushafMode ? 1 : 0,
-              c: c,
-              onSelected: (i) {
-                final enableMushaf = (i == 1);
-                if (app.isMushafMode != enableMushaf) {
-                  app.setMushafMode(enableMushaf);
-                  setState(() {});
-                }
-              },
+          if (widget.showLayoutToggle) ...[
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 2, 16, 10),
+              child: AppSegmentedPillSelector(
+                icons: const [
+                  Icons.format_list_bulleted_rounded,
+                  Icons.auto_stories_rounded,
+                ],
+                labels: isAr
+                    ? const ['قائمة الآيات', 'مصحف']
+                    : const ['List View', 'Mushaf Layout'],
+                selected: app.isMushafMode ? 1 : 0,
+                c: c,
+                onSelected: (i) {
+                  final enableMushaf = (i == 1);
+                  if (app.isMushafMode != enableMushaf) {
+                    app.setMushafMode(enableMushaf);
+                    setState(() {});
+                  }
+                },
+              ),
             ),
-          ),
+          ],
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
             child: Row(

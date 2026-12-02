@@ -1,5 +1,8 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:quran_tarteel/quran_tarteel.dart'
+    show ReciterError, TajweedSharing, VoiceSearchResult;
+import '../../../core/app_state.dart';
 import '../../../core/highlighting_controller.dart';
 import 'app_alert_dialogs.dart';
 import 'app_picker_dialogs.dart';
@@ -79,14 +82,15 @@ abstract final class DialogService {
     );
   }
 
-  /// Displays the TajweedFormer model download modal dialog.
-  static Future<bool?> showModelDownload(BuildContext context) {
-    return showDialog<bool>(
-      context: context,
-      barrierColor: barrierColor,
-      barrierDismissible: true,
-      builder: (ctx) => const ModelDownloadDialog(),
-    );
+  /// Prompts the user before downloading the on-device recitation model.
+  static Future<bool> showModelDownload(BuildContext context) async {
+    return await showDialog<bool>(
+          context: context,
+          barrierColor: barrierColor,
+          barrierDismissible: true,
+          builder: (ctx) => const ModelDownloadDialog(),
+        ) ??
+        false;
   }
 
   /// Opens the Microphone permission prompt dialog.
@@ -135,7 +139,7 @@ abstract final class DialogService {
   /// Opens the app settings modal bottom sheet.
   static Future<void> showSettings(
     BuildContext context, {
-    HighlightingController? controller,
+    TajweedSharing? sharing,
   }) {
     return showModalBottomSheet<void>(
       context: context,
@@ -143,25 +147,22 @@ abstract final class DialogService {
       backgroundColor: Colors.transparent,
       barrierColor: barrierColor,
       elevation: 0,
-      builder: (_) => SettingsSheet(controller: controller),
+      builder: (_) => SettingsSheet(sharing: sharing),
     );
   }
 
   /// Opens the Tajweed verification rules modal dialog.
-  static Future<void> showTajweedSettings(
-    BuildContext context, {
-    HighlightingController? controller,
-  }) {
-    return TajweedRulesDialog.show(context, controller: controller);
+  static Future<void> showTajweedSettings(BuildContext context) {
+    return TajweedRulesDialog.show(context);
   }
 
   /// Opens the Surah Navigator bottom sheet.
   static Future<void> showSurahPicker(
     BuildContext context, {
     required int current,
-    required HighlightingController controller,
     required bool isRecording,
     required bool isVoiceSearching,
+    bool showLayoutToggle = true,
     required VoidCallback onToggleRecord,
     required VoidCallback onVoiceSearchToggle,
     required void Function(int surah, {int? ayah}) onPick,
@@ -175,13 +176,114 @@ abstract final class DialogService {
       enableDrag: true,
       builder: (_) => SurahPickerSheet(
         current: current,
-        controller: controller,
         isRecording: isRecording,
         isVoiceSearching: isVoiceSearching,
+        showLayoutToggle: showLayoutToggle,
         onToggleRecord: onToggleRecord,
         onVoiceSearchToggle: onVoiceSearchToggle,
         onPick: onPick,
       ),
     );
+  }
+}
+
+/// Centralized Quran User Interaction Service.
+///
+/// Handles Ayah selection and word clicks (Tajweed error dialog)
+/// across both Mushaf Vector and Verse List views.
+abstract final class QuranInteractionService {
+  /// Handles selecting/tapping an Ayah: manual selection, and persisting last position.
+  static Future<void> selectAyah({
+    required int surah,
+    required int ayah,
+    required HighlightingController controller,
+    VoidCallback? onTap,
+  }) async {
+    controller.setManualAyah(surah, ayah);
+    onTap?.call();
+  }
+
+  /// Handles tapping a Quranic word.
+  static void handleWordTap({
+    required BuildContext context,
+    required int surah,
+    required int ayah,
+    required int wordIndex,
+    required String wordText,
+    required HighlightingController controller,
+    bool isRecording = false,
+    VoidCallback? onWordErrorTap,
+    VoidCallback? onAyahTap,
+    List<ReciterError>? overrideErrors,
+  }) {
+    final bool isAlreadySelected =
+        controller.targetSurah == surah && controller.activeAyah.value == ayah;
+
+    final bool isYellow = controller.isWordYellow(
+      ayah,
+      wordIndex,
+      surah: surah,
+    );
+    final errors = overrideErrors ??
+        (isYellow
+            ? controller.getWordErrors(ayah, wordIndex, surah: surah)
+            : null);
+    final bool hasYellowError = errors != null && errors.isNotEmpty;
+
+    if (hasYellowError) {
+      if (!isRecording && !isAlreadySelected) {
+        selectAyah(
+          surah: surah,
+          ayah: ayah,
+          controller: controller,
+          onTap: onAyahTap,
+        );
+        return;
+      }
+
+      AppState.instance.markTajweedWordClicked();
+      DialogService.showTajweedError(
+        context,
+        word: wordText,
+        errors: errors,
+        surah: surah,
+        ayah: ayah,
+        wordIndex: wordIndex,
+      );
+      onWordErrorTap?.call();
+      return;
+    }
+
+    if (!isAlreadySelected) {
+      selectAyah(
+        surah: surah,
+        ayah: ayah,
+        controller: controller,
+        onTap: onAyahTap,
+      );
+    }
+  }
+
+  /// Resolves the word display color, handling zero-GPU blur hiding for unrecited words.
+  static Color resolveWordDisplayColor({
+    required int ayah,
+    required int wordIndex,
+    required HighlightingController controller,
+    required AppState app,
+    required ThemeColors colors,
+    int? surah,
+    bool isBlurEffective = false,
+  }) {
+    if (wordIndex < 0) return colors.text;
+    final int s = surah ??
+        (controller.targetSurah != 0
+            ? controller.targetSurah
+            : AppState.instance.lastSurah);
+
+    if (isBlurEffective && !controller.isWordRead(ayah, wordIndex, surah: s)) {
+      return Colors.transparent;
+    }
+
+    return colors.text;
   }
 }

@@ -78,7 +78,8 @@ class BottomActionBar extends StatelessWidget {
             final double stdBtnWidth = isNarrow ? 38.0 : 42.0;
             final double gap = isNarrow ? 5.0 : 6.0;
 
-            final double normalWidth = math.min(maxW - 20.0, 480.0);
+            final double normalWidth =
+                math.max(0.0, math.min(maxW - 20.0, 480.0));
             final double recordingWidth = hPad +
                 borderW +
                 micWidth +
@@ -346,11 +347,11 @@ class BottomActionBar extends StatelessWidget {
                 builder: (context, dl, _) {
                   final bool hasProgress =
                       dl.isDownloading && dl.loadedBytes > 0;
-                  final double? progressVal =
-                      hasProgress ? dl.progress.clamp(0.0, 1.0) : null;
+                  final double? progressVal = hasProgress ? dl.progress : null;
                   final String pctText = '${dl.percent}%';
-                  final int totalMb = dl.totalMB > 0 ? dl.totalMB.toInt() : 56;
-                  final String mbText = '${dl.loadedMB.toInt()}/$totalMb MB';
+                  final String mbText = dl.totalBytes > 0
+                      ? '${dl.loadedMB.toInt()}/${dl.totalMB.toInt()} MB'
+                      : '${dl.loadedMB.toInt()} MB';
 
                   return FittedBox(
                     fit: BoxFit.scaleDown,
