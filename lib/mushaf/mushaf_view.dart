@@ -10,7 +10,6 @@ import 'package:qvp_flutter/qvp_flutter.dart';
 import '../core/app_state.dart';
 import '../core/highlighting_controller.dart';
 import '../core/platform_utils.dart';
-import '../ui/theme/app_theme.dart';
 import '../ui/widgets/dialogs/dialog_service.dart';
 import 'mushaf_overlays.dart';
 import 'mushaf_provider.dart';
@@ -835,36 +834,16 @@ class _MushafViewState extends State<MushafView> {
                         builder: (context, currentPage, _) {
                           final int page =
                               currentPage > 0 ? currentPage : _currentPage;
-                          return Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 9,
-                              vertical: 4,
-                            ),
-                            decoration: BoxDecoration(
-                              color: c.surface.withValues(
-                                alpha: AppState.instance.isDarkMode
-                                    ? 0.65
-                                    : 0.85,
-                              ),
-                              borderRadius: BorderRadius.circular(
-                                AppDesign.rPill,
-                              ),
-                              border: Border.all(
-                                color: c.primary.withValues(alpha: 0.22),
-                                width: 0.8,
-                              ),
-                            ),
-                            child: Text(
-                              QuranTypography.toArabicDigits(page),
-                              textDirection: TextDirection.rtl,
-                              textScaler: TextScaler.noScaling,
-                              style: TextStyle(
-                                fontFamily: 'cairo',
-                                fontSize: 10.5,
-                                fontWeight: FontWeight.w700,
-                                color: c.primary,
-                                height: 1.0,
-                              ),
+                          return Text(
+                            QuranTypography.toArabicDigits(page),
+                            textDirection: TextDirection.rtl,
+                            textScaler: TextScaler.noScaling,
+                            style: TextStyle(
+                              fontFamily: 'cairo',
+                              fontSize: 10.5,
+                              fontWeight: FontWeight.w700,
+                              color: c.primary,
+                              height: 1.0,
                             ),
                           );
                         },

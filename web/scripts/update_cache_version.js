@@ -29,6 +29,7 @@ for (const relPath of files) {
   const fullPath = path.join(rootDir, relPath);
   if (fs.existsSync(fullPath)) {
     let content = fs.readFileSync(fullPath, 'utf8');
+    // TODO: Update 'recite-quran-pwa-' prefix here if CACHE_NAME in web/sw.js is rebranded.
     const newContent = content.replace(
       /const CACHE_NAME = 'recite-quran-pwa-[^']*';/,
       `const CACHE_NAME = 'recite-quran-pwa-${ver}';`

@@ -271,9 +271,7 @@ class _TrackingScreenState extends State<TrackingScreen>
       context,
       current: _effectiveSurah,
       isRecording: widget.isRecording,
-      isVoiceSearching: widget.isVoiceSearching,
       onToggleRecord: widget.onToggleRecord,
-      onVoiceSearchToggle: widget.onVoiceSearchToggle,
       onPick: (n, {ayah}) async {
           if (widget.isRecording) {
             widget.onToggleRecord();
@@ -362,6 +360,8 @@ class _TrackingScreenState extends State<TrackingScreen>
                                 isRecording: widget.isRecording,
                                 isLoadingEngine: widget.isLoadingEngine,
                                 c: c,
+                                isVoiceSearching: widget.isVoiceSearching,
+                                onVoiceSearchToggle: widget.onVoiceSearchToggle,
                                 onMic: () {
                                   app.dismissBanner();
                                   if (widget.isVoiceSearching) {

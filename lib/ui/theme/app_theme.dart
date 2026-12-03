@@ -88,16 +88,30 @@ abstract final class AppDesign {
   );
 
   /// Soft two-corner tint that gives surfaces a lit-from-above feel.
-  static LinearGradient wash(ThemeColors c, bool isDark) => LinearGradient(
-    begin: Alignment.topLeft,
-    end: Alignment.bottomRight,
-    colors: [
-      c.primary.withValues(alpha: isDark ? 0.10 : 0.05),
-      Colors.transparent,
-      c.primary.withValues(alpha: isDark ? 0.06 : 0.03),
-    ],
-    stops: const [0.0, 0.52, 1.0],
-  );
+  ///
+  /// The tint is blended into the surface colour itself, so every box that
+  /// paints this gradient (dialogs, sheets, cards, banners) stays fully
+  /// opaque. A gradient replaces `color` when both are set, so a transparent
+  /// gradient here used to make whole dialogs see-through.
+  static LinearGradient wash(ThemeColors c, bool isDark) {
+    final Color base = isDark ? c.surfaceHigh : c.surface;
+    return LinearGradient(
+      begin: Alignment.topLeft,
+      end: Alignment.bottomRight,
+      colors: [
+        Color.alphaBlend(
+          c.primary.withValues(alpha: isDark ? 0.10 : 0.05),
+          base,
+        ),
+        base,
+        Color.alphaBlend(
+          c.primary.withValues(alpha: isDark ? 0.06 : 0.03),
+          base,
+        ),
+      ],
+      stops: const [0.0, 0.52, 1.0],
+    );
+  }
 
   static LinearGradient glass(ThemeColors c, bool isDark) => LinearGradient(
     begin: Alignment.topCenter,

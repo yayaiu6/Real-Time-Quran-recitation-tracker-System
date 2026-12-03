@@ -185,20 +185,16 @@ class SurahPickerSheet extends StatefulWidget {
   final int current;
   final void Function(int surah, {int? ayah}) onPick;
   final bool isRecording;
-  final bool isVoiceSearching;
   final bool showLayoutToggle;
   final VoidCallback onToggleRecord;
-  final VoidCallback onVoiceSearchToggle;
 
   const SurahPickerSheet({
     super.key,
     required this.current,
     required this.onPick,
     required this.isRecording,
-    required this.isVoiceSearching,
     this.showLayoutToggle = true,
     required this.onToggleRecord,
-    required this.onVoiceSearchToggle,
   });
 
   @override
@@ -399,51 +395,6 @@ class _SurahPickerSheetState extends State<SurahPickerSheet> {
                           vertical: 12,
                         ),
                       ),
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                AppScaleButton(
-                  onTap: () {
-                    if (Navigator.of(context).canPop()) {
-                      Navigator.pop(context);
-                    }
-                    widget.onVoiceSearchToggle();
-                  },
-                  child: Container(
-                    height: 46,
-                    padding: const EdgeInsets.symmetric(horizontal: 14),
-                    decoration: BoxDecoration(
-                      gradient: AppDesign.goldGradient,
-                      borderRadius: BorderRadius.circular(AppDesign.rSm + 1),
-                      border: Border.all(
-                        color: Colors.white.withValues(alpha: 0.28),
-                        width: 0.9,
-                      ),
-                      boxShadow: AppDesign.glow(
-                        c.primary,
-                        alpha: isDark ? 0.30 : 0.22,
-                        blur: 14,
-                      ),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const Icon(
-                          Icons.graphic_eq_rounded,
-                          color: AppDesign.ink,
-                          size: 19,
-                        ),
-                        const SizedBox(width: 6),
-                        Text(
-                          isAr ? 'بحث صوتي' : 'Voice Search',
-                          style: TextStyle(
-                            color: AppDesign.ink,
-                            fontSize: isAr ? 13 : 11.5,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                      ],
                     ),
                   ),
                 ),

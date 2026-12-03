@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:quran_tarteel/quran_tarteel.dart' show TajweedSharing;
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:url_launcher/url_launcher.dart';
 import '../../../core/app_state.dart';
 import '../../theme/app_theme.dart';
 import 'dialog_service.dart';
@@ -133,40 +132,7 @@ class SettingTile extends StatelessWidget {
 }
 
 // ══════════════════════════════════════════════════════════════════════════════
-// 2. TAJWEED RULES TILE
-// ══════════════════════════════════════════════════════════════════════════════
-
-class TajweedRulesTile extends StatelessWidget {
-  final ThemeColors c;
-  final bool isAr;
-
-  const TajweedRulesTile({
-    super.key,
-    required this.c,
-    required this.isAr,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return SettingTile(
-      icon: Icons.record_voice_over_rounded,
-      title: isAr ? 'أحكام التجويد' : 'Tajweed Rules',
-      c: c,
-      onTap: () {
-        Navigator.of(context).pop();
-        DialogService.showTajweedSettings(context);
-      },
-      trailing: Icon(
-        Icons.arrow_forward_ios_rounded,
-        size: 15,
-        color: c.muted,
-      ),
-    );
-  }
-}
-
-// ══════════════════════════════════════════════════════════════════════════════
-// 3. SETTINGS MODAL BOTTOM SHEET
+// 2. SETTINGS MODAL BOTTOM SHEET
 // ══════════════════════════════════════════════════════════════════════════════
 
 /// Settings modal bottom sheet with modern styling and responsive reactivity.
@@ -282,14 +248,6 @@ class SettingsSheet extends StatelessWidget {
                               app.setTheme(AppTheme.values[i]),
                         ),
                       ),
-                      SettingDivider(c: c),
-
-                      // 3. Tajweed Rules
-                      TajweedRulesTile(
-                        c: c,
-                        isAr: isAr,
-                      ),
-
                       if (sharing case final sharing?) ...[
                         SettingDivider(c: c),
                         SettingTile(
@@ -316,121 +274,6 @@ class SettingsSheet extends StatelessWidget {
                         AutoScrollSliderTile(c: c, app: app, isAr: isAr),
                       ],
                     ],
-                  ),
-                ),
-              ),
-
-              const SizedBox(height: 12),
-
-              // ── Telegram Contact Banner ──
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 20),
-                child: Container(
-                  decoration: BoxDecoration(
-                    color: isDark
-                        ? Colors.white.withValues(alpha: 0.04)
-                        : Colors.white,
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(
-                      color: const Color(0xFF229ED9).withValues(
-                          alpha: isDark ? 0.35 : 0.25),
-                      width: 1,
-                    ),
-                    boxShadow: [
-                      BoxShadow(
-                        color: Colors.black.withValues(
-                            alpha: isDark ? 0.25 : 0.04),
-                        blurRadius: 10,
-                        offset: const Offset(0, 2),
-                      ),
-                    ],
-                  ),
-                  child: Material(
-                    color: Colors.transparent,
-                    child: InkWell(
-                      borderRadius: BorderRadius.circular(16),
-                      onTap: () async {
-                        final uri =
-                            Uri.parse('https://t.me/AlQuranElMageed');
-                        try {
-                          await launchUrl(uri,
-                              mode: LaunchMode.externalApplication);
-                        } catch (_) {}
-                      },
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 14, vertical: 11),
-                        child: Row(
-                          children: [
-                            Stack(
-                              alignment: Alignment.center,
-                              children: [
-                                Container(
-                                  width: 22,
-                                  height: 22,
-                                  decoration: const BoxDecoration(
-                                    color: Colors.white,
-                                    shape: BoxShape.circle,
-                                  ),
-                                ),
-                                const Icon(
-                                  Icons.telegram,
-                                  color: Color(0xFF229ED9),
-                                  size: 36,
-                                ),
-                              ],
-                            ),
-                            const SizedBox(width: 12),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment:
-                                    CrossAxisAlignment.start,
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Text(
-                                    isAr
-                                        ? 'وأمرهم شورى بينهم'
-                                        : 'Their affair is mutual consultation',
-                                    style: TextStyle(
-                                      color: c.text,
-                                      fontSize: 13.5,
-                                      fontWeight: FontWeight.bold,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 1.5),
-                                  Text(
-                                    '@AlQuranElMageed',
-                                    style: TextStyle(
-                                      color: c.textSecondary
-                                          .withValues(alpha: 0.8),
-                                      fontSize: 11.5,
-                                      fontWeight: FontWeight.w500,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                  horizontal: 10, vertical: 6),
-                              decoration: BoxDecoration(
-                                color: const Color(0xFF229ED9),
-                                borderRadius:
-                                    BorderRadius.circular(10),
-                              ),
-                              child: Text(
-                                isAr ? 'مراسلة' : 'Message',
-                                style: const TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.bold,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
                   ),
                 ),
               ),

@@ -161,10 +161,8 @@ abstract final class DialogService {
     BuildContext context, {
     required int current,
     required bool isRecording,
-    required bool isVoiceSearching,
     bool showLayoutToggle = true,
     required VoidCallback onToggleRecord,
-    required VoidCallback onVoiceSearchToggle,
     required void Function(int surah, {int? ayah}) onPick,
   }) {
     return showModalBottomSheet<void>(
@@ -177,10 +175,8 @@ abstract final class DialogService {
       builder: (_) => SurahPickerSheet(
         current: current,
         isRecording: isRecording,
-        isVoiceSearching: isVoiceSearching,
         showLayoutToggle: showLayoutToggle,
         onToggleRecord: onToggleRecord,
-        onVoiceSearchToggle: onVoiceSearchToggle,
         onPick: onPick,
       ),
     );

@@ -15,6 +15,8 @@ class BottomActionBar extends StatelessWidget {
   final VoidCallback onToggleBlur;
   final bool isTajweed;
   final VoidCallback onToggleTajweed;
+  final bool isVoiceSearching;
+  final VoidCallback onVoiceSearchToggle;
   final String surahName;
   final VoidCallback onSurahTap;
   final VoidCallback onSettingsTap;
@@ -29,6 +31,8 @@ class BottomActionBar extends StatelessWidget {
     required this.onToggleBlur,
     required this.isTajweed,
     required this.onToggleTajweed,
+    required this.isVoiceSearching,
+    required this.onVoiceSearchToggle,
     required this.surahName,
     required this.onSurahTap,
     required this.onSettingsTap,
@@ -109,7 +113,8 @@ class BottomActionBar extends StatelessWidget {
             final double rightMargin =
                 math.max(10.0, (maxW - normalWidth) / 2.0);
 
-            final double minNormalActionWidth = stdBtnWidth + gap + 68.0;
+            final double minNormalActionWidth =
+                stdBtnWidth * 2 + gap * 2 + 68.0;
 
             final Color pillBg =
                 isDark ? const Color(0xF416120D) : const Color(0xFAFEFBF4);
@@ -270,6 +275,26 @@ class BottomActionBar extends StatelessWidget {
                                         minWidth: minNormalActionWidth,
                                         child: Row(
                                           children: [
+                                            _buildActionButton(
+                                              child: Icon(
+                                                Icons.graphic_eq_rounded,
+                                                size: 18.5,
+                                                color: _btnFg(
+                                                  isDark,
+                                                  isActive: isVoiceSearching,
+                                                ),
+                                              ),
+                                              tooltip: isAr
+                                                  ? 'بحث صوتي في القرآن'
+                                                  : 'Voice Search',
+                                              isActive: isVoiceSearching,
+                                              isDark: isDark,
+                                              width: stdBtnWidth,
+                                              height: btnHeight,
+                                              dockHeight: dockHeight,
+                                              onTap: onVoiceSearchToggle,
+                                            ),
+                                            SizedBox(width: gap),
                                             Expanded(
                                               child: _buildSurahPill(
                                                 isDark: isDark,

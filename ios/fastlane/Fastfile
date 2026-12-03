@@ -101,6 +101,7 @@ def reissue_appstore_profile!
     certificate_ids: dist_certs.map(&:id)
   )
 
+  # TODO: Update filename if rebranding signing profile from ReciteQuran_appstore.
   path = "#{IOS_DIR}/secrets/ReciteQuran_appstore.mobileprovision"
   File.binwrite(path, Base64.decode64(profile.profile_content))
   UI.success("wrote #{path}")
@@ -493,6 +494,7 @@ desc "Install the four GitHub Actions secrets (upload:true), or write them out"
 #
 # Without upload: they go to a gitignored file instead, to add by hand.
 lane :ci_bundle do |o|
+  # TODO: Update filenames if rebranding CI cert / provisioning profile.
   p12      = "#{CI_CERT_DIR}/ReciteQuran_ci_dist.p12"
   pass_txt = "#{CI_CERT_DIR}/p12_password.txt"
   profile  = "#{IOS_DIR}/secrets/ReciteQuran_appstore.mobileprovision"
@@ -570,6 +572,7 @@ end
 
 # ── CI signing identity ──────────────────────────────────────────────────────
 
+# TODO: Update CI keychain & cert filename if rebranding signing assets.
 CI_KEYCHAIN = "#{Dir.home}/Library/Keychains/recitequran-ci.keychain-db"
 CI_CERT_DIR = "#{IOS_DIR}/secrets/ci"
 
@@ -660,6 +663,7 @@ lane :make_ci_cert do |o|
   UI.user_error!("no private key beside #{cer}") unless File.exist?(pem_key)
 
   cert_pem = "#{CI_CERT_DIR}/cert.pem"
+  # TODO: Update filename if rebranding CI cert from ReciteQuran_ci_dist.p12.
   p12_out  = "#{CI_CERT_DIR}/ReciteQuran_ci_dist.p12"
   p12_pass = SecureRandom.hex(16)
 
