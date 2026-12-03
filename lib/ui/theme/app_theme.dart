@@ -93,32 +93,48 @@ abstract final class AppDesign {
   /// paints this gradient (dialogs, sheets, cards, banners) stays fully
   /// opaque. A gradient replaces `color` when both are set, so a transparent
   /// gradient here used to make whole dialogs see-through.
+  /// A barely-there warm wash: the surface is *lifted* toward light at the
+  /// top and settles back by the bottom edge. Tint strengths stay ≤6% so a
+  /// sheet still reads as air over the page instead of a filled panel.
   static LinearGradient wash(ThemeColors c, bool isDark) {
     final Color base = isDark ? c.surfaceHigh : c.surface;
+    // Light theme lifts with white (a gold lift turns the cream tan and makes
+    // the panel feel heavy); dark theme can only lift with a little gold.
+    final Color lit = Color.alphaBlend(
+      (isDark ? c.primary : Colors.white).withValues(
+        alpha: isDark ? 0.06 : 0.45,
+      ),
+      base,
+    );
+    final Color settled = Color.alphaBlend(
+      c.primary.withValues(alpha: isDark ? 0.02 : 0.025),
+      base,
+    );
     return LinearGradient(
       begin: Alignment.topLeft,
       end: Alignment.bottomRight,
-      colors: [
-        Color.alphaBlend(
-          c.primary.withValues(alpha: isDark ? 0.10 : 0.05),
-          base,
-        ),
-        base,
-        Color.alphaBlend(
-          c.primary.withValues(alpha: isDark ? 0.06 : 0.03),
-          base,
-        ),
-      ],
-      stops: const [0.0, 0.52, 1.0],
+      colors: [lit, base, settled],
+      stops: const [0.0, 0.55, 1.0],
     );
   }
 
+  /// Dock / floating-chrome fill: warm at the top edge, settling to the plain
+  /// surface at the bottom. Fully opaque so content never shows through the
+  /// bar while animating.
   static LinearGradient glass(ThemeColors c, bool isDark) => LinearGradient(
     begin: Alignment.topCenter,
     end: Alignment.bottomCenter,
     colors: isDark
-        ? [c.surfaceHigh.withValues(alpha: 0.96), c.surface.withValues(alpha: 0.94)]
-        : [c.surface.withValues(alpha: 0.98), c.surfaceHigh.withValues(alpha: 0.94)],
+        ? [
+            Color.alphaBlend(c.primary.withValues(alpha: 0.12), c.surfaceHigh),
+            c.surfaceHigh,
+            c.surface,
+          ]
+        : [
+            c.surface,
+            Color.alphaBlend(c.primary.withValues(alpha: 0.05), c.surfaceHigh),
+          ],
+    stops: isDark ? const [0.0, 0.45, 1.0] : const [0.0, 1.0],
   );
 
   // ── Elevation ───────────────────────────────────────────────────────────

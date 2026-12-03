@@ -32,34 +32,31 @@ abstract final class DialogTokens {
 
   // ── Borders ──
   static BorderSide borderSide(ThemeColors c, bool isDark) => BorderSide(
-        color: isDark
-            ? Colors.white.withValues(alpha: 0.12)
-            : c.border.withValues(alpha: 0.28),
+        color: c.primary.withValues(alpha: isDark ? 0.16 : 0.10),
         width: 1.0,
       );
 
   static BorderSide sheetBorderSide(ThemeColors c, bool isDark) => BorderSide(
-        color: isDark
-            ? c.border.withValues(alpha: 0.35)
-            : c.border.withValues(alpha: 0.70),
+        color: c.primary.withValues(alpha: isDark ? 0.18 : 0.11),
         width: 1.0,
       );
 
   // ── Elevation Shadows ──
+  /// One soft contact shadow. The gold halo that used to sit under it did not
+  /// read as depth, only as a heavy glow around every dialog.
   static List<BoxShadow> dialogShadow(bool isDark) => [
-        ...AppDesign.lift(isDark, blur: 34, y: 14),
-        ...AppDesign.glow(
-          isDark ? AppDesign.gold600 : AppDesign.gold500,
-          alpha: isDark ? 0.10 : 0.06,
-          blur: 30,
+        BoxShadow(
+          color: Colors.black.withValues(alpha: isDark ? 0.32 : 0.07),
+          blurRadius: 22,
+          offset: const Offset(0, 10),
         ),
       ];
 
   static List<BoxShadow> sheetShadow(bool isDark) => [
         BoxShadow(
-          color: Colors.black.withValues(alpha: isDark ? 0.42 : 0.09),
-          blurRadius: 26,
-          offset: const Offset(0, -6),
+          color: Colors.black.withValues(alpha: isDark ? 0.34 : 0.07),
+          blurRadius: 20,
+          offset: const Offset(0, -5),
         ),
       ];
 }
@@ -751,7 +748,7 @@ class AppDialog extends StatelessWidget {
                     maxHeight: maxHeight ?? double.infinity,
                   ),
                   decoration: BoxDecoration(
-                    color: c.surface,
+                    gradient: AppDesign.wash(c, isDark),
                     borderRadius:
                         BorderRadius.circular(DialogTokens.dialogRadius),
                     border:
@@ -853,14 +850,7 @@ class AppBottomSheet extends StatelessWidget {
                   border: Border.fromBorderSide(
                     DialogTokens.sheetBorderSide(c, isDark),
                   ),
-                  boxShadow: [
-                    ...DialogTokens.sheetShadow(isDark),
-                    ...AppDesign.glow(
-                      c.primary,
-                      alpha: isDark ? 0.10 : 0.05,
-                      blur: 30,
-                    ),
-                  ],
+                  boxShadow: DialogTokens.sheetShadow(isDark),
                 ),
                 child: Material(
                   color: Colors.transparent,

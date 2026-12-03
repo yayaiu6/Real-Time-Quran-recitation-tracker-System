@@ -244,7 +244,7 @@ class _VoiceSearchDialogState extends State<VoiceSearchDialog>
             maxHeight: size.height * 0.82,
           ),
           decoration: BoxDecoration(
-            color: c.surface,
+            gradient: AppDesign.wash(c, isDark),
             borderRadius: BorderRadius.circular(DialogTokens.dialogRadius),
             border: Border.fromBorderSide(DialogTokens.borderSide(c, isDark)),
             boxShadow: DialogTokens.dialogShadow(isDark),

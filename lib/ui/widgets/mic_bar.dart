@@ -80,10 +80,12 @@ class BottomActionBar extends StatelessWidget {
             final double maxW = constraints.maxWidth;
             final bool isNarrow = maxW < 360.0;
 
-            final double dockHeight = isNarrow ? 46.0 : 48.0;
-            const double dockRadius = 18.0;
+            final double dockHeight = isNarrow ? 46.0 : 50.0;
+            // Sits just shy of a full capsule: soft enough to read as a modern
+            // shelf, flat enough that the square keys inside stay concentric.
+            final double dockRadius = dockHeight * 0.44;
             const double hPad = 6.0;
-            const double borderW = 1.1;
+            const double borderW = 1.0;
             const double rightTuck = 4.0;
             final double btnHeight = isNarrow ? 36.0 : 38.0;
 
@@ -116,8 +118,6 @@ class BottomActionBar extends StatelessWidget {
             final double minNormalActionWidth =
                 stdBtnWidth * 2 + gap * 2 + 68.0;
 
-            final Color pillBg =
-                isDark ? const Color(0xF416120D) : const Color(0xFAFEFBF4);
             final Color pillBorder = isRecording
                 ? const Color(0xFFE4576F)
                     .withValues(alpha: isDark ? 0.45 : 0.35)
@@ -149,7 +149,6 @@ class BottomActionBar extends StatelessWidget {
                         margin: const EdgeInsets.only(right: rightTuck),
                         padding: const EdgeInsets.only(left: hPad),
                         decoration: BoxDecoration(
-                          color: pillBg,
                           gradient: AppDesign.glass(
                             AppState.instance.colors,
                             isDark,
@@ -159,23 +158,20 @@ class BottomActionBar extends StatelessWidget {
                             color: pillBorder,
                             width: borderW,
                           ),
+                          // One contact shadow only. A second coloured blur
+                          // used to double the paint cost on every dock resize
+                          // and added haze without reading as depth.
                           boxShadow: [
                             BoxShadow(
                               color: isRecording
                                   ? const Color(0xFFE4576F).withValues(
-                                      alpha: isDark ? 0.22 : 0.14,
+                                      alpha: isDark ? 0.20 : 0.12,
                                     )
                                   : Colors.black.withValues(
-                                      alpha: isDark ? 0.45 : 0.09,
+                                      alpha: isDark ? 0.38 : 0.07,
                                     ),
-                              blurRadius: 18,
-                              offset: const Offset(0, 6),
-                            ),
-                            BoxShadow(
-                              color: AppState.instance.colors.primary
-                                  .withValues(alpha: isDark ? 0.10 : 0.06),
-                              blurRadius: 26,
-                              offset: const Offset(0, 2),
+                              blurRadius: 14,
+                              offset: const Offset(0, 4),
                             ),
                           ],
                         ),
@@ -383,25 +379,25 @@ class BottomActionBar extends StatelessWidget {
         width: width,
         height: height,
         decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(14.0),
+          borderRadius: BorderRadius.circular(16.0),
           gradient: LinearGradient(
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
             colors: gradient,
           ),
           border: Border.all(
-            color: Colors.white.withValues(alpha: isDark ? 0.40 : 0.65),
-            width: 1.3,
+            color: Colors.white.withValues(alpha: isDark ? 0.32 : 0.55),
+            width: 1.0,
           ),
           boxShadow: [
             BoxShadow(
-              color: gradient[1].withValues(alpha: isDark ? 0.42 : 0.30),
-              blurRadius: 18,
-              offset: const Offset(0, 5),
+              color: gradient[1].withValues(alpha: isDark ? 0.38 : 0.26),
+              blurRadius: 14,
+              offset: const Offset(0, 4),
             ),
             BoxShadow(
-              color: gradient[0].withValues(alpha: isDark ? 0.20 : 0.14),
-              blurRadius: 8,
+              color: Colors.black.withValues(alpha: isDark ? 0.22 : 0.06),
+              blurRadius: 3,
               offset: const Offset(0, 1),
             ),
           ],
@@ -506,7 +502,7 @@ class BottomActionBar extends StatelessWidget {
               height: height,
               decoration: BoxDecoration(
                 color: _btnBg(isDark, isActive: isActive),
-                borderRadius: BorderRadius.circular(12.0),
+                borderRadius: BorderRadius.circular(13.0),
                 border: Border.all(
                   color: _btnBorder(isDark, isActive: isActive),
                   width: isActive ? 1.2 : 1.0,
@@ -540,7 +536,7 @@ class BottomActionBar extends StatelessWidget {
             padding: EdgeInsets.symmetric(horizontal: isNarrow ? 8.0 : 11.0),
             decoration: BoxDecoration(
               color: _btnBg(isDark),
-              borderRadius: BorderRadius.circular(10.0),
+              borderRadius: BorderRadius.circular(12.0),
               border: Border.all(color: _btnBorder(isDark), width: 1.0),
             ),
             child: Row(
