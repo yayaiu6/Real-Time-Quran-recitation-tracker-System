@@ -4,12 +4,13 @@ import 'package:qvp_flutter/qvp_flutter.dart';
 import 'package:quran_tarteel/quran_tarteel.dart';
 import '../../../mushaf/mushaf_provider.dart';
 import '../../../core/app_state.dart';
+import '../../theme/app_theme.dart';
 import 'dialog_base.dart';
 
 /// 2026 Tajweed & Pronunciation Breakdown Modal Bottom Sheet.
 ///
 /// Features:
-/// - Lightweight modern background adhering strictly to Natlu's theme tokens.
+/// - Lightweight modern background adhering strictly to Quran Tarteel's theme tokens.
 /// - Top row strictly displays target word on the right and audio player on the left.
 /// - Multi-card layout: 2 cards side-by-side per row, and if 3 cards, 2 beside each other and 1 down.
 /// - Single card displays at full comfortable width.
@@ -65,10 +66,39 @@ class ErrorDetailDialog extends StatelessWidget {
       headerBuilder: (context, c, isAr, isDark) => Directionality(
         textDirection: TextDirection.rtl,
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 18),
-          child: Align(
-            alignment: AlignmentDirectional.centerStart,
-            child: _buildWordDisplay(c),
+          padding: const EdgeInsets.fromLTRB(18, 2, 18, 8),
+          child: Row(
+            children: [
+              Container(
+                width: 3,
+                height: 34,
+                margin: const EdgeInsetsDirectional.only(end: 10),
+                decoration: BoxDecoration(
+                  gradient: AppDesign.goldGradient,
+                  borderRadius: BorderRadius.circular(2),
+                ),
+              ),
+              Expanded(
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 8,
+                  ),
+                  decoration: BoxDecoration(
+                    gradient: AppDesign.wash(c, isDark),
+                    borderRadius: BorderRadius.circular(AppDesign.rMd),
+                    border: Border.all(
+                      color: c.primary.withValues(alpha: isDark ? 0.28 : 0.20),
+                      width: 1,
+                    ),
+                  ),
+                  child: Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: _buildWordDisplay(c),
+                  ),
+                ),
+              ),
+            ],
           ),
         ),
       ),
@@ -311,20 +341,13 @@ class ErrorDetailDialog extends StatelessWidget {
     return Container(
       decoration: BoxDecoration(
         color: cardBackground,
-        borderRadius: BorderRadius.circular(18),
+        gradient: AppDesign.wash(c, isDark),
+        borderRadius: BorderRadius.circular(AppDesign.rLg),
         border: Border.all(
           color: cardBorderColor,
           width: 1.2,
         ),
-        boxShadow: [
-          BoxShadow(
-            color: isDark
-                ? Colors.black.withValues(alpha: 0.25)
-                : Colors.black.withValues(alpha: 0.04),
-            blurRadius: 12,
-            offset: const Offset(0, 3),
-          ),
-        ],
+        boxShadow: AppDesign.lift(isDark, blur: 16, y: 5),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -336,12 +359,20 @@ class ErrorDetailDialog extends StatelessWidget {
               vertical: isCompact ? 9 : 12,
             ),
             decoration: BoxDecoration(
-              color: accent.withValues(alpha: isDark ? 0.12 : 0.08),
-              borderRadius:
-                  const BorderRadius.vertical(top: Radius.circular(18)),
+              gradient: LinearGradient(
+                begin: AlignmentDirectional.centerStart,
+                end: AlignmentDirectional.centerEnd,
+                colors: [
+                  accent.withValues(alpha: isDark ? 0.16 : 0.11),
+                  accent.withValues(alpha: isDark ? 0.03 : 0.02),
+                ],
+              ),
+              borderRadius: const BorderRadius.vertical(
+                top: Radius.circular(AppDesign.rLg),
+              ),
               border: Border(
                 bottom: BorderSide(
-                  color: accent.withValues(alpha: isDark ? 0.22 : 0.16),
+                  color: accent.withValues(alpha: isDark ? 0.24 : 0.18),
                   width: 1,
                 ),
               ),
@@ -435,7 +466,8 @@ class ErrorDetailDialog extends StatelessWidget {
                       color: isDark
                           ? c.surfaceVariant.withValues(alpha: 0.50)
                           : c.surfaceHigh.withValues(alpha: 0.70),
-                      borderRadius: BorderRadius.circular(10),
+                      gradient: AppDesign.wash(c, isDark),
+                      borderRadius: BorderRadius.circular(AppDesign.rSm),
                       border: Border.all(
                         color: accent.withValues(alpha: 0.20),
                         width: 1,
@@ -816,7 +848,7 @@ class ErrorDetailDialog extends StatelessWidget {
       padding: EdgeInsets.symmetric(horizontal: isCompact ? 3 : 14),
       child: Icon(
         isAr ? Icons.arrow_back_rounded : Icons.arrow_forward_rounded,
-        color: isDark ? c.muted : const Color(0xFF64748B),
+        color: c.muted,
         size: isCompact ? 15 : 22,
       ),
     );

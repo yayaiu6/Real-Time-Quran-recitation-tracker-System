@@ -8,22 +8,23 @@
     content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
   <meta content="IE=Edge" http-equiv="X-UA-Compatible">
   <meta name="description" content="استمع وتتبع تلاوة القرآن الكريم بالذكاء الاصطناعي على جهازك بدون إنترنت.">
-  <meta name="theme-color" content="#059669">
+  <meta name="theme-color" content="#A9741A">
 
   <!-- Mobile / iOS meta & icons -->
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
-  <meta name="apple-mobile-web-app-title" content="اتلو القران">
+  <meta name="apple-mobile-web-app-title" content="ترتيل القران">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 
   <!-- Open Graph / Facebook / WhatsApp -->
+  <!-- TODO: Update natlu.pages.dev URLs when migrating Cloudflare Pages domain for Quran Tarteel -->
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://natlu.pages.dev/">
-  <meta property="og:site_name" content="Natlu — Recite Quran">
-  <meta property="og:title" content="Natlu Web — Real-Time Quran Recitation Tracker">
+  <meta property="og:site_name" content="Quran Tarteel — ترتيل القران">
+  <meta property="og:title" content="Quran Tarteel Web — Real-Time Quran Recitation Tracker">
   <meta property="og:description"
-    content="Recite Quran directly in your browser with real-time word tracking, acoustic Tajweed checking, and hands-free voice search. 100% on-device and free.">
+    content="Quran Tarteel — track your Quran recitation directly in your browser with real-time word tracking, acoustic Tajweed checking, and hands-free voice search. 100% on-device and free.">
   <meta property="og:image" content="https://natlu.pages.dev/icons/Icon-512.png">
   <meta property="og:image:secure_url" content="https://natlu.pages.dev/icons/Icon-512.png">
   <meta property="og:image:type" content="image/png">
@@ -32,9 +33,9 @@
 
   <!-- Twitter / X -->
   <meta name="twitter:card" content="summary">
-  <meta name="twitter:title" content="Natlu Web — Real-Time Quran Recitation Tracker">
+  <meta name="twitter:title" content="Quran Tarteel Web — Real-Time Quran Recitation Tracker">
   <meta name="twitter:description"
-    content="Recite Quran directly in your browser with real-time word tracking, acoustic Tajweed checking, and hands-free voice search. 100% on-device and free.">
+    content="Quran Tarteel — track your Quran recitation directly in your browser with real-time word tracking, acoustic Tajweed checking, and hands-free voice search. 100% on-device and free.">
   <meta name="twitter:image" content="https://natlu.pages.dev/icons/Icon-512.png">
   <link rel="image_src" href="https://natlu.pages.dev/icons/Icon-512.png">
 
@@ -43,7 +44,7 @@
   <link rel="icon" type="image/png" sizes="192x192" href="icons/Icon-192.png?v=quran" />
   <link rel="icon" type="image/png" sizes="512x512" href="icons/Icon-512.png?v=quran" />
 
-  <title>Recite Quran - اتلو القران</title>
+  <title>Quran Tarteel - ترتيل القران</title>
   <link rel="manifest" href="manifest.json">
 
   <!-- Preload critical Web bootstrap & font resources -->
@@ -57,7 +58,7 @@
       padding: 0;
       width: 100%;
       height: 100%;
-      background: #fdfaf6;
+      background: #FBF7EF;
       overflow: hidden;
     }
 
@@ -69,9 +70,9 @@
       transform: translateX(-50%);
       width: 90%;
       max-width: 420px;
-      background: #ffffff;
-      border: 1px solid #e5e7eb;
-      box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.1);
+      background: linear-gradient(180deg, #FFFFFF 0%, #FBF7EF 100%);
+      border: 1px solid #E9DCC2;
+      box-shadow: 0 14px 34px -12px rgba(107, 70, 12, 0.28);
       border-radius: 1rem;
       padding: 0.85rem 1rem;
       z-index: 10000;
@@ -97,18 +98,18 @@
     .pwa-title-ar {
       font-size: 0.9rem;
       font-weight: 700;
-      color: #111827;
+      color: #211B11;
     }
 
     .pwa-subtitle {
       font-size: 0.75rem;
-      color: #4b5563;
+      color: #5B5342;
       margin-top: 0.1rem;
     }
 
     .pwa-subtitle-en {
       font-size: 0.68rem;
-      color: #9ca3af;
+      color: #7C7260;
       direction: ltr;
       text-align: right;
     }
@@ -120,20 +121,21 @@
     }
 
     .pwa-btn {
-      background: #059669;
-      color: #ffffff;
-      border: none;
+      background: linear-gradient(135deg, #E7BE62 0%, #D9A441 48%, #A9741A 100%);
+      color: #1B1305;
+      border: 1px solid rgba(255, 255, 255, 0.32);
       padding: 0.4rem 0.85rem;
-      border-radius: 0.5rem;
-      font-weight: 600;
+      border-radius: 0.6rem;
+      font-weight: 800;
       font-size: 0.78rem;
       cursor: pointer;
+      box-shadow: 0 6px 16px -6px rgba(169, 116, 26, 0.55);
     }
 
     .pwa-close-btn {
       background: transparent;
       border: none;
-      color: #9ca3af;
+      color: #7C7260;
       font-size: 1rem;
       cursor: pointer;
       padding: 0.25rem;
@@ -328,7 +330,7 @@
         <div class="pwa-title-ar">أضف التطبيق للشاشة الرئيسية</div>
         <div class="pwa-subtitle">
           اضغط على زر المشاركة
-          <svg viewBox="0 0 24 24" fill="none" stroke="#0284c7" stroke-width="2.2" stroke-linecap="round"
+          <svg viewBox="0 0 24 24" fill="none" stroke="#A9741A" stroke-width="2.2" stroke-linecap="round"
             stroke-linejoin="round" style="width: 1.1em; height: 1.1em; vertical-align: -0.2em; display: inline-block;">
             <path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"></path>
             <polyline points="16 6 12 2 8 6"></polyline>

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../../core/app_state.dart';
+import '../../theme/app_theme.dart';
 import 'dialog_base.dart';
 
 // ══════════════════════════════════════════════════════════════════════════════
@@ -18,55 +19,50 @@ class ThemeSelectionDialog extends StatefulWidget {
 class _ThemeSelectionDialogState extends State<ThemeSelectionDialog> {
   int? _selectedIndex;
 
+  void _pick(AppState app, int index, AppTheme theme) {
+    setState(() => _selectedIndex = index);
+    app.setTheme(theme);
+    Future.delayed(const Duration(milliseconds: 150), widget.onThemeSelected);
+  }
+
   @override
   Widget build(BuildContext context) {
     final app = AppState.instance;
     final isAr = app.isArabic;
-    final c = app.colors;
 
     return AppDialog(
+      maxWidth: 370,
       title: isAr ? 'اختر مظهر التطبيق' : 'Choose App Theme',
       banner: AppDialogInfoBanner(
+        icon: Icons.palette_rounded,
         text: isAr
-            ? 'يمكنك تغيير المظهر لاحقاً من الإعدادات'
-            : 'You can change this later in settings',
+            ? 'نفس الذهب، إضاءة مختلفة — يمكنك التغيير لاحقاً'
+            : 'Same gold, different light — change it anytime',
       ),
       content: Padding(
-        padding: const EdgeInsets.only(top: 10),
-        child: Wrap(
-          alignment: WrapAlignment.center,
-          spacing: 36,
-          runSpacing: 18,
+        padding: const EdgeInsets.only(top: 16),
+        child: Row(
           children: [
-            _ThemeSwatch(
-              title: isAr ? 'أبيض' : 'White',
-              color: const Color(0xFFFAF8F5),
-              isSelected: _selectedIndex == 0 ||
-                  (_selectedIndex == null && app.theme == AppTheme.white),
-              c: c,
-              onTap: () {
-                setState(() => _selectedIndex = 0);
-                app.setTheme(AppTheme.white);
-                Future.delayed(
-                  const Duration(milliseconds: 150),
-                  widget.onThemeSelected,
-                );
-              },
+            Expanded(
+              child: _ThemeSwatch(
+                title: isAr ? 'أبيض' : 'White',
+                caption: isAr ? 'نهاري' : 'Day',
+                color: const Color(0xFFFBF7EF),
+                isSelected: _selectedIndex == 0 ||
+                    (_selectedIndex == null && app.theme == AppTheme.white),
+                onTap: () => _pick(app, 0, AppTheme.white),
+              ),
             ),
-            _ThemeSwatch(
-              title: isAr ? 'أسود' : 'Black',
-              color: const Color(0xFF000000),
-              isSelected: _selectedIndex == 1 ||
-                  (_selectedIndex == null && app.theme == AppTheme.black),
-              c: c,
-              onTap: () {
-                setState(() => _selectedIndex = 1);
-                app.setTheme(AppTheme.black);
-                Future.delayed(
-                  const Duration(milliseconds: 150),
-                  widget.onThemeSelected,
-                );
-              },
+            const SizedBox(width: 12),
+            Expanded(
+              child: _ThemeSwatch(
+                title: isAr ? 'أسود' : 'Black',
+                caption: isAr ? 'ليلي' : 'Night',
+                color: const Color(0xFF080705),
+                isSelected: _selectedIndex == 1 ||
+                    (_selectedIndex == null && app.theme == AppTheme.black),
+                onTap: () => _pick(app, 1, AppTheme.black),
+              ),
             ),
           ],
         ),
@@ -75,115 +71,122 @@ class _ThemeSelectionDialogState extends State<ThemeSelectionDialog> {
   }
 }
 
-class _ThemeSwatch extends StatefulWidget {
+/// A theme preview disc: gold ring when active, soft lift when not.
+class _ThemeSwatch extends StatelessWidget {
   final String title;
+  final String caption;
   final Color color;
   final bool isSelected;
-  final ThemeColors c;
   final VoidCallback onTap;
 
   const _ThemeSwatch({
     required this.title,
+    required this.caption,
     required this.color,
     required this.isSelected,
-    required this.c,
     required this.onTap,
   });
 
   @override
-  State<_ThemeSwatch> createState() => _ThemeSwatchState();
-}
-
-class _ThemeSwatchState extends State<_ThemeSwatch>
-    with SingleTickerProviderStateMixin {
-  late AnimationController _controller;
-  late Animation<double> _scaleAnimation;
-
-  @override
-  void initState() {
-    super.initState();
-    _controller = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 150),
-    );
-    _scaleAnimation = Tween<double>(begin: 1.0, end: 0.9).animate(
-      CurvedAnimation(parent: _controller, curve: Curves.easeInOut),
-    );
-  }
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  @override
   Widget build(BuildContext context) {
-    return GestureDetector(
-      onTapDown: (_) => _controller.forward(),
-      onTapUp: (_) {
-        _controller.reverse();
-        widget.onTap();
-      },
-      onTapCancel: () => _controller.reverse(),
+    final c = AppState.instance.colors;
+    final isDark = AppState.instance.isDarkMode;
+
+    return AppPressable(
+      onTap: onTap,
+      scale: 0.94,
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          ScaleTransition(
-            scale: _scaleAnimation,
-            child: AnimatedContainer(
-              duration: const Duration(milliseconds: 300),
-              curve: Curves.easeOut,
-              width: 72,
-              height: 72,
+          AnimatedContainer(
+            duration: AppDesign.base,
+            curve: AppDesign.ease,
+            width: 84,
+            height: 84,
+            padding: const EdgeInsets.all(3),
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              gradient: isSelected
+                  ? AppDesign.goldGradient
+                  : LinearGradient(
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                      colors: [
+                        c.border.withValues(alpha: isDark ? 0.55 : 0.9),
+                        c.border.withValues(alpha: isDark ? 0.25 : 0.45),
+                      ],
+                    ),
+              boxShadow: isSelected
+                  ? AppDesign.glow(c.primary, alpha: 0.30, blur: 18)
+                  : AppDesign.lift(isDark, blur: 10, y: 4),
+            ),
+            child: Container(
               decoration: BoxDecoration(
-                color: widget.color,
+                color: color,
                 shape: BoxShape.circle,
                 border: Border.all(
-                  color: widget.isSelected ? widget.c.primary : widget.c.border,
-                  width: widget.isSelected ? 3 : 1.5,
+                  color: isDark
+                      ? Colors.white.withValues(alpha: 0.10)
+                      : Colors.white.withValues(alpha: 0.70),
+                  width: 1,
                 ),
-                boxShadow: widget.isSelected
-                    ? [
-                        BoxShadow(
-                          color: widget.c.primary.withValues(alpha: 0.3),
-                          blurRadius: 15,
-                          offset: const Offset(0, 4),
-                        )
-                      ]
-                    : [
-                        BoxShadow(
-                          color: Colors.black.withValues(alpha: 0.1),
-                          blurRadius: 8,
-                          offset: const Offset(0, 4),
-                        )
-                      ],
               ),
-              child: widget.isSelected
-                  ? Center(
-                      child: Container(
-                        padding: const EdgeInsets.all(4),
-                        decoration: BoxDecoration(
-                          color: widget.c.primary,
-                          shape: BoxShape.circle,
-                        ),
-                        child: const Icon(
-                          Icons.check_rounded,
-                          color: Colors.white,
-                          size: 18,
-                        ),
+              alignment: Alignment.center,
+              child: AnimatedScale(
+                duration: AppDesign.fast,
+                curve: AppDesign.spring,
+                scale: isSelected ? 1 : 0.6,
+                child: AnimatedOpacity(
+                  duration: AppDesign.fast,
+                  opacity: isSelected ? 1 : 0,
+                  child: Container(
+                    width: 26,
+                    height: 26,
+                    decoration: BoxDecoration(
+                      gradient: AppDesign.goldGradient,
+                      shape: BoxShape.circle,
+                      border: Border.all(
+                        color: Colors.white.withValues(alpha: 0.45),
+                        width: 0.9,
                       ),
-                    )
-                  : const SizedBox.shrink(),
+                      boxShadow: AppDesign.glow(
+                        AppDesign.gold500,
+                        alpha: 0.35,
+                        blur: 10,
+                      ),
+                    ),
+                    child: const Icon(
+                      Icons.check_rounded,
+                      size: 15,
+                      color: AppDesign.ink,
+                    ),
+                  ),
+                ),
+              ),
             ),
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 10),
+          if (isSelected)
+            AppGoldText(title, fontSize: 13, fontWeight: FontWeight.w800)
+          else
+            Text(
+              title,
+              style: TextStyle(
+                fontFamily: 'cairo',
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+                color: c.textSecondary,
+              ),
+            ),
+          const SizedBox(height: 3),
           Text(
-            widget.title,
+            caption,
             style: TextStyle(
-              color: widget.isSelected ? widget.c.primary : widget.c.muted,
-              fontSize: 15,
-              fontWeight: widget.isSelected ? FontWeight.bold : FontWeight.w500,
+              fontFamily: 'cairo',
+              fontSize: 10,
+              letterSpacing: 0.4,
+              fontWeight: FontWeight.w600,
+              color: c.muted,
             ),
           ),
         ],
@@ -217,12 +220,12 @@ class _SpeedSelectionDialogState extends State<SpeedSelectionDialog> {
   @override
   Widget build(BuildContext context) {
     final app = AppState.instance;
-    final c = app.colors;
     final isAr = app.isArabic;
-    final isDark = app.isDarkMode;
+
+    final current = _selectedIndex ?? app.autoScrollSpeed;
 
     return AppDialog(
-      maxWidth: 350,
+      maxWidth: 355,
       heroIcon: const AppDialogHeroIcon(
         icon: Icons.speed_rounded,
         iconSize: 24,
@@ -233,136 +236,209 @@ class _SpeedSelectionDialogState extends State<SpeedSelectionDialog> {
       banner: AppDialogInfoBanner(
         icon: Icons.tune_rounded,
         text: isAr
-            ? 'يمكنك ضبط وتغيير السرعة لاحقاً من الإعدادات'
-            : 'You can adjust speed anytime in settings',
+            ? 'اضغط مطولاً على زر التمرير لتغييرها في أي وقت'
+            : 'Hold the scroll key anytime to change this',
       ),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          _ModernSpeedTile(
-            title: isAr ? 'بطيء' : 'Slow',
-            speedBadge: '0.5x',
-            isSelected: _selectedIndex == 1 ||
-                (_selectedIndex == null && app.autoScrollSpeed == 1),
-            c: c,
-            isDark: isDark,
-            onTap: () => _selectSpeed(app, 1),
-          ),
-          const SizedBox(height: 8),
-          _ModernSpeedTile(
-            title: isAr ? 'عادي' : 'Normal',
-            speedBadge: '1.0x',
-            isSelected: _selectedIndex == 2 ||
-                (_selectedIndex == null && app.autoScrollSpeed == 2),
-            c: c,
-            isDark: isDark,
-            onTap: () => _selectSpeed(app, 2),
-          ),
-          const SizedBox(height: 8),
-          _ModernSpeedTile(
-            title: isAr ? 'سريع' : 'Fast',
-            speedBadge: '2.0x',
-            isSelected: _selectedIndex == 4 ||
-                (_selectedIndex == null && app.autoScrollSpeed == 4),
-            c: c,
-            isDark: isDark,
-            onTap: () => _selectSpeed(app, 4),
-          ),
-        ],
+      content: Padding(
+        padding: const EdgeInsets.only(top: 12),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            _SpeedTile(
+              title: isAr ? 'بطيء' : 'Slow',
+              caption: isAr ? 'تلاوة متمهلة' : 'Measured pace',
+              speedBadge: '0.5x',
+              bars: 1,
+              isSelected: current == 1,
+              onTap: () => _selectSpeed(app, 1),
+            ),
+            const SizedBox(height: 8),
+            _SpeedTile(
+              title: isAr ? 'عادي' : 'Normal',
+              caption: isAr ? 'السرعة المعتادة' : 'Everyday pace',
+              speedBadge: '1.0x',
+              bars: 2,
+              isSelected: current == 2,
+              onTap: () => _selectSpeed(app, 2),
+            ),
+            const SizedBox(height: 8),
+            _SpeedTile(
+              title: isAr ? 'سريع' : 'Fast',
+              caption: isAr ? 'مراجعة سريعة' : 'Quick review',
+              speedBadge: '2.0x',
+              bars: 3,
+              isSelected: current == 4,
+              onTap: () => _selectSpeed(app, 4),
+            ),
+          ],
+        ),
       ),
     );
   }
 }
 
-class _ModernSpeedTile extends StatelessWidget {
+/// Speed row: gradient gold when active (ink copy), quiet wash otherwise,
+/// with a three-bar speed meter that lights up with the choice.
+class _SpeedTile extends StatelessWidget {
   final String title;
+  final String caption;
   final String speedBadge;
+  final int bars;
   final bool isSelected;
-  final ThemeColors c;
-  final bool isDark;
   final VoidCallback onTap;
 
-  const _ModernSpeedTile({
+  const _SpeedTile({
     required this.title,
+    required this.caption,
     required this.speedBadge,
+    required this.bars,
     required this.isSelected,
-    required this.c,
-    required this.isDark,
     required this.onTap,
   });
 
   @override
   Widget build(BuildContext context) {
-    return AppScaleButton(
+    final c = AppState.instance.colors;
+    final isDark = AppState.instance.isDarkMode;
+    final fg = isSelected ? AppDesign.ink : c.text;
+
+    return AppPressable(
       onTap: onTap,
+      scale: 0.98,
       child: AnimatedContainer(
-        duration: const Duration(milliseconds: 180),
-        height: 48,
+        duration: AppDesign.base,
+        curve: AppDesign.ease,
+        height: 58,
         padding: const EdgeInsets.symmetric(horizontal: 14),
         decoration: BoxDecoration(
+          gradient: isSelected
+              ? AppDesign.goldGradient
+              : AppDesign.wash(c, isDark),
           color: isSelected
-              ? c.primary.withValues(alpha: isDark ? 0.16 : 0.08)
-              : (isDark ? Colors.white.withValues(alpha: 0.04) : c.surfaceHigh),
-          borderRadius: BorderRadius.circular(15),
+              ? null
+              : (isDark
+                  ? Colors.white.withValues(alpha: 0.035)
+                  : c.surface),
+          borderRadius: BorderRadius.circular(AppDesign.rMd),
           border: Border.all(
             color: isSelected
-                ? c.primary
-                : (isDark
-                    ? Colors.white.withValues(alpha: 0.08)
-                    : c.border.withValues(alpha: 0.55)),
-            width: isSelected ? 1.5 : 0.9,
+                ? Colors.white.withValues(alpha: 0.30)
+                : c.primary.withValues(alpha: isDark ? 0.18 : 0.12),
+            width: isSelected ? 1.1 : 0.9,
           ),
           boxShadow: isSelected
               ? [
+                  ...AppDesign.glow(c.primary, alpha: 0.28, blur: 14),
                   BoxShadow(
-                    color: c.primary.withValues(alpha: 0.16),
-                    blurRadius: 10,
-                    offset: const Offset(0, 3),
+                    color: Colors.black.withValues(alpha: 0.10),
+                    blurRadius: 6,
+                    offset: const Offset(0, 2),
                   ),
                 ]
-              : [],
+              : null,
         ),
         child: Row(
           children: [
+            _SpeedMeter(
+              bars: bars,
+              active: isSelected,
+              fg: fg,
+            ),
+            const SizedBox(width: 11),
             Expanded(
-              child: Text(
-                title,
-                style: TextStyle(
-                  color: isSelected ? c.primary : c.text,
-                  fontSize: 15,
-                  fontWeight: isSelected ? FontWeight.bold : FontWeight.w600,
-                ),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    style: TextStyle(
+                      fontFamily: 'cairo',
+                      fontSize: 14.5,
+                      height: 1.2,
+                      fontWeight: FontWeight.w800,
+                      color: fg,
+                    ),
+                  ),
+                  Text(
+                    caption,
+                    style: TextStyle(
+                      fontFamily: 'cairo',
+                      fontSize: 9.8,
+                      height: 1.3,
+                      fontWeight: FontWeight.w600,
+                      color: isSelected
+                          ? AppDesign.ink.withValues(alpha: 0.62)
+                          : c.muted,
+                    ),
+                  ),
+                ],
               ),
             ),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+            AnimatedContainer(
+              duration: AppDesign.base,
+              padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
               decoration: BoxDecoration(
                 color: isSelected
-                    ? c.primary.withValues(alpha: 0.18)
-                    : (isDark
-                        ? Colors.white.withValues(alpha: 0.06)
-                        : c.border.withValues(alpha: 0.35)),
-                borderRadius: BorderRadius.circular(8),
+                    ? AppDesign.ink.withValues(alpha: 0.14)
+                    : c.primary.withValues(alpha: isDark ? 0.14 : 0.08),
+                borderRadius: BorderRadius.circular(AppDesign.rSm - 2),
               ),
               child: Text(
                 speedBadge,
                 style: TextStyle(
-                  color: isSelected ? c.primary : c.textSecondary,
+                  fontFamily: 'cairo',
                   fontSize: 11.5,
-                  fontWeight: FontWeight.bold,
+                  fontWeight: FontWeight.w800,
+                  color: isSelected
+                      ? AppDesign.ink
+                      : (isDark ? AppDesign.gold200 : c.primary),
                 ),
               ),
             ),
-            if (isSelected) ...[
-              const SizedBox(width: 8),
-              Icon(
-                Icons.check_circle_rounded,
-                color: c.primary,
-                size: 18,
-              ),
-            ],
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// Three ascending bars; filled bars use the tile foreground colour.
+class _SpeedMeter extends StatelessWidget {
+  final int bars;
+  final bool active;
+  final Color fg;
+
+  const _SpeedMeter({
+    required this.bars,
+    required this.active,
+    required this.fg,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: 22,
+      height: 22,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.end,
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          for (var i = 0; i < 3; i++) ...[
+            if (i > 0) const SizedBox(width: 2.5),
+            AnimatedContainer(
+              duration: AppDesign.fast,
+              width: 4,
+              height: 8.0 + i * 5.0,
+              decoration: BoxDecoration(
+                color: i < bars
+                    ? fg
+                    : fg.withValues(alpha: active ? 0.28 : 0.20),
+                borderRadius: BorderRadius.circular(AppDesign.rPill),
+              ),
+            ),
+          ],
+        ],
       ),
     );
   }

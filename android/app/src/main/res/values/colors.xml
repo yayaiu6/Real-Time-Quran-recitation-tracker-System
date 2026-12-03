@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Warm ivory, matching ThemeColors.bg in the light theme. -->
+    <color name="launch_background">#FBF7EF</color>
+</resources>

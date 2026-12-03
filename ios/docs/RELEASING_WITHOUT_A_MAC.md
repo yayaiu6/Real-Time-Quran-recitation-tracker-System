@@ -16,6 +16,7 @@ A release is started by pushing a tag. That is the whole interface.
 Install [Git for Windows](https://git-scm.com/download/win). Then:
 
 ```bash
+# TODO: Update repo URL when migrating from Iam-Muslim/Natlu
 git clone https://github.com/Iam-Muslim/Natlu.git
 cd Natlu
 ```
@@ -25,7 +26,7 @@ does all of that.
 
 Two Windows notes:
 
-- The default branch has an Arabic name, `ReciteQuran-الحمدلله`. You will never
+- The default branch has an Arabic name, `ReciteQuran-الحمدلله` (TODO: update if branch name changes). You will never
   need to type it: `git clone` checks it out for you, and `git push origin
   <tag>` pushes a tag without naming the branch. If your terminal renders it
   strangely, that's a display quirk, not a problem.

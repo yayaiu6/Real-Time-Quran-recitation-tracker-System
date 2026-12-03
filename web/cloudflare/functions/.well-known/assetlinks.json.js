@@ -4,6 +4,7 @@ export async function onRequest() {
       "relation": ["delegate_permission/common.handle_all_urls"],
       "target": {
         "namespace": "android_app",
+        // TODO: Update package_name when changing Android applicationId for the new Quran Tarteel app.
         "package_name": "com.recitequran.app",
         "sha256_cert_fingerprints": [
           "FD:BA:A9:94:02:D4:89:DA:A5:E9:0B:EB:E7:FC:CE:D1:01:67:DE:19:46:35:2A:E3:52:B5:A0:98:64:CA:F2:69",

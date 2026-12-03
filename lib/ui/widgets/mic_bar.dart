@@ -2,6 +2,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import '../../core/platform_utils.dart';
 import '../../core/app_state.dart';
+import '../theme/app_theme.dart';
 
 enum MicBarMode { recording, normal }
 
@@ -36,19 +37,30 @@ class BottomActionBar extends StatelessWidget {
   MicBarMode get mode =>
       isRecording ? MicBarMode.recording : MicBarMode.normal;
 
-  static Color _btnBg(bool isDark, {bool isActive = false}) => isActive
-      ? const Color(0xFF10B981).withValues(alpha: isDark ? 0.22 : 0.15)
-      : (isDark ? const Color(0xFF1B2430) : const Color(0xFFF1F5F9));
+  static Color _btnBg(bool isDark, {bool isActive = false}) {
+    final c = AppState.instance.colors;
+    return isActive
+        ? c.primary.withValues(alpha: isDark ? 0.22 : 0.14)
+        : (isDark
+            ? Colors.white.withValues(alpha: 0.055)
+            : Colors.black.withValues(alpha: 0.035));
+  }
 
-  static Color _btnBorder(bool isDark, {bool isActive = false}) => isActive
-      ? const Color(0xFF10B981).withValues(alpha: isDark ? 0.75 : 0.60)
-      : (isDark
-          ? Colors.white.withValues(alpha: 0.10)
-          : Colors.black.withValues(alpha: 0.08));
+  static Color _btnBorder(bool isDark, {bool isActive = false}) {
+    final c = AppState.instance.colors;
+    return isActive
+        ? c.primary.withValues(alpha: isDark ? 0.60 : 0.45)
+        : (isDark
+            ? Colors.white.withValues(alpha: 0.09)
+            : Colors.black.withValues(alpha: 0.07));
+  }
 
-  static Color _btnFg(bool isDark, {bool isActive = false}) => isActive
-      ? (isDark ? const Color(0xFF10B981) : const Color(0xFF059699))
-      : (isDark ? const Color(0xFFE2E8F0) : const Color(0xFF1E293B));
+  static Color _btnFg(bool isDark, {bool isActive = false}) {
+    final c = AppState.instance.colors;
+    return isActive
+        ? (isDark ? AppDesign.gold200 : c.primary)
+        : (isDark ? AppDesign.gold100 : AppDesign.ink);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -65,7 +77,7 @@ class BottomActionBar extends StatelessWidget {
             final bool isNarrow = maxW < 360.0;
 
             final double dockHeight = isNarrow ? 46.0 : 48.0;
-            const double dockRadius = 14.0;
+            const double dockRadius = 18.0;
             const double hPad = 6.0;
             const double borderW = 1.1;
             const double rightTuck = 4.0;
@@ -100,13 +112,13 @@ class BottomActionBar extends StatelessWidget {
             final double minNormalActionWidth = stdBtnWidth + gap + 68.0;
 
             final Color pillBg =
-                isDark ? const Color(0xF40F151D) : const Color(0xFAFFFFFF);
+                isDark ? const Color(0xF416120D) : const Color(0xFAFEFBF4);
             final Color pillBorder = isRecording
-                ? const Color(0xFFF43F5E)
+                ? const Color(0xFFE4576F)
                     .withValues(alpha: isDark ? 0.45 : 0.35)
                 : (isDark
-                    ? Colors.white.withValues(alpha: 0.12)
-                    : Colors.black.withValues(alpha: 0.08));
+                    ? AppDesign.gold500.withValues(alpha: 0.24)
+                    : AppDesign.gold600.withValues(alpha: 0.22));
 
             return Padding(
               padding: EdgeInsets.only(
@@ -133,6 +145,10 @@ class BottomActionBar extends StatelessWidget {
                         padding: const EdgeInsets.only(left: hPad),
                         decoration: BoxDecoration(
                           color: pillBg,
+                          gradient: AppDesign.glass(
+                            AppState.instance.colors,
+                            isDark,
+                          ),
                           borderRadius: BorderRadius.circular(dockRadius),
                           border: Border.all(
                             color: pillBorder,
@@ -141,14 +157,20 @@ class BottomActionBar extends StatelessWidget {
                           boxShadow: [
                             BoxShadow(
                               color: isRecording
-                                  ? const Color(0xFFF43F5E).withValues(
+                                  ? const Color(0xFFE4576F).withValues(
                                       alpha: isDark ? 0.22 : 0.14,
                                     )
                                   : Colors.black.withValues(
-                                      alpha: isDark ? 0.40 : 0.08,
+                                      alpha: isDark ? 0.45 : 0.09,
                                     ),
-                              blurRadius: 14,
-                              offset: const Offset(0, 4),
+                              blurRadius: 18,
+                              offset: const Offset(0, 6),
+                            ),
+                            BoxShadow(
+                              color: AppState.instance.colors.primary
+                                  .withValues(alpha: isDark ? 0.10 : 0.06),
+                              blurRadius: 26,
+                              offset: const Offset(0, 2),
                             ),
                           ],
                         ),
@@ -290,10 +312,24 @@ class BottomActionBar extends StatelessWidget {
                         top: 0.0,
                         bottom: 0.0,
                         right: 0.0,
-                        child: _buildMicButton(
-                          width: micWidth,
-                          height: recHeight,
-                          isDark: isDark,
+                        child: Stack(
+                          clipBehavior: Clip.none,
+                          alignment: Alignment.center,
+                          children: [
+                            if (isRecording)
+                              const Positioned(
+                                left: -9,
+                                top: -9,
+                                right: -9,
+                                bottom: -9,
+                                child: IgnorePointer(child: _MicHalo()),
+                              ),
+                            _buildMicButton(
+                              width: micWidth,
+                              height: recHeight,
+                              isDark: isDark,
+                            ),
+                          ],
                         ),
                       ),
                     ],
@@ -313,8 +349,8 @@ class BottomActionBar extends StatelessWidget {
     required bool isDark,
   }) {
     final List<Color> gradient = isRecording
-        ? const [Color(0xFFFF3B6B), Color(0xFFE11D48)]
-        : const [Color(0xFF10B981), Color(0xFF059669)];
+        ? const [Color(0xFFF0748A), Color(0xFFB72A4C)]
+        : const [AppDesign.gold200, AppDesign.gold500, AppDesign.gold700];
 
     return _TapScale(
       onTap: onMic,
@@ -334,9 +370,14 @@ class BottomActionBar extends StatelessWidget {
           ),
           boxShadow: [
             BoxShadow(
-              color: gradient[0].withValues(alpha: isDark ? 0.38 : 0.25),
-              blurRadius: 10,
-              offset: const Offset(0, 3),
+              color: gradient[1].withValues(alpha: isDark ? 0.42 : 0.30),
+              blurRadius: 18,
+              offset: const Offset(0, 5),
+            ),
+            BoxShadow(
+              color: gradient[0].withValues(alpha: isDark ? 0.20 : 0.14),
+              blurRadius: 8,
+              offset: const Offset(0, 1),
             ),
           ],
         ),
@@ -370,16 +411,16 @@ class BottomActionBar extends StatelessWidget {
                                 child: CircularProgressIndicator(
                                   value: progressVal,
                                   strokeWidth: 2.1,
-                                  color: Colors.white,
+                                  color: AppDesign.ink,
                                   backgroundColor:
-                                      Colors.white.withValues(alpha: 0.25),
+                                      AppDesign.ink.withValues(alpha: 0.18),
                                 ),
                               ),
                               if (hasProgress)
                                 Text(
                                   pctText,
                                   style: const TextStyle(
-                                    color: Colors.white,
+                                    color: AppDesign.ink,
                                     fontSize: 7.5,
                                     fontWeight: FontWeight.w900,
                                     letterSpacing: -0.5,
@@ -392,7 +433,7 @@ class BottomActionBar extends StatelessWidget {
                             Text(
                               mbText,
                               style: const TextStyle(
-                                color: Colors.white,
+                                color: AppDesign.ink,
                                 fontSize: 8.0,
                                 fontWeight: FontWeight.w700,
                                 letterSpacing: -0.2,
@@ -409,7 +450,7 @@ class BottomActionBar extends StatelessWidget {
                 ? const _AudioWaveform()
                 : const Icon(
                     Icons.mic_rounded,
-                    color: Colors.white,
+                    color: AppDesign.ink,
                     size: 25.5,
                   )),
       ),
@@ -440,7 +481,7 @@ class BottomActionBar extends StatelessWidget {
               height: height,
               decoration: BoxDecoration(
                 color: _btnBg(isDark, isActive: isActive),
-                borderRadius: BorderRadius.circular(10.0),
+                borderRadius: BorderRadius.circular(12.0),
                 border: Border.all(
                   color: _btnBorder(isDark, isActive: isActive),
                   width: isActive ? 1.2 : 1.0,
@@ -500,9 +541,7 @@ class BottomActionBar extends StatelessWidget {
                 ),
                 Icon(
                   Icons.keyboard_arrow_down_rounded,
-                  color: isDark
-                      ? const Color(0xFF94A3B8)
-                      : const Color(0xFF64748B),
+                  color: isDark ? AppDesign.gold200 : AppDesign.gold600,
                   size: isNarrow ? 15.0 : 16.5,
                 ),
               ],
@@ -747,6 +786,63 @@ class _WaveformPainter extends CustomPainter {
 // ─────────────────────────────────────────────────────────────────────────────
 // Ultra-Fast Forgiving Touch Handler (Zero GestureArena Delay, Zero setState)
 // ─────────────────────────────────────────────────────────────────────────────
+/// Soft breathing halo behind the record key while a recitation is live.
+/// One slow ease-in-out cycle, low alpha, and it disappears entirely when the
+/// OS asks for reduced motion — calm, never a strobe.
+class _MicHalo extends StatefulWidget {
+  const _MicHalo();
+
+  @override
+  State<_MicHalo> createState() => _MicHaloState();
+}
+
+class _MicHaloState extends State<_MicHalo>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 2800),
+  )..repeat(reverse: true);
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (MediaQuery.maybeDisableAnimationsOf(context) ?? false) {
+      return const SizedBox.shrink();
+    }
+    final c = AppState.instance.colors;
+    final isDark = AppState.instance.isDarkMode;
+
+    return AnimatedBuilder(
+      animation: _controller,
+      builder: (context, _) {
+        final t = Curves.easeInOut.transform(_controller.value);
+        return Transform.scale(
+          scale: 1.0 + 0.05 * t,
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(18),
+              boxShadow: [
+                BoxShadow(
+                  color: c.red.withValues(
+                    alpha: (isDark ? 0.30 : 0.22) * (0.55 + 0.45 * t),
+                  ),
+                  blurRadius: 22 + 10 * t,
+                  spreadRadius: 1 + 2 * t,
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
 class _TapScale extends StatefulWidget {
   final Widget child;
   final VoidCallback onTap;
@@ -796,10 +892,14 @@ class _TapScaleState extends State<_TapScale> {
       child: ValueListenableBuilder<bool>(
         valueListenable: _down,
         builder: (context, isDown, child) {
+          // Press in fast, settle out with a light overshoot so the hero key
+          // feels physical instead of snapping back flat.
           return AnimatedScale(
             scale: isDown ? 0.94 : 1.0,
-            duration: const Duration(milliseconds: 60),
-            curve: Curves.easeOutCubic,
+            duration: isDown
+                ? const Duration(milliseconds: 70)
+                : const Duration(milliseconds: 320),
+            curve: isDown ? Curves.easeOut : Curves.easeOutBack,
             child: child,
           );
         },

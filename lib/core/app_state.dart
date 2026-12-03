@@ -4,8 +4,7 @@
 // blur mode, auto-scroll) and exposes the active [ThemeColors]
 // palette. All UI widgets listen to this via [ChangeNotifier].
 //
-// Design: Zero-persistence — settings reset on app restart.
-// This keeps the codebase dependency-free and startup instant.
+// Settings are persisted asynchronously via [SharedPreferences].
 
 import 'dart:async';
 import 'package:flutter/foundation.dart';
@@ -624,96 +623,91 @@ class AppState extends ChangeNotifier {
   }
 
   // ──────────────────────────────────────────────────────────────────────────
-  // WHITE THEME — Warm Natural Linen (Zero Glare, Eye-Comfortable)
-  // Warm ivory foundation (#FAF8F5), soft clean surfaces, gentle borders,
-  // deep charcoal typography (#1E293B) to avoid harsh optical glare.
+  // WHITE THEME — Warm Ivory & Antique Gold (zero glare, eye-comfortable)
+  // Warm ivory foundation, one gold accent family, espresso typography and
+  // soft linen borders. Gold is the fingerprint: every action reads gold.
   // ──────────────────────────────────────────────────────────────────────────
   static const ThemeColors _whiteColors = ThemeColors(
-    bg: Color(0xFFFAF8F5), // Warm natural linen paper (minimizes blue light)
-    surface: Color(0xFFFFFFFF), // Clean white card surface
-    surfaceHigh: Color(0xFFF4F0E8), // Soft warm elevation layer 1
-    surfaceVariant: Color(0xFFEBE5D8), // Soft warm elevation layer 2
-    glassSurface: Color(0xEEFAF8F5), // 93% frosted linen overlay
-    border: Color(0xFFE8E2D5), // Gentle warm border
-    cardBorder: Color(0xFFE8E2D5),
-    primary: Color(0xFF047857), // Deep calm emerald green
-    onPrimary: Color(0xFFFFFFFF), // Crisp white on primary
-    secondary: Color(0xFF0D9488), // Calming Teal
-    gold: Color(0xFFB45309), // Warm antique gold
-    green: Color(
-        0xFF15803D), // Soothing Botanical Green (true green, 5.4:1 contrast on linen, zero glare)
-    red: Color(
-        0xFFDC2626), // Warm terracotta crimson coral (refined, 5.8:1 contrast, non-alarming)
-    muted: Color(0xFF64748B), // Slate-500 neutral muted
-    currentWord: Color(0xFF0D9488), // Calming teal active word highlight
-    wordHighlight: Color(0xFF0D9488), // Calming teal active word highlight
-    text:
-        Color(0xFF1E293B), // Slate-800 deep charcoal (13:1 eye-gentle contrast)
-    textSecondary: Color(0xFF475569), // Slate-600 secondary text
-    tashkeel: Color(0xFF64748B), // Slate-500 neutral muted (5.2:1 contrast for diacritics/waqf)
+    bg: Color(0xFFF5EFE3), // Warm ivory paper (capped luminance: no glare)
+    surface: Color(0xFFFEFBF4), // Off-white card: never pure #FFFFFF
+    surfaceHigh: Color(0xFFEFE7D6), // Warm elevation layer 1
+    surfaceVariant: Color(0xFFE6DBC4), // Warm elevation layer 2
+    glassSurface: Color(0xF2F5EFE3), // Frosted ivory overlay
+    border: Color(0xFFE2D3B8), // Linen border
+    cardBorder: Color(0xFFE2D3B8),
+    primary: Color(0xFF8B5D0A), // Antique gold ink (4.8:1 on ivory)
+    onPrimary: Color(0xFFFFFDF6), // Ivory ink
+    secondary: Color(0xFFA87A20), // Burnished brass
+    gold: Color(0xFFB0811A), // Herat gold, desaturated
+    green: Color(0xFF2C6E49), // Semantic "correct" (calm forest, not neon)
+    red: Color(0xFFB23A2E), // Terracotta crimson
+    muted: Color(0xFF736957), // Warm stone muted
+    currentWord: Color(0xFF9C6E14), // Active word
+    wordHighlight: Color(0xFFA97C1E), // Active word highlight
+    text: Color(0xFF2A2318), // Espresso ink: 12:1, softer than black
+    textSecondary: Color(0xFF57503F), // Warm slate
+    tashkeel: Color(0xFF8A7F6C), // Muted diacritics
     tajweed: const TajweedPalette(
-      madd: Color(0xFFE11D48), // Crimson Rose for Madd
-      iqlab: Color(0xFFD97706), // Warm Amber for Iqlab small meem
-      waqf: Color(0xFF16A34A), // Botanical Green for stop marks
-      tanwin: Color(0xFF9333EA), // Royal Amethyst for Tanwin
-      harakah: Color(0xFF2563EB), // Sapphire Blue for short vowels
-      dabt: Color(0xFF0D9488), // Calm Teal for Dabt/reading signs
+      madd: Color(0xFFD14361),
+      iqlab: Color(0xFFC97A12),
+      waqf: Color(0xFF2C8A57),
+      tanwin: Color(0xFF8B4FBF),
+      harakah: Color(0xFF2F6FC4),
+      dabt: Color(0xFFA87A20),
     ),
-    ayahOutline: Color(0x2EB45309), // Soft warm amber outline (~18% alpha)
-    ambientGlow: Color(0x18047857), // Ambient soft emerald glow
-    success: Color(0xFF15803D), // Soothing botanical green success
-    warning: Color(
-        0xFFD97706), // Eye-comforting warm antique amber (high legibility on linen, zero orange glare)
-    error: Color(0xFFDC2626), // Terracotta crimson error
-    info: Color(0xFF2563EB), // Calming sapphire info
-    cyan: Color(0xFF0D9488), // Calm teal
-    indigo: Color(0xFF4338CA), // Royal Indigo
-    emerald: Color(0xFF047857), // Deep emerald
+    ayahOutline: Color(0x33B0811A), // Gold outline
+    ambientGlow: Color(0x1FB0811A), // Ambient gold glow
+    success: Color(0xFF2C7A46),
+    warning: Color(0xFF8C6010),
+    error: Color(0xFFB23A2E),
+    info: Color(0xFF2D6CBF),
+    cyan: Color(0xFF146C7A),
+    indigo: Color(0xFF3F3E9E),
+    emerald: Color(0xFF2C6E49),
   );
 
   // ──────────────────────────────────────────────────────────────────────────
-  // BLACK THEME — Deep OLED True Black (Tahajjud Eye Comfort)
-  // True black foundation (#000000) for OLED battery, paired with soft
-  // moonlit pearl text (#E2E8F0) to eliminate night glare & eye fatigue.
-  // Highlighting colors optimized for eye comfort, high legibility, and zero halation.
+  // BLACK THEME — Warm Obsidian & Luminous Gold (tahajjud eye comfort)
+  // Warm near-black foundation, moonlit parchment text, and a single
+  // luminous gold accent so actions, highlights and lines all read gold.
   // ──────────────────────────────────────────────────────────────────────────
   static const ThemeColors _blackColors = ThemeColors(
-    bg: Color(0xFF000000), // Pure OLED True Black
-    surface: Color(0xFF0D0F14), // Ultra-deep charcoal surface
-    surfaceHigh: Color(0xFF151922), // Elevation layer 1
-    surfaceVariant: Color(0xFF1C222E), // Elevation layer 2
-    glassSurface: Color(0xE005070A), // 88% OLED glassmorphism
-    border: Color(0xFF202736), // Subtle boundary
-    cardBorder: Color(0xFF202736),
-    primary: Color(0xFF10B981), // Serene Emerald
-    onPrimary: Color(0xFF000000),
-    secondary: Color(0xFF38BDF8), // Celestial Sky Azure
-    gold: Color(0xFFEAB308), // Luminous Amber Gold
-    green: Color(0xFF10B981), // Tranquil Botanical Emerald (soothing, eye-comfortable, zero halation)
-    red: Color(0xFFF87171), // Warm Terracotta Crimson (softened, clear mistake detection, zero glare)
-    muted: Color(0xFF64748B), // Slate-500 neutral muted
-    currentWord: Color(0xFF38BDF8), // Celestial Sky Azure active word highlight (distinct focal beacon, glare-free)
-    wordHighlight: Color(0xFF38BDF8), // Celestial Sky Azure active word highlight (distinct focal beacon, glare-free)
-    text: Color(0xFFE2E8F0), // Moonlit pearl (halation-free)
-    textSecondary: Color(0xFF94A3B8), // Slate-400
-    tashkeel: Color(0xFF94A3B8), // Slate-400 steel mist (5.8:1 contrast for diacritics/waqf)
+    bg: Color(0xFF0C0A07), // Warm obsidian, lifted off absolute black
+    surface: Color(0xFF15120C), // Deep espresso surface
+    surfaceHigh: Color(0xFF1D1810), // Elevation layer 1
+    surfaceVariant: Color(0xFF272015), // Elevation layer 2
+    glassSurface: Color(0xE60E0B07), // Glassmorphism
+    border: Color(0xFF332A1B), // Warm hairline
+    cardBorder: Color(0xFF332A1B),
+    primary: Color(0xFFE3BC6B), // Luminous gold, softened
+    onPrimary: Color(0xFF2A1D08), // Dark ink on gold
+    secondary: Color(0xFFD3A24B), // Amber brass
+    gold: Color(0xFFEBD2A2), // Pale gold
+    green: Color(0xFF6FC79C), // Semantic "correct" (soft mint, no halation)
+    red: Color(0xFFE98F86), // Soft terracotta
+    muted: Color(0xFF93866E), // Warm stone
+    currentWord: Color(0xFFE3BC6B),
+    wordHighlight: Color(0xFFE3BC6B),
+    text: Color(0xFFE9DFCC), // Moonlit parchment, below max white
+    textSecondary: Color(0xFFB0A188),
+    tashkeel: Color(0xFF97896F),
     tajweed: const TajweedPalette(
-      madd: Color(0xFFFB7185), // Luminous Rose for Madd
-      iqlab: Color(0xFFFBBF24), // Amber Gold for Iqlab small meem
-      waqf: Color(0xFF34D399), // Emerald Mint for stop marks
-      tanwin: Color(0xFFC084FC), // Luminous Violet for Tanwin
-      harakah: Color(0xFF60A5FA), // Sky Blue for short vowels
-      dabt: Color(0xFF2DD4BF), // Bright Teal for Dabt/reading signs
+      madd: Color(0xFFF2909F),
+      iqlab: Color(0xFFEFC06B),
+      waqf: Color(0xFF6FC79C),
+      tanwin: Color(0xFFC4A0EE),
+      harakah: Color(0xFF8FBEF5),
+      dabt: Color(0xFFE3BC6B),
     ),
-    ayahOutline: Color(0x35EAB308), // Soft amber outline
-    ambientGlow: Color(0x2510B981), // Gentle emerald glow
-    success: Color(0xFF10B981), // Calming emerald green success
-    warning: Color(0xFFF59E0B), // Warm candlelight honey amber (pure warm amber, zero glare)
-    error: Color(0xFFF87171), // Warm Terracotta Crimson error
-    info: Color(0xFF38BDF8),
-    cyan: Color(0xFF06B6D4),
-    indigo: Color(0xFF818CF8),
-    emerald: Color(0xFF10B981),
+    ayahOutline: Color(0x40E3BC6B),
+    ambientGlow: Color(0x26E3BC6B),
+    success: Color(0xFF6FC79C),
+    warning: Color(0xFFEFC06B),
+    error: Color(0xFFE98F86),
+    info: Color(0xFF8FBEF5),
+    cyan: Color(0xFF6FD3E0),
+    indigo: Color(0xFFB3B8F0),
+    emerald: Color(0xFF6FC79C),
   );
 
   Future<void> load() async {

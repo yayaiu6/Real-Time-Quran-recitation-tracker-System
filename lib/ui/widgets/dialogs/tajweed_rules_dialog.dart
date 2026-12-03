@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:quran_tarteel/quran_tarteel.dart' show TajweedConfig;
 import '../../../core/app_state.dart';
+import '../../theme/app_theme.dart';
 import 'dialog_base.dart';
 
 // ══════════════════════════════════════════════════════════════════════════════
@@ -11,7 +12,7 @@ import 'dialog_base.dart';
 ///
 /// Fingerprint:
 /// - Built on [AppDialog] and [DialogTokens] for consistent modal styling.
-/// - Single unified rule column with instant reactive state persistence.
+/// - Live "n of 6 active" gold meter, select-all pill, and gold gradient rows.
 class TajweedRulesDialog extends StatefulWidget {
   const TajweedRulesDialog({super.key});
 
@@ -32,36 +33,12 @@ class _TajweedRulesDialogState extends State<TajweedRulesDialog> {
   late TajweedConfig _config;
 
   static const _rules = [
-    (
-      'checkTashkeel',
-      'التشكيل والحركات',
-      'Tashkeel (Diacritics)',
-    ),
-    (
-      'checkLetterSwap',
-      'مخارج الحروف',
-      'Makharij & Letters',
-    ),
-    (
-      'checkMadd',
-      'المدود',
-      'Madd (Elongations)',
-    ),
-    (
-      'checkGhunnah',
-      'الغنة',
-      'Ghunnah (Nasalization)',
-    ),
-    (
-      'checkQalqalah',
-      'القلقلة',
-      'Qalqalah (Echo)',
-    ),
-    (
-      'checkShaddah',
-      'الشدة',
-      'Shaddah (Gemination)',
-    ),
+    ('checkTashkeel', 'التشكيل والحركات', 'Tashkeel (Diacritics)'),
+    ('checkLetterSwap', 'مخارج الحروف', 'Makharij & Letters'),
+    ('checkMadd', 'المدود', 'Madd (Elongations)'),
+    ('checkGhunnah', 'الغنة', 'Ghunnah (Nasalization)'),
+    ('checkQalqalah', 'القلقلة', 'Qalqalah (Echo)'),
+    ('checkShaddah', 'الشدة', 'Shaddah (Gemination)'),
   ];
 
   @override
@@ -105,7 +82,7 @@ class _TajweedRulesDialogState extends State<TajweedRulesDialog> {
   void _toggleAll() {
     setState(() {
       final selectAll = !_allSelected;
-      _config = TajweedConfig(
+      _config = _config.copyWith(
         checkMadd: selectAll,
         checkTashkeel: selectAll,
         checkGhunnah: selectAll,
@@ -144,12 +121,13 @@ class _TajweedRulesDialogState extends State<TajweedRulesDialog> {
     final isDark = app.isDarkMode;
     final allSelected = _allSelected;
     final isTajweedActive = app.currentMode == AppMode.tajweed;
+    final int activeCount = _rules.where((r) => _isChecked(r.$1)).length;
 
     return Directionality(
       textDirection: isAr ? TextDirection.rtl : TextDirection.ltr,
       child: AppDialog(
-        maxWidth: 360,
-        padding: const EdgeInsets.fromLTRB(20, 16, 20, 16),
+        maxWidth: 370,
+        padding: const EdgeInsets.fromLTRB(18, 14, 18, 14),
         title: isAr ? 'أحكام التجويد' : 'Tajweed Rules',
         titleFontSize: 15.0,
         primaryAction: AppDialogActionItem(
@@ -170,120 +148,250 @@ class _TajweedRulesDialogState extends State<TajweedRulesDialog> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const SizedBox(height: 4),
-
-            // ── Toolbar: Select All Toggle ──
-            GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: _toggleAll,
-              child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 3),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
-                      allSelected
-                          ? Icons.check_box_rounded
-                          : Icons.check_box_outline_blank_rounded,
-                      size: 20,
-                      color: allSelected ? const Color(0xFF10B981) : c.muted,
-                    ),
-                    const SizedBox(width: 8),
-                    Text(
-                      allSelected
-                          ? (isAr ? 'إلغاء تحديد الكل' : 'Deselect All')
-                          : (isAr ? 'تحديد الكل' : 'Select All'),
-                      style: TextStyle(
-                        fontFamily: 'cairo',
-                        color: c.textSecondary,
-                        fontSize: 13,
-                        fontWeight: FontWeight.w500,
-                      ),
-                    ),
-                  ],
+            const SizedBox(height: 6),
+            // ── Live meter + Select All ──
+            Row(
+              children: [
+                AppGoldText(
+                  '$activeCount / ${_rules.length}',
+                  fontSize: 13,
+                  fontWeight: FontWeight.w900,
                 ),
-              ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: AppGoldProgress(
+                    value: activeCount / _rules.length,
+                    height: 4,
+                  ),
+                ),
+                const SizedBox(width: 10),
+                _SelectAllPill(
+                  allSelected: allSelected,
+                  isAr: isAr,
+                  onTap: _toggleAll,
+                ),
+              ],
             ),
+            const SizedBox(height: 12),
 
-            const SizedBox(height: 8),
-
-            // ── Single Column Rules Container ──
+            // ── Rules card ──
             Container(
               decoration: BoxDecoration(
                 color: isDark
-                    ? Colors.white.withValues(alpha: 0.03)
-                    : Colors.black.withValues(alpha: 0.02),
+                    ? c.surfaceHigh.withValues(alpha: 0.45)
+                    : c.surface,
+                gradient: AppDesign.wash(c, isDark),
                 borderRadius: BorderRadius.circular(DialogTokens.cardRadius),
                 border: Border.all(
-                  color: isDark
-                      ? Colors.white.withValues(alpha: 0.08)
-                      : Colors.black.withValues(alpha: 0.06),
+                  color: c.primary.withValues(alpha: isDark ? 0.22 : 0.15),
                   width: 1,
                 ),
               ),
               child: ClipRRect(
                 borderRadius: BorderRadius.circular(DialogTokens.cardRadius),
                 child: Column(
-                  children: List.generate(_rules.length, (idx) {
-                    final (key, titleAr, titleEn) = _rules[idx];
-                    final isSel = _isChecked(key);
-
-                    return Material(
-                      color: Colors.transparent,
-                      child: InkWell(
-                        onTap: () => _toggle(key),
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 16,
-                            vertical: 12.5,
-                          ),
-                          decoration: BoxDecoration(
-                            border: idx < _rules.length - 1
-                                ? Border(
-                                    bottom: BorderSide(
-                                      color: isDark
-                                          ? Colors.white.withValues(alpha: 0.05)
-                                          : Colors.black.withValues(alpha: 0.04),
-                                      width: 0.6,
-                                    ),
-                                  )
-                                : null,
-                          ),
-                          child: Row(
-                            children: [
-                              Icon(
-                                isSel
-                                    ? Icons.check_box_rounded
-                                    : Icons.check_box_outline_blank_rounded,
-                                size: 20,
-                                color: isSel
-                                    ? const Color(0xFF10B981)
-                                    : c.muted,
-                              ),
-                              const SizedBox(width: 14),
-                              Expanded(
-                                child: Text(
-                                  isAr ? titleAr : titleEn,
-                                  style: TextStyle(
-                                    fontFamily: 'cairo',
-                                    color: isSel ? c.text : c.textSecondary,
-                                    fontSize: 14.5,
-                                    fontWeight: isSel
-                                        ? FontWeight.w600
-                                        : FontWeight.w500,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
+                  children: [
+                    for (var idx = 0; idx < _rules.length; idx++) ...[
+                      if (idx > 0)
+                        const Padding(
+                          padding: EdgeInsets.symmetric(horizontal: 14),
+                          child: AppHairline(opacity: 0.20),
                         ),
+                      _RuleTile(
+                        titleAr: _rules[idx].$2,
+                        titleEn: _rules[idx].$3,
+                        isSelected: _isChecked(_rules[idx].$1),
+                        isAr: isAr,
+                        onTap: () => _toggle(_rules[idx].$1),
                       ),
-                    );
-                  }),
+                    ],
+                  ],
                 ),
               ),
             ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Gold pill that flips between Select All / Deselect All.
+class _SelectAllPill extends StatelessWidget {
+  final bool allSelected;
+  final bool isAr;
+  final VoidCallback onTap;
+
+  const _SelectAllPill({
+    required this.allSelected,
+    required this.isAr,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final c = AppState.instance.colors;
+    final isDark = AppState.instance.isDarkMode;
+    final String label = allSelected
+        ? (isAr ? 'إلغاء الكل' : 'None')
+        : (isAr ? 'الكل' : 'All');
+
+    return AppPressable(
+      onTap: onTap,
+      scale: 0.93,
+      child: AnimatedContainer(
+        duration: AppDesign.fast,
+        height: 27,
+        padding: const EdgeInsets.symmetric(horizontal: 9),
+        decoration: BoxDecoration(
+          gradient: allSelected ? AppDesign.goldGradient : null,
+          color: allSelected
+              ? null
+              : c.primary.withValues(alpha: isDark ? 0.12 : 0.07),
+          borderRadius: BorderRadius.circular(AppDesign.rPill),
+          border: Border.all(
+            color: allSelected
+                ? Colors.white.withValues(alpha: 0.32)
+                : c.primary.withValues(alpha: isDark ? 0.32 : 0.22),
+            width: 0.9,
+          ),
+          boxShadow: allSelected
+              ? AppDesign.glow(c.primary, alpha: 0.24, blur: 9)
+              : null,
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              allSelected
+                  ? Icons.check_box_rounded
+                  : Icons.check_box_outline_blank_rounded,
+              size: 14,
+              color: allSelected
+                  ? AppDesign.ink
+                  : (isDark ? AppDesign.gold200 : c.primary),
+            ),
+            const SizedBox(width: 5),
+            Text(
+              label,
+              style: TextStyle(
+                fontFamily: 'cairo',
+                fontSize: 10.2,
+                height: 1.0,
+                fontWeight: FontWeight.w800,
+                color: allSelected
+                    ? AppDesign.ink
+                    : (isDark ? AppDesign.gold200 : c.primary),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// One rule: animated gold gradient fill, gold check square, ink label.
+class _RuleTile extends StatelessWidget {
+  final String titleAr;
+  final String titleEn;
+  final bool isSelected;
+  final bool isAr;
+  final VoidCallback onTap;
+
+  const _RuleTile({
+    required this.titleAr,
+    required this.titleEn,
+    required this.isSelected,
+    required this.isAr,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final c = AppState.instance.colors;
+    final isDark = AppState.instance.isDarkMode;
+
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
+        splashColor: c.primary.withValues(alpha: 0.08),
+        highlightColor: Colors.transparent,
+        child: AnimatedContainer(
+          duration: AppDesign.base,
+          curve: AppDesign.ease,
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12.5),
+          decoration: BoxDecoration(
+            gradient: isSelected
+                ? LinearGradient(
+                    begin: AlignmentDirectional.centerStart,
+                    end: AlignmentDirectional.centerEnd,
+                    colors: [
+                      c.primary.withValues(alpha: isDark ? 0.16 : 0.10),
+                      c.primary.withValues(alpha: 0.01),
+                    ],
+                  )
+                : null,
+          ),
+          child: Row(
+            children: [
+              AnimatedContainer(
+                duration: AppDesign.fast,
+                curve: AppDesign.ease,
+                width: 20,
+                height: 20,
+                decoration: BoxDecoration(
+                  gradient: isSelected ? AppDesign.goldGradient : null,
+                  color: isSelected
+                      ? null
+                      : (isDark
+                          ? Colors.white.withValues(alpha: 0.04)
+                          : Colors.black.withValues(alpha: 0.03)),
+                  borderRadius: BorderRadius.circular(6),
+                  border: Border.all(
+                    color: isSelected
+                        ? Colors.white.withValues(alpha: 0.34)
+                        : c.muted.withValues(alpha: 0.34),
+                    width: 1,
+                  ),
+                  boxShadow: isSelected
+                      ? AppDesign.glow(c.primary, alpha: 0.26, blur: 7)
+                      : null,
+                ),
+                child: AnimatedScale(
+                  duration: AppDesign.fast,
+                  curve: AppDesign.spring,
+                  scale: isSelected ? 1 : 0,
+                  child: const Icon(
+                    Icons.check_rounded,
+                    size: 14,
+                    color: AppDesign.ink,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 13),
+              Expanded(
+                child: AnimatedDefaultTextStyle(
+                  duration: AppDesign.fast,
+                  style: TextStyle(
+                    fontFamily: 'cairo',
+                    color: isSelected ? c.text : c.textSecondary,
+                    fontSize: 14,
+                    fontWeight:
+                        isSelected ? FontWeight.w700 : FontWeight.w500,
+                  ),
+                  child: Text(isAr ? titleAr : titleEn),
+                ),
+              ),
+              if (isSelected)
+                Icon(
+                  Icons.verified_rounded,
+                  size: 15,
+                  color: isDark ? AppDesign.gold200 : c.primary,
+                ),
+            ],
+          ),
         ),
       ),
     );

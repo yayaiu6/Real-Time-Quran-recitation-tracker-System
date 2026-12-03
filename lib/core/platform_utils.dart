@@ -34,9 +34,6 @@ abstract final class PlatformCapabilities {
 
   /// Whether the device supports dynamic high refresh rate switching (e.g. 120Hz on Android).
   static bool get supportsHighRefreshRate => isAndroid;
-
-  /// Whether the platform utilizes MediaKit / LibVLC for native audio streaming.
-  static bool get usesMediaKitAudio => isWindows;
 }
 
 /// AppModalRouteObserver

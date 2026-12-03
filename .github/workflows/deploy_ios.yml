@@ -73,6 +73,7 @@ jobs:
     env:
       FLUTTER_VERSION: "3.44.8"
       MODEL_RELEASE: models-latest
+      # TODO: Update MODEL_REPO when migrating model releases from Recite-Quran/Natlu.
       MODEL_REPO: Recite-Quran/Natlu
 
     steps:
@@ -195,6 +196,7 @@ jobs:
           set -euo pipefail
           dir="$HOME/Library/MobileDevice/Provisioning Profiles"
           mkdir -p "$dir"
+          # TODO: Update provisioning profile filenames if rebranding signing profile from ReciteQuran_appstore.
           echo "$PROFILE_B64" | base64 --decode > "$dir/ReciteQuran_appstore.mobileprovision"
           # Xcode matches profiles by UUID on disk, not by filename.
           uuid=$(security cms -D -i "$dir/ReciteQuran_appstore.mobileprovision" \
@@ -245,7 +247,7 @@ jobs:
         if: steps.cfg.outputs.action == 'testflight'
         uses: actions/upload-artifact@v7
         with:
-          name: recite-quran-ios-ipa
+          name: quran-tarteel-ios-ipa
           path: build/ios/ipa/*.ipa
           retention-days: 14
           if-no-files-found: warn

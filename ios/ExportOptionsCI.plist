@@ -13,6 +13,7 @@
 	<string>manual</string>
 	<key>provisioningProfiles</key>
 	<dict>
+		<!-- TODO: Update bundle ID & provisioning profile name when publishing the new Quran Tarteel app. -->
 		<key>com.recitequran.app</key>
 		<string>ReciteQuran AppStore</string>
 	</dict>

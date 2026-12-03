@@ -1,6 +1,6 @@
 /// بسم الله الرحمن الرحيم
 ///
-/// ReciteQuran — Real-time Quran recitation tracking app.
+/// Quran Tarteel (ترتيل القران) — Real-time Quran recitation tracking app.
 ///
 /// Architecture:
 ///   main.dart → _Orchestrator (manages engine + audio + controller)
@@ -36,6 +36,7 @@ import 'core/app_audio_processor.dart';
 import 'core/platform_utils.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'ui/theme/app_theme.dart';
 import 'ui/widgets/dialogs/dialog_service.dart';
 
 void main() async {
@@ -96,7 +97,7 @@ class QuranApp extends StatelessWidget {
           navigatorKey: QuranApp.navigatorKey,
           debugShowCheckedModeBanner: false,
           navigatorObservers: [AppModalRouteObserver.instance],
-          title: 'Recite Quran - اتلو القران',
+          title: 'Quran Tarteel - ترتيل القران',
           theme: ThemeData(
             useMaterial3: true,
             brightness: isDark ? Brightness.dark : Brightness.light,
@@ -118,18 +119,41 @@ class QuranApp extends StatelessWidget {
               color: c.surface,
               elevation: 0,
               shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(20),
-                side: BorderSide(color: c.border, width: 1),
+                borderRadius: BorderRadius.circular(22),
+                side: BorderSide(
+                  color: c.primary.withValues(alpha: 0.16),
+                  width: 1,
+                ),
               ),
             ),
             dialogTheme: DialogThemeData(
               backgroundColor: c.surface,
               elevation: 0,
               shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(24),
-                side: BorderSide(color: c.border, width: 1),
+                borderRadius: BorderRadius.circular(28),
+                side: BorderSide(
+                  color: c.primary.withValues(alpha: 0.18),
+                  width: 1,
+                ),
               ),
             ),
+            bottomSheetTheme: const BottomSheetThemeData(
+              backgroundColor: Colors.transparent,
+              modalBackgroundColor: Colors.transparent,
+              surfaceTintColor: Colors.transparent,
+              elevation: 0,
+            ),
+            dividerTheme: DividerThemeData(
+              color: c.primary.withValues(alpha: 0.14),
+              thickness: 0.7,
+              space: 1,
+            ),
+            textSelectionTheme: TextSelectionThemeData(
+              cursorColor: c.primary,
+              selectionColor: c.primary.withValues(alpha: 0.20),
+              selectionHandleColor: c.primary,
+            ),
+            splashFactory: InkRipple.splashFactory,
             fontFamily: 'cairo',
           ),
           builder: (context, child) {
@@ -141,8 +165,8 @@ class QuranApp extends StatelessWidget {
 
               appWidget = Scaffold(
                 backgroundColor: isDark
-                    ? Colors.black
-                    : const Color(0xFFE5E7EB),
+                    ? const Color(0xFF080705)
+                    : const Color(0xFFEFE7D6),
                 body: Center(
                   child: ConstrainedBox(
                     constraints: const BoxConstraints(maxWidth: 480),
@@ -188,8 +212,7 @@ class _Orchestrator extends StatefulWidget {
   State<_Orchestrator> createState() => _OrchestratorState();
 }
 
-class _OrchestratorState extends State<_Orchestrator>
-    with WidgetsBindingObserver {
+class _OrchestratorState extends State<_Orchestrator> {
   static void _log(String tag, String message) {
     if (kDebugMode) {
       debugPrint('[$tag] $message');
@@ -240,6 +263,7 @@ class _OrchestratorState extends State<_Orchestrator>
   bool _isCancellingEngineDownload = false;
   bool _isVoiceSearching = false;
   bool _isVoiceSearchPaused = false;
+  bool _voiceSearchCancelRequested = false;
   final ValueNotifier<String> _voiceSearchAsrNotifier = ValueNotifier('');
   String get _voiceSearchAsrText => _voiceSearchAsrNotifier.value;
   StreamSubscription? _transcriptionSub;
@@ -247,11 +271,12 @@ class _OrchestratorState extends State<_Orchestrator>
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addObserver(this);
     _engine = TarteelRecitationEngine(
       repository: _repo,
       apiKey: _quranLabKey,
       clientOptions: TajweedClientOptions(
+        // TODO: Update appId when publishing the new Quran Tarteel app
+        // (currently kept as com.recitequran.app for QuranLab API key compatibility).
         appId: PlatformCapabilities.isWindows ? 'com.recitequran.app' : null,
       ),
       initialConfig: AppState.instance.trackerConfig,
@@ -268,6 +293,9 @@ class _OrchestratorState extends State<_Orchestrator>
       }
       _resetActiveCaptureOnEngineError();
       if (err is TajweedError) {
+        if (_isCorruptModelError(err)) {
+          unawaited(_engine.removeCachedModels());
+        }
         AppState.instance.showSdkErrorBanner(err);
       } else {
         AppState.instance.showEngineSetupErrorBanner();
@@ -327,6 +355,7 @@ class _OrchestratorState extends State<_Orchestrator>
   Future<void> _checkForUpdates() async {
     if (!PlatformCapabilities.isAndroid) return;
     try {
+      // TODO: Update MethodChannel prefix when changing Android applicationId for the new Quran Tarteel app.
       const platform = MethodChannel('com.recitequran.app/playstore');
       final bool hasPlayStore = await platform.invokeMethod(
         'isPlayStoreInstalled',
@@ -455,15 +484,18 @@ class _OrchestratorState extends State<_Orchestrator>
     MushafProvider.instance.syncPositionAndPage(nextSurah, 1);
   }
 
+  static bool _isCorruptModelError(TajweedError err) =>
+      err.code == TajweedErrorCode.checksumMismatch ||
+      err.code == TajweedErrorCode.modelInvalid ||
+      err.code == TajweedErrorCode.signatureInvalid ||
+      err.code == TajweedErrorCode.modelIncompatible;
+
   @override
   void dispose() {
     AppState.instance.tajweedConfigNotifier.removeListener(
       _onTajweedConfigChanged,
     );
     AppState.instance.modeNotifier.removeListener(_onAppModeChanged);
-    if (!PlatformCapabilities.isWeb) {
-      WidgetsBinding.instance.removeObserver(this);
-    }
     _voiceSearchLoadingSub?.cancel();
     _voiceSearchResultSub?.cancel();
     _wordEvalSub?.cancel();
@@ -602,6 +634,9 @@ class _OrchestratorState extends State<_Orchestrator>
         AppState.instance.resetModelDownload();
         if (e.code == TajweedErrorCode.cancelled) {
           return false;
+        }
+        if (_isCorruptModelError(e)) {
+          unawaited(_engine.removeCachedModels());
         }
         _log(
           'SDK',
@@ -815,7 +850,7 @@ class _OrchestratorState extends State<_Orchestrator>
 
   /// Toggles global voice search across the Quran
   Future<void> _toggleVoiceSearch() async {
-    if (_isToggling) return;
+    if (_isToggling && !_isVoiceSearching) return;
 
     if (_isVoiceSearching) {
       await _stopVoiceSearch();
@@ -830,15 +865,14 @@ class _OrchestratorState extends State<_Orchestrator>
   Future<void> _startVoiceSearch() async {
     if (_isVoiceSearching || _isToggling) return;
     _isToggling = true;
+    _voiceSearchCancelRequested = false;
 
     try {
       if (!await _ensureMicPermission(PermissionReason.voiceSearch)) {
-        _isToggling = false;
         return;
       }
 
       if (!await _ensureEngineReady()) {
-        _isToggling = false;
         return;
       }
 
@@ -854,27 +888,45 @@ class _OrchestratorState extends State<_Orchestrator>
       _voiceSearchAsrNotifier.value = '';
 
       await _engine.startSearch();
-      _engine.resetBuffer();
+      if (_voiceSearchCancelRequested || !mounted) {
+        _engine.clearSearch();
+        if (mounted && _isVoiceSearching) {
+          setState(() => _isVoiceSearching = false);
+        }
+        return;
+      }
 
+      _engine.resetBuffer();
       _isVoiceSearchPaused = false;
-      _audio
-          .start(
-            onChunk: (chunk, isFinal) {
-              if (!_isVoiceSearchPaused) {
-                _engine.transcribe(chunk, isFinal: isFinal);
-              }
-            },
-          )
-          .catchError((e) {
-            _log('AUDIO', '❌ ERROR in Voice Search: $e');
-            _engine.clearSearch();
-            if (mounted) {
-              setState(() => _isVoiceSearching = false);
-              AppState.instance.showMicErrorBanner();
+
+      try {
+        await _audio.start(
+          onChunk: (chunk, isFinal) {
+            if (!_isVoiceSearchPaused && !_voiceSearchCancelRequested) {
+              _engine.transcribe(chunk, isFinal: isFinal);
             }
-          });
+          },
+        );
+      } catch (e) {
+        _log('AUDIO', '❌ ERROR in Voice Search: $e');
+        _engine.clearSearch();
+        if (mounted) {
+          setState(() => _isVoiceSearching = false);
+          AppState.instance.showMicErrorBanner();
+        }
+        return;
+      }
+
+      if (_voiceSearchCancelRequested || !mounted) {
+        await _audio.stop().catchError((_) {});
+        _engine.clearSearch();
+        if (mounted && _isVoiceSearching) {
+          setState(() => _isVoiceSearching = false);
+        }
+      }
     } catch (e) {
       _log('VOICE_SEARCH', '❌ START ERROR: $e');
+      _engine.clearSearch();
       if (mounted) setState(() => _isVoiceSearching = false);
     } finally {
       _isToggling = false;
@@ -884,7 +936,17 @@ class _OrchestratorState extends State<_Orchestrator>
   Future<void> _stopVoiceSearch({
     ({int surah, int ayah})? precalculatedTarget,
   }) async {
-    if (!_isVoiceSearching || _isToggling) return;
+    if (!_isVoiceSearching) return;
+    if (_isToggling) {
+      _voiceSearchCancelRequested = true;
+      _isVoiceSearchPaused = false;
+      if (mounted) {
+        setState(() {
+          _isVoiceSearching = false;
+        });
+      }
+      return;
+    }
     _isToggling = true;
     _isVoiceSearchPaused = false;
 
@@ -948,19 +1010,7 @@ class _OrchestratorState extends State<_Orchestrator>
             const Spacer(flex: 3),
 
             // ── Decorative top line ──
-            Container(
-              width: 60,
-              height: 1.5,
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  colors: [
-                    Colors.transparent,
-                    c.gold.withValues(alpha: 0.4),
-                    Colors.transparent,
-                  ],
-                ),
-              ),
-            ),
+            const AppHairline(width: 64, height: 1.5, opacity: 0.6),
             const SizedBox(height: 24),
 
             // ── Quran Ayah ──
@@ -983,19 +1033,7 @@ class _OrchestratorState extends State<_Orchestrator>
             const SizedBox(height: 24),
 
             // ── Decorative bottom line ──
-            Container(
-              width: 60,
-              height: 1.5,
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  colors: [
-                    Colors.transparent,
-                    c.gold.withValues(alpha: 0.4),
-                    Colors.transparent,
-                  ],
-                ),
-              ),
-            ),
+            const AppHairline(width: 64, height: 1.5, opacity: 0.6),
 
             const Spacer(flex: 2),
 

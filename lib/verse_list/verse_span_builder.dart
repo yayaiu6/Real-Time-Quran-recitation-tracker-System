@@ -2,6 +2,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import '../core/highlighting_controller.dart';
 import '../core/app_state.dart';
+import '../ui/theme/app_theme.dart';
 import '../ui/widgets/dialogs/dialog_service.dart';
 
 /// Pure helper for generating high-performance, styled [InlineSpan] lists for Quranic verses.
@@ -297,7 +298,7 @@ class TajweedTooltipPainter extends CustomPainter {
 
     final String text = app.isArabic ? 'اضغط هنا' : 'Tap here';
     final textStyle = const TextStyle(
-      color: Colors.white,
+      color: AppDesign.ink,
       fontSize:
           7, // Too small causes pixel-bleed; 7 is the absolute minimum for legibility
       fontWeight: FontWeight

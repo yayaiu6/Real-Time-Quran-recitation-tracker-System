@@ -89,13 +89,13 @@ BEGIN
     BEGIN
         BLOCK "040904e4"
         BEGIN
-            VALUE "CompanyName", "com.recitequran" "\0"
-            VALUE "FileDescription", "the_great_quran" "\0"
+            VALUE "CompanyName", "Quran Tarteel" "\0"
+            VALUE "FileDescription", "Quran Tarteel" "\0"
             VALUE "FileVersion", VERSION_AS_STRING "\0"
             VALUE "InternalName", "the_great_quran" "\0"
-            VALUE "LegalCopyright", "Copyright (C) 2026 com.recitequran. All rights reserved." "\0"
+            VALUE "LegalCopyright", "Copyright (C) 2026 Quran Tarteel. All rights reserved." "\0"
             VALUE "OriginalFilename", "the_great_quran.exe" "\0"
-            VALUE "ProductName", "the_great_quran" "\0"
+            VALUE "ProductName", "Quran Tarteel" "\0"
             VALUE "ProductVersion", VERSION_AS_STRING "\0"
         END
     END

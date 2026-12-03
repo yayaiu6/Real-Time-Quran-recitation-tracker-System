@@ -8,6 +8,7 @@ import '../core/highlighting_controller.dart';
 import '../core/platform_utils.dart';
 import 'widgets/dialogs/dialog_service.dart';
 import '../core/app_state.dart';
+import 'theme/app_theme.dart';
 import 'widgets/mic_bar.dart';
 import '../mushaf/mushaf_view.dart';
 import '../verse_list/verse_list_view.dart';
@@ -457,13 +458,13 @@ class _TrackingScreenState extends State<TrackingScreen>
     if (banner.customColor != null) {
       accentColor = banner.customColor!(c, isDark);
     } else if (banner.isWarning) {
-      accentColor = isDark ? const Color(0xFFF59E0B) : const Color(0xFFD97706);
+      accentColor = c.warning;
     } else {
       accentColor = c.primary;
     }
 
     final Color iconColor =
-        (banner.isWarning && isDark) ? const Color(0xFFFBBF24) : accentColor;
+        accentColor;
     final String message = isAr ? banner.messageAr : banner.messageEn;
 
     return AnimatedPositioned(
@@ -489,7 +490,8 @@ class _TrackingScreenState extends State<TrackingScreen>
                       const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                   decoration: BoxDecoration(
                     color: isDark ? c.surfaceHigh : c.surface,
-                    borderRadius: BorderRadius.circular(20),
+                    gradient: AppDesign.wash(c, isDark),
+                    borderRadius: BorderRadius.circular(AppDesign.rMd + 2),
                     border: Border.all(
                       color: accentColor.withValues(alpha: isDark ? 0.38 : 0.30),
                       width: 1.1,
@@ -498,8 +500,13 @@ class _TrackingScreenState extends State<TrackingScreen>
                       BoxShadow(
                         color:
                             Colors.black.withValues(alpha: isDark ? 0.35 : 0.08),
-                        blurRadius: 14,
-                        offset: const Offset(0, -3),
+                        blurRadius: 18,
+                        offset: const Offset(0, -4),
+                      ),
+                      ...AppDesign.glow(
+                        accentColor,
+                        alpha: isDark ? 0.14 : 0.08,
+                        blur: 20,
                       ),
                     ],
                   ),
@@ -611,19 +618,22 @@ class _AutoScrollFloatingButtonState extends State<_AutoScrollFloatingButton> {
     final isScroll = widget.isAutoScrolling;
 
     // Matches the styling and color semantics of the mic bar action buttons
+    final Color accent = widget.c.primary;
     final Color bgColor = isScroll
-        ? const Color(0xFF10B981).withValues(alpha: isDark ? 0.22 : 0.15)
-        : (isDark ? const Color(0xFF1B2430) : const Color(0xFFF1F5F9));
+        ? accent.withValues(alpha: isDark ? 0.22 : 0.14)
+        : (isDark
+            ? Colors.white.withValues(alpha: 0.055)
+            : Colors.black.withValues(alpha: 0.035));
 
     final Color borderColor = isScroll
-        ? const Color(0xFF10B981).withValues(alpha: isDark ? 0.75 : 0.60)
+        ? accent.withValues(alpha: isDark ? 0.60 : 0.45)
         : (isDark
-            ? Colors.white.withValues(alpha: 0.10)
-            : Colors.black.withValues(alpha: 0.08));
+            ? Colors.white.withValues(alpha: 0.09)
+            : Colors.black.withValues(alpha: 0.07));
 
     final Color iconColor = isScroll
-        ? (isDark ? const Color(0xFF10B981) : const Color(0xFF059699))
-        : (isDark ? const Color(0xFFE2E8F0) : const Color(0xFF1E293B));
+        ? (isDark ? AppDesign.gold200 : accent)
+        : (isDark ? AppDesign.gold100 : AppDesign.ink);
 
     return GestureDetector(
       onTapDown: (_) => setState(() => _isDown = true),
@@ -646,17 +656,20 @@ class _AutoScrollFloatingButtonState extends State<_AutoScrollFloatingButton> {
           duration: const Duration(milliseconds: 100),
           curve: Curves.easeOutCubic,
           child: AnimatedContainer(
-            duration: const Duration(milliseconds: 200),
-            curve: Curves.easeOutCubic,
-            width: 30,
-            height: 30,
+            duration: AppDesign.base,
+            curve: AppDesign.ease,
+            width: 34,
+            height: 34,
             decoration: BoxDecoration(
               color: bgColor,
-              borderRadius: BorderRadius.circular(10),
+              borderRadius: BorderRadius.circular(12),
               border: Border.all(
                 color: borderColor,
                 width: isScroll ? 1.2 : 1.0,
               ),
+              boxShadow: isScroll
+                  ? AppDesign.glow(accent, alpha: isDark ? 0.26 : 0.16, blur: 14)
+                  : null,
             ),
             alignment: Alignment.center,
             child: Icon(

@@ -1,6 +1,7 @@
-// Service Worker for Recite Quran (اتلو القران)
+// Service Worker for Quran Tarteel (ترتيل القران)
 // Provides complete offline caching, dynamic caching, and Cross-Origin Isolation (COOP/COEP) for WebAssembly.
 
+// TODO: Update PWA cache name prefixes alongside web/scripts/update_cache_version.js when migrating branding keys.
 const CACHE_NAME = 'recite-quran-pwa-v22-1793586920';
 const PERMANENT_CACHE_NAME = 'recite-quran-permanent-assets';
 
@@ -128,13 +129,8 @@ self.addEventListener('fetch', (event) => {
   // Model download endpoint is saved directly to IndexedDB
   if (url.pathname.includes('/download-model')) return;
 
-  // On-demand Mushaf QVP pages from same-origin proxy or CDN are cached directly in IndexedDB
-  if (url.pathname.startsWith('/api/qvp') || url.hostname.includes('cdn.quran.ws')) return;
-
-  // Stream Quran audio directly through browser native HTTP range request pipeline
-  if (url.hostname.includes('everyayah.com') ||
-    url.hostname.includes('mp3quran.net') ||
-    url.pathname.endsWith('.mp3')) return;
+  // On-demand Mushaf QVP pages from same-origin proxy are cached directly in IndexedDB
+  if (url.pathname.startsWith('/api/qvp')) return;
 
   // Hard reload (Ctrl+F5 / Cmd+Shift+R): bypass cache, fetch latest from network, and update cache
   if (event.request.cache === 'reload' || event.request.headers.get('cache-control')?.includes('no-cache')) {

@@ -1,8 +1,9 @@
-name: Deploy Natlu to Cloudflare Pages
+name: Deploy Quran Tarteel to Cloudflare Pages
 
 on:
   push:
     branches:
+      # TODO: Update branch name if migrating away from Natlu-الحمدلله.
       - Natlu-الحمدلله
       - main
   workflow_dispatch:
@@ -47,6 +48,7 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.SUBHAN_ALLAH || secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: 2aeefaef3564273a570980d9f70af9dc
         run: |
+          # TODO: Update Cloudflare Pages project name & URL when migrating from natlu.
           # Ensure Cloudflare Pages designated production branch is set to 'main' so deployments update natlu.pages.dev
           curl -s -X PATCH \
             "https://api.cloudflare.com/client/v4/accounts/${CLOUDFLARE_ACCOUNT_ID}/pages/projects/natlu" \

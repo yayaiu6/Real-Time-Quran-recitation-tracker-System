@@ -1,4 +1,4 @@
-// PWA Installation & Service Worker Manager for Recite Quran (اتلو القران)
+// PWA Installation & Service Worker Manager for Quran Tarteel (ترتيل القران)
 (function() {
   const isStandalone = window.matchMedia('(display-mode: standalone)').matches ||
                        window.navigator.standalone === true ||

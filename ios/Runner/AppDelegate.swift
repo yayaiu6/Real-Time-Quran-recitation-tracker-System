@@ -11,6 +11,7 @@ import UIKit
     let result = super.application(application, didFinishLaunchingWithOptions: launchOptions)
 
     if let controller = window?.rootViewController as? FlutterViewController {
+      // TODO: Update MethodChannel prefix when changing iOS bundle ID for the new Quran Tarteel app.
       let storageChannel = FlutterMethodChannel(
         name: "com.recitequran.app/storage",
         binaryMessenger: controller.binaryMessenger

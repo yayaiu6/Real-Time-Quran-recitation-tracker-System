@@ -40,7 +40,7 @@ export async function onRequest(context) {
     const upstreamRes = await fetch(upstreamUrl, {
       method: request.method,
       headers: {
-        'User-Agent': request.headers.get('User-Agent') || 'Mozilla/5.0 (compatible; Natlu-Web/1.0)',
+        'User-Agent': request.headers.get('User-Agent') || 'Mozilla/5.0 (compatible; QuranTarteel-Web/1.0)',
       },
     });
 

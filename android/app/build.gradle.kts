@@ -8,6 +8,8 @@ plugins {
 }
 
 android {
+    // TODO: Update namespace & applicationId when publishing the new Quran Tarteel app
+    // (currently kept as com.recitequran.app for QuranLab API key compatibility).
     namespace = "com.recitequran.app"
     compileSdk = maxOf(flutter.compileSdkVersion, 37)
     ndkVersion = flutter.ndkVersion
@@ -30,6 +32,7 @@ android {
     }
 
     defaultConfig {
+        // TODO: Update applicationId when publishing the new Quran Tarteel app.
         applicationId = "com.recitequran.app"
         minSdk = maxOf(flutter.minSdkVersion, 26)
         targetSdk = flutter.targetSdkVersion

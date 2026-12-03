@@ -18,6 +18,7 @@ export async function onRequest(context) {
   const modelParam = urlObj.searchParams.get('model') || 'zipformer_p_arabic_v3.int8.onnx';
 
   // Direct source URL for the ONNX model (with fallback mirrors)
+  // TODO: Update GitHub repo URLs when migrating model releases from Natlu repos.
   const primaryUrl = `https://github.com/Recite-Quran/Natlu/releases/download/models-latest/${modelParam}`;
   const fallbackUrl = `https://github.com/Iam-Muslim/Natlu/releases/download/models-latest/${modelParam}`;
   const cdnMirrorUrl = `https://tathbeet.pythonanywhere.com/api/recitation/model/`;

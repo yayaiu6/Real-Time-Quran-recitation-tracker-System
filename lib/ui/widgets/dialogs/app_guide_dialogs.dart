@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../../core/app_state.dart';
+import '../../theme/app_theme.dart';
 import 'dialog_base.dart';
 
 // ══════════════════════════════════════════════════════════════════════════════
@@ -33,90 +34,78 @@ class AppGuideDialog extends StatelessWidget {
     final isAr = app.isArabic;
     final isDark = app.isDarkMode;
 
-    final divider = Padding(
-      padding: const EdgeInsets.symmetric(vertical: 5.5),
-      child: Divider(
-        height: 1,
-        thickness: 0.7,
-        color: c.border.withValues(alpha: isDark ? 0.16 : 0.22),
-      ),
-    );
-
     return AppDialog(
-      maxWidth: 395,
+      maxWidth: 400,
       scrollable: true,
-      padding: const EdgeInsets.fromLTRB(16, 10, 16, 14),
-      topTrailing: IconButton(
-        onPressed: () => Navigator.of(context).pop(),
-        icon: Icon(Icons.close_rounded, color: c.muted, size: 20),
-        visualDensity: VisualDensity.compact,
-        padding: EdgeInsets.zero,
-        constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
-      ),
-      content: Container(
-        width: double.infinity,
-        decoration: BoxDecoration(
-          color: c.surfaceHigh.withValues(alpha: isDark ? 0.35 : 0.55),
-          borderRadius: BorderRadius.circular(DialogTokens.cardRadius),
-          border: Border.fromBorderSide(DialogTokens.borderSide(c, isDark)),
-        ),
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-        child: Column(
-          children: [
-            // 1. Voice Recitation & Colors
-            _buildRow(
-              icon: Icons.mic_rounded,
-              iconColor: c.primary,
-              title: isAr ? 'التسميع الصوتي' : 'Voice Recitation',
-              c: c,
-              extra: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    isAr
-                        ? 'اضغط زر الميكروفون بالأسفل وابدأ القراءة بصوتك.'
-                        : 'Tap the bottom Mic button and start reciting aloud.',
-                    style: TextStyle(color: c.textSecondary, fontSize: 11.5, height: 1.35),
-                  ),
-                  const SizedBox(height: 5),
-                  Wrap(
-                    spacing: 5,
-                    runSpacing: 4,
-                    children: [
-                      _buildChip(c.green, isAr ? 'أخضر: صحيح' : 'Green: Correct', c, isDark),
-                      _buildChip(c.warning, isAr ? 'أصفر: تجويد (اضغط للشرح)' : 'Yellow: Tajweed (tap to view)', c, isDark),
-                      _buildChip(c.red, isAr ? 'أحمر: خطأ' : 'Red: Error', c, isDark),
-                    ],
-                  ),
-                ],
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
+      topTrailing: _GoldCloseButton(onTap: () => Navigator.of(context).pop()),
+      title: isAr ? 'دليل الاستخدام' : 'How to Use',
+      content: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const SizedBox(height: 2),
+          AppSectionLabel(isAr ? 'ثلاث خطوات فقط' : 'THREE THINGS TO KNOW'),
+          Container(
+            decoration: BoxDecoration(
+              color: isDark ? c.surfaceHigh.withValues(alpha: 0.5) : c.surface,
+              gradient: AppDesign.wash(c, isDark),
+              borderRadius: BorderRadius.circular(AppDesign.rLg),
+              border: Border.all(
+                color: c.primary.withValues(alpha: isDark ? 0.22 : 0.15),
+                width: 1,
               ),
             ),
-            divider,
-
-            // 2. Hifz / Hide Verse Mode
-            _buildRow(
-              icon: Icons.visibility_off_rounded,
-              iconColor: const Color(0xFF6366F1),
-              title: isAr ? 'وضع الحفظ (إخفاء الآيات)' : 'Hifz Mode (Hide Verses)',
-              text: isAr
-                  ? 'اضغط أيقونة العين لإخفاء الكلمات، وتظهر فور نطقك الصحيح لها.'
-                  : 'Tap the Eye icon to hide words; they reveal as you recite correctly.',
-              c: c,
+            padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 4),
+            child: Column(
+              children: [
+                _GuideRow(
+                  icon: Icons.mic_rounded,
+                  title: isAr ? 'التسميع الصوتي' : 'Voice Recitation',
+                  text: isAr
+                      ? 'اضغط زر الميكروفون بالأسفل وابدأ القراءة بصوتك.'
+                      : 'Tap the bottom Mic key and start reciting aloud.',
+                  extra: Wrap(
+                    spacing: 5,
+                    runSpacing: 5,
+                    children: [
+                      AppChip(
+                        isAr ? 'صحيح' : 'Correct',
+                        color: c.green,
+                        dense: true,
+                      ),
+                      AppChip(
+                        isAr ? 'تجويد' : 'Tajweed',
+                        color: c.warning,
+                        dense: true,
+                      ),
+                      AppChip(
+                        isAr ? 'خطأ' : 'Error',
+                        color: c.red,
+                        dense: true,
+                      ),
+                    ],
+                  ),
+                ),
+                const AppHairline(opacity: 0.22),
+                _GuideRow(
+                  icon: Icons.visibility_off_rounded,
+                  title: isAr ? 'وضع الحفظ' : 'Hifz Mode',
+                  text: isAr
+                      ? 'اضغط أيقونة العين لإخفاء الكلمات، وتظهر فور نطقك الصحيح لها.'
+                      : 'Tap the Eye key to hide words; they reveal as you recite them correctly.',
+                ),
+                const AppHairline(opacity: 0.22),
+                _GuideRow(
+                  icon: Icons.graphic_eq_rounded,
+                  title: isAr ? 'البحث الصوتي' : 'Voice Search',
+                  text: isAr
+                      ? 'من قائمة السور، انطق أي آية للانتقال إليها فوراً.'
+                      : 'From the Surah list, recite any verse to jump straight to it.',
+                ),
+              ],
             ),
-            divider,
-
-            // 3. Voice Search
-            _buildRow(
-              icon: Icons.graphic_eq_rounded,
-              iconColor: const Color(0xFF10B981),
-              title: isAr ? 'البحث الصوتي' : 'Voice Search',
-              text: isAr
-                  ? 'زر داخل قائمة السور للبحث الصوتي عن أي آية بمجرد نطقها.'
-                  : 'Recite any verse inside the Surah list to jump to it instantly.',
-              c: c,
-            ),
-          ],
-        ),
+          ),
+        ],
       ),
       primaryAction: AppDialogActionItem(
         label: isAr ? 'فهمت' : 'Got it',
@@ -124,81 +113,104 @@ class AppGuideDialog extends StatelessWidget {
       ),
     );
   }
+}
 
-  Widget _buildChip(Color color, String label, ThemeColors c, bool isDark) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: isDark ? 0.16 : 0.10),
-        borderRadius: BorderRadius.circular(6),
-        border: Border.all(
-          color: color.withValues(alpha: isDark ? 0.38 : 0.28),
-          width: 0.8,
-        ),
-      ),
+/// One guide line: gold icon badge, title, quiet copy, optional chips.
+class _GuideRow extends StatelessWidget {
+  final IconData icon;
+  final String title;
+  final String text;
+  final Widget? extra;
+
+  const _GuideRow({
+    required this.icon,
+    required this.title,
+    required this.text,
+    this.extra,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final c = AppState.instance.colors;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 11),
       child: Row(
-        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Container(
-            width: 5.5,
-            height: 5.5,
-            decoration: BoxDecoration(color: color, shape: BoxShape.circle),
-          ),
-          const SizedBox(width: 4.5),
-          Text(
-            label,
-            style: TextStyle(
-              color: isDark ? c.text : color,
-              fontSize: 10.6,
-              fontWeight: FontWeight.w600,
+          AppIconBadge(icon: icon, size: 32, radius: 10),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  style: TextStyle(
+                    fontFamily: 'cairo',
+                    color: c.text,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  text,
+                  style: TextStyle(
+                    fontFamily: 'cairo',
+                    color: c.textSecondary,
+                    fontSize: 11.4,
+                    height: 1.4,
+                  ),
+                ),
+                if (extra != null) ...[
+                  const SizedBox(height: 7),
+                  extra!,
+                ],
+              ],
             ),
           ),
         ],
       ),
     );
   }
+}
 
-  Widget _buildRow({
-    required IconData icon,
-    required Color iconColor,
-    required String title,
-    required ThemeColors c,
-    String? text,
-    Widget? extra,
-  }) {
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Container(
-          width: 30,
-          height: 30,
-          decoration: BoxDecoration(
-            color: iconColor.withValues(alpha: 0.12),
-            borderRadius: BorderRadius.circular(8),
-          ),
-          alignment: Alignment.center,
-          child: Icon(icon, size: 16.5, color: iconColor),
-        ),
-        const SizedBox(width: 9),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                title,
-                style: TextStyle(color: c.text, fontSize: 12.5, fontWeight: FontWeight.bold),
-              ),
-              const SizedBox(height: 1.5),
-              if (text != null)
-                Text(
-                  text,
-                  style: TextStyle(color: c.textSecondary, fontSize: 11.5, height: 1.35),
-                ),
-              if (extra != null) extra,
+/// Gold hairline close key — matches the modal header language.
+class _GoldCloseButton extends StatelessWidget {
+  final VoidCallback onTap;
+  const _GoldCloseButton({required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    final c = AppState.instance.colors;
+    final isDark = AppState.instance.isDarkMode;
+    return AppPressable(
+      onTap: onTap,
+      child: Container(
+        width: 30,
+        height: 30,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [
+              c.primary.withValues(alpha: isDark ? 0.20 : 0.12),
+              c.primary.withValues(alpha: isDark ? 0.05 : 0.03),
             ],
           ),
+          border: Border.all(
+            color: c.primary.withValues(alpha: isDark ? 0.38 : 0.26),
+            width: 0.9,
+          ),
         ),
-      ],
+        alignment: Alignment.center,
+        child: Icon(
+          Icons.close_rounded,
+          size: 15,
+          color: isDark ? AppDesign.gold200 : c.primary,
+        ),
+      ),
     );
   }
 }

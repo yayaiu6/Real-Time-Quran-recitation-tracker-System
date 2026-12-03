@@ -1,3 +1,4 @@
+// TODO: Move package and update MethodChannel prefix when changing applicationId for the new Quran Tarteel app.
 package com.recitequran.app
 
 import android.content.Context
@@ -11,6 +12,7 @@ import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 
 class MainActivity : FlutterActivity() {
+    // TODO: Update MethodChannel prefix when changing applicationId for the new Quran Tarteel app.
     private val CHANNEL = "com.recitequran.app/playstore"
 
     override fun onCreate(savedInstanceState: Bundle?) {

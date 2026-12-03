@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Warm obsidian, matching ThemeColors.bg in the black theme. -->
+    <color name="launch_background">#080705</color>
+</resources>

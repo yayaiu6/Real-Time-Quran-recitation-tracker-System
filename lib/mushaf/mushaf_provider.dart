@@ -176,6 +176,7 @@ class MushafProvider {
         _extractedPagesPath = dir.path;
         if (!kIsWeb && defaultTargetPlatform == TargetPlatform.iOS) {
           try {
+            // TODO: Update MethodChannel prefix when changing iOS bundle ID for the new Quran Tarteel app.
             const MethodChannel('com.recitequran.app/storage')
                 .invokeMethod('excludeFromBackup', {'path': dir.path});
           } catch (_) {}
@@ -199,6 +200,7 @@ class MushafProvider {
       _extractedPagesPath = targetPath;
       if (!kIsWeb && defaultTargetPlatform == TargetPlatform.iOS) {
         try {
+          // TODO: Update MethodChannel prefix when changing iOS bundle ID for the new Quran Tarteel app.
           const MethodChannel('com.recitequran.app/storage')
               .invokeMethod('excludeFromBackup', {'path': targetPath});
         } catch (_) {}
@@ -423,54 +425,6 @@ class MushafProvider {
   (int surah, int ayah)? getFirstAyahOnPage(int pageNumber) {
     if (!_isReady || _atlas == null) return null;
     return _atlas!.pageRange(pageNumber)?.first;
-  }
-
-  /// Returns all (surah, ayah) pairs present on [pageNumber] in sequential reading order.
-  List<(int surah, int ayah)> getAyahsOnPage(int pageNumber) {
-    if (!QuranMetadata.isValidPage(pageNumber)) return const [];
-
-    // 1. Prefer vector page word list if already loaded in memory
-    final page = _pageCache[pageNumber];
-    if (page != null && page.words.isNotEmpty) {
-      final List<(int surah, int ayah)> result = [];
-      final Set<int> seen = {};
-      for (final w in page.words) {
-        if (w.surah <= 0 || w.ayah <= 0) continue;
-        final key = (w.surah << 16) | w.ayah;
-        if (seen.add(key)) {
-          result.add((w.surah, w.ayah));
-        }
-      }
-      if (result.isNotEmpty) return result;
-    }
-
-    // 2. Fall back to Atlas pageRange
-    if (!_isReady || _atlas == null) return const [];
-    final r = _atlas!.pageRange(pageNumber);
-    if (r == null) return const [];
-
-    final first = r.first;
-    final last = r.last;
-    final List<(int surah, int ayah)> result = [];
-
-    if (first.$1 == last.$1) {
-      for (int a = first.$2; a <= last.$2; a++) {
-        result.add((first.$1, a));
-      }
-    } else {
-      for (int a = first.$2; a <= QuranMetadata.getAyahCount(first.$1); a++) {
-        result.add((first.$1, a));
-      }
-      for (int s = first.$1 + 1; s < last.$1; s++) {
-        for (int a = 1; a <= QuranMetadata.getAyahCount(s); a++) {
-          result.add((s, a));
-        }
-      }
-      for (int a = 1; a <= last.$2; a++) {
-        result.add((last.$1, a));
-      }
-    }
-    return result;
   }
 
   int? getDominantSurahOnPage(int pageNumber) {

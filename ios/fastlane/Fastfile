@@ -1,5 +1,5 @@
 # ─────────────────────────────────────────────────────────────────────────────
-# Recite Quran — اتلو القران : iOS release pipeline
+# Quran Tarteel — ترتيل القران : iOS release pipeline
 #
 #   bundle exec fastlane ios_status        # what's on TestFlight / App Store now
 #   bundle exec fastlane make_app          # one-time: how to create the ASC record
@@ -27,13 +27,15 @@ require "securerandom"
 IOS_DIR    = File.expand_path("..", __dir__)        # <repo>/ios
 ROOT       = File.expand_path("../..", __dir__)     # <repo> root
 TEAM_ID    = "ZKQ5264RUS"
+# TODO: Update BUNDLE_ID, PROFILE_NAME, GH_REPO, MODEL_REPO, and signing asset filenames when migrating to the new Quran Tarteel app/repo.
 BUNDLE_ID  = "com.recitequran.app"
-APP_NAME   = "Recite Quran - اتلو القران"
+APP_NAME   = "Quran Tarteel - ترتيل القران"
 
 ASC_KEY_ID    = "ZJUS9VF3D6"
 ASC_ISSUER_ID = "2a31803e-fd97-4852-9a5d-0eea1a75b6dd"
 ASC_KEY_PATH  = "#{IOS_DIR}/secrets/AuthKey_#{ASC_KEY_ID}.p8"
 
+# TODO: Update GH_REPO, PROFILE_NAME, and MODEL_REPO when migrating from Recite-Quran/Natlu.
 GH_REPO            = ENV["GITHUB_REPOSITORY"] || "Recite-Quran/Natlu"
 IOS_INTERNAL_GROUP = "internal"   # team members, no review, instant
 IOS_EXTERNAL_GROUP = "external"   # invited testers, needs Apple beta review

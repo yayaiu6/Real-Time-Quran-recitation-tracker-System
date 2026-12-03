@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../../core/app_state.dart';
+import '../../theme/app_theme.dart';
 import 'dialog_base.dart';
 
 // ══════════════════════════════════════════════════════════════════════════════
@@ -58,19 +59,34 @@ class SurahListTile extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 12.0),
           decoration: BoxDecoration(
             color: isSelected
-                ? const Color(0xFF10B981).withValues(alpha: isDark ? 0.16 : 0.10)
+                ? c.primary.withValues(alpha: isDark ? 0.16 : 0.10)
                 : (isDark
-                    ? Colors.white.withValues(alpha: 0.04)
-                    : Colors.black.withValues(alpha: 0.03)),
-            borderRadius: const BorderRadius.all(Radius.circular(14.0)),
+                    ? Colors.white.withValues(alpha: 0.035)
+                    : Colors.black.withValues(alpha: 0.025)),
+            gradient: isSelected
+                ? LinearGradient(
+                    begin: AlignmentDirectional.centerStart,
+                    end: AlignmentDirectional.centerEnd,
+                    colors: [
+                      c.primary.withValues(alpha: isDark ? 0.20 : 0.12),
+                      c.primary.withValues(alpha: isDark ? 0.04 : 0.02),
+                    ],
+                  )
+                : null,
+            borderRadius: const BorderRadius.all(
+              Radius.circular(AppDesign.rMd),
+            ),
             border: Border.all(
               color: isSelected
-                  ? const Color(0xFF10B981).withValues(alpha: isDark ? 0.45 : 0.35)
+                  ? c.primary.withValues(alpha: isDark ? 0.48 : 0.38)
                   : (isDark
                       ? Colors.white.withValues(alpha: 0.08)
                       : Colors.black.withValues(alpha: 0.06)),
-              width: 0.8,
+              width: isSelected ? 1.1 : 0.8,
             ),
+            boxShadow: isSelected
+                ? AppDesign.glow(c.primary, alpha: isDark ? 0.14 : 0.08, blur: 14)
+                : null,
           ),
           child: Row(
             children: [
@@ -78,32 +94,41 @@ class SurahListTile extends StatelessWidget {
                 width: 38.0,
                 height: 38.0,
                 decoration: BoxDecoration(
+                  gradient: isSelected ? AppDesign.goldGradient : null,
                   color: isSelected
-                      ? const Color(0xFF10B981)
+                      ? null
                       : (isDark
                           ? Colors.white.withValues(alpha: 0.06)
                           : Colors.white),
-                  borderRadius: const BorderRadius.all(Radius.circular(11.0)),
+                  borderRadius: const BorderRadius.all(Radius.circular(12.0)),
                   border: isSelected
-                      ? null
+                      ? Border.all(
+                          color: Colors.white.withValues(alpha: 0.32),
+                          width: 0.9,
+                        )
                       : Border.all(
                           color: isDark
                               ? Colors.white.withValues(alpha: 0.10)
                               : Colors.black.withValues(alpha: 0.08),
                           width: 0.8,
                         ),
+                  boxShadow: isSelected
+                      ? AppDesign.glow(c.primary, alpha: 0.25, blur: 10)
+                      : null,
                 ),
                 alignment: Alignment.center,
                 child: isSelected
                     ? const Icon(
                         Icons.check_rounded,
-                        color: Colors.white,
+                        color: AppDesign.ink,
                         size: 20.0,
                       )
                     : Text(
                         isAr ? arabicDigits : '$surahNumber',
                         style: TextStyle(
-                          color: isDark ? Colors.white : const Color(0xFF1E293B),
+                          color: isDark
+                              ? AppDesign.gold100
+                              : AppDesign.ink,
                           fontSize: isAr ? 15.5 : 13.5,
                           fontWeight: FontWeight.w700,
                           height: 1.0,
@@ -122,7 +147,7 @@ class SurahListTile extends StatelessWidget {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                        color: isSelected ? const Color(0xFF10B981) : c.text,
+                        color: isSelected ? c.primary : c.text,
                         fontSize: 16.0,
                         fontWeight: isSelected ? FontWeight.w700 : FontWeight.w600,
                         height: 1.25,
@@ -331,12 +356,10 @@ class _SurahPickerSheetState extends State<SurahPickerSheet> {
                       color: isDark
                           ? Colors.white.withValues(alpha: 0.05)
                           : Colors.black.withValues(alpha: 0.04),
-                      borderRadius: BorderRadius.circular(13),
+                      borderRadius: BorderRadius.circular(AppDesign.rSm + 1),
                       border: Border.all(
-                        color: isDark
-                            ? Colors.white.withValues(alpha: 0.08)
-                            : Colors.black.withValues(alpha: 0.06),
-                        width: 0.8,
+                        color: c.primary.withValues(alpha: isDark ? 0.18 : 0.13),
+                        width: 0.9,
                       ),
                     ),
                     child: TextField(
@@ -355,9 +378,9 @@ class _SurahPickerSheetState extends State<SurahPickerSheet> {
                           color: c.textSecondary,
                           fontSize: 13,
                         ),
-                        prefixIcon: const Icon(
+                        prefixIcon: Icon(
                           Icons.search_rounded,
-                          color: Color(0xFF10B981),
+                          color: c.primary,
                           size: 20,
                         ),
                         suffixIcon: _query.isNotEmpty
@@ -391,30 +414,31 @@ class _SurahPickerSheetState extends State<SurahPickerSheet> {
                     height: 46,
                     padding: const EdgeInsets.symmetric(horizontal: 14),
                     decoration: BoxDecoration(
-                      color: const Color(0xFF10B981),
-                      borderRadius: BorderRadius.circular(13),
-                      boxShadow: [
-                        BoxShadow(
-                          color: const Color(0xFF10B981)
-                              .withValues(alpha: isDark ? 0.35 : 0.22),
-                          blurRadius: 8,
-                          offset: const Offset(0, 2),
-                        ),
-                      ],
+                      gradient: AppDesign.goldGradient,
+                      borderRadius: BorderRadius.circular(AppDesign.rSm + 1),
+                      border: Border.all(
+                        color: Colors.white.withValues(alpha: 0.28),
+                        width: 0.9,
+                      ),
+                      boxShadow: AppDesign.glow(
+                        c.primary,
+                        alpha: isDark ? 0.30 : 0.22,
+                        blur: 14,
+                      ),
                     ),
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         const Icon(
                           Icons.graphic_eq_rounded,
-                          color: Colors.white,
+                          color: AppDesign.ink,
                           size: 19,
                         ),
                         const SizedBox(width: 6),
                         Text(
                           isAr ? 'بحث صوتي' : 'Voice Search',
                           style: TextStyle(
-                            color: Colors.white,
+                            color: AppDesign.ink,
                             fontSize: isAr ? 13 : 11.5,
                             fontWeight: FontWeight.bold,
                           ),

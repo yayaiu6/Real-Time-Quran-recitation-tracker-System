@@ -1,6 +1,6 @@
 WHAT THE APP DOES
 
-Recite Quran is a practice tool for people memorising and reciting the Quran. It listens through the microphone while the user recites aloud and highlights each word on screen as it is recognised: green when pronounced correctly, red when a word is skipped or misread, and yellow when Tajweed timing (Madd, Ghunnah, Shaddah) is outside the accepted range. Tapping a word shows expected vs. recited duration in milliseconds.
+Quran Tarteel is a practice tool for people memorising and reciting the Quran. It listens through the microphone while the user recites aloud and highlights each word on screen as it is recognised: green when pronounced correctly, red when a word is skipped or misread, and yellow when Tajweed timing (Madd, Ghunnah, Shaddah) is outside the accepted range. Tapping a word shows expected vs. recited duration in milliseconds.
 
 Target audience: students of Quranic memorisation (hifz) and anyone revising recitation. It is a private practice aid, not a religious authority, reporting measured timing without ruling on recitation validity.
 

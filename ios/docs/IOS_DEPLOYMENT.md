@@ -20,10 +20,10 @@ Both paths run the same fastlane lanes, so they cannot drift apart.
 
 | | |
 |---|---|
-| Bundle ID | `com.recitequran.app` |
+| Bundle ID | `com.recitequran.app` *(TODO: update when publishing new Quran Tarteel app)* |
 | Apple team | `ZKQ5264RUS` — Abdeljawad Almiladi |
-| App Store name | Recite Quran - اتلو القران |
-| Display name | `Recite Quran` (English), `اتلو القران` (Arabic) |
+| App Store name | Quran Tarteel - ترتيل القران |
+| Display name | `Quran Tarteel` (English), `ترتيل القران` (Arabic) |
 | Minimum iOS | 15.0 |
 | App Store Connect API key | `ZJUS9VF3D6` (shared with the team's other apps) |
 
@@ -72,8 +72,8 @@ Apple's API has no endpoint for creating an app record at all. So:
 
 1. Sign in to [App Store Connect](https://appstoreconnect.apple.com/apps).
 2. **Apps → +  → New App**.
-3. Platform **iOS**, bundle ID **com.recitequran.app**, name
-   **Recite Quran - اتلو القران**, primary language **Arabic**, SKU
+3. Platform **iOS**, bundle ID **com.recitequran.app** *(TODO: update for new app)*, name
+   **Quran Tarteel - ترتيل القران**, primary language **Arabic**, SKU
    `com.recitequran.app`.
 
 `bundle exec fastlane ios_status` reports `TestFlight latest build = n/a` until
@@ -274,9 +274,9 @@ fastlane/metadata/
 ├── primary_category.txt          EDUCATION
 ├── copyright.txt                 TODO
 ├── ar-SA/                        the listing's only locale
-│   ├── name.txt                  Recite Quran - اتلو القران
+│   ├── name.txt                  Quran Tarteel - ترتيل القران
 │   ├── support_url.txt           the repo's issues page
-│   ├── marketing_url.txt         recitequran.pages.dev
+│   ├── marketing_url.txt         recitequran.pages.dev (TODO: update URL later)
 │   ├── subtitle.txt              TODO   (max 30 chars)
 │   ├── description.txt           TODO   (max 4000)
 │   ├── keywords.txt              TODO   (max 100 total, comma separated)

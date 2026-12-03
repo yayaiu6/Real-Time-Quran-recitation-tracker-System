@@ -5,6 +5,7 @@ import 'package:quran_tarteel/quran_tarteel.dart';
 import 'package:super_sliver_list/super_sliver_list.dart';
 import '../core/highlighting_controller.dart';
 import '../core/app_state.dart';
+import '../ui/theme/app_theme.dart';
 import '../ui/widgets/dialogs/dialog_service.dart';
 import '../mushaf/mushaf_provider.dart';
 import 'verse_row.dart';
@@ -542,17 +543,18 @@ class VerseListViewState extends State<VerseListView>
           constraints: const BoxConstraints(maxWidth: 290),
           decoration: BoxDecoration(
             color: cardBg,
-            borderRadius: BorderRadius.circular(16),
+            gradient: AppDesign.wash(c, isDark),
+            borderRadius: BorderRadius.circular(AppDesign.rLg),
             border: Border.all(
-              color: (isDark ? Colors.white : Colors.black)
-                  .withValues(alpha: isDark ? 0.12 : 0.08),
+              color: c.primary.withValues(alpha: isDark ? 0.26 : 0.18),
               width: 1.0,
             ),
             boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: isDark ? 0.35 : 0.06),
-                blurRadius: 16,
-                offset: const Offset(0, 4),
+              ...AppDesign.lift(isDark, blur: 20, y: 6),
+              ...AppDesign.glow(
+                c.primary,
+                alpha: isDark ? 0.10 : 0.05,
+                blur: 22,
               ),
             ],
           ),
@@ -574,8 +576,7 @@ class VerseListViewState extends State<VerseListView>
                 Container(
                   width: 1,
                   height: 14,
-                  color: (isDark ? Colors.white : Colors.black)
-                      .withValues(alpha: isDark ? 0.14 : 0.08),
+                  color: c.primary.withValues(alpha: 0.22),
                 ),
                 Expanded(
                   child: _buildSurahNavButton(
@@ -591,8 +592,7 @@ class VerseListViewState extends State<VerseListView>
                 Container(
                   width: 1,
                   height: 14,
-                  color: (isDark ? Colors.white : Colors.black)
-                      .withValues(alpha: isDark ? 0.14 : 0.08),
+                  color: c.primary.withValues(alpha: 0.22),
                 ),
                 Expanded(
                   child: _buildSurahNavButton(
@@ -625,7 +625,7 @@ class VerseListViewState extends State<VerseListView>
     final Color textColor =
         !isEnabled ? c.muted.withValues(alpha: 0.35) : c.text;
     final Color iconColor =
-        !isEnabled ? c.muted.withValues(alpha: 0.35) : c.textSecondary;
+        !isEnabled ? c.muted.withValues(alpha: 0.35) : c.primary;
 
     final Widget iconWidget = Icon(icon, size: 15, color: iconColor);
     final Widget textWidget = Text(

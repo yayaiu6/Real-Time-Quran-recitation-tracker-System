@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:quran_tarteel/quran_tarteel.dart'
     show AyahSearchMatch, VoiceSearchResult;
 import '../../../core/app_state.dart';
+import '../../theme/app_theme.dart';
 import '../../../verse_list/verse_span_builder.dart';
 import 'dialog_base.dart';
 
@@ -320,7 +321,8 @@ class _VoiceSearchDialogState extends State<VoiceSearchDialog>
             },
           ),
         ),
-        const SizedBox(height: 6),
+        const AppHairline(height: 2, opacity: 0.5),
+        const SizedBox(height: 10),
 
         // ── Hero Section (Listening or Candidates) ──
         if (!hasCandidates) ...[
@@ -394,25 +396,26 @@ class _VoiceSearchDialogState extends State<VoiceSearchDialog>
                         ),
                       ),
                       Container(
-                        width: 64,
-                        height: 64,
+                        width: 66,
+                        height: 66,
                         decoration: BoxDecoration(
                           shape: BoxShape.circle,
-                          gradient: LinearGradient(
-                            colors: [
-                              c.primary.withValues(alpha: 0.28),
-                              c.primary.withValues(alpha: 0.12),
-                            ],
-                            begin: Alignment.topLeft,
-                            end: Alignment.bottomRight,
-                          ),
+                          gradient: AppDesign.goldGradient,
                           border: Border.all(
-                            color: c.primary.withValues(alpha: 0.45),
+                            color: Colors.white.withValues(alpha: 0.35),
                             width: 1.5,
                           ),
+                          boxShadow: AppDesign.glow(
+                            c.primary,
+                            alpha: 0.35,
+                            blur: 22,
+                          ),
                         ),
-                        child:
-                            Icon(Icons.mic_rounded, color: c.primary, size: 28),
+                        child: const Icon(
+                          Icons.mic_rounded,
+                          color: AppDesign.ink,
+                          size: 29,
+                        ),
                       ),
                     ],
                   );
@@ -431,9 +434,14 @@ class _VoiceSearchDialogState extends State<VoiceSearchDialog>
         Container(
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
           decoration: BoxDecoration(
-            color: c.primary.withValues(alpha: 0.08),
-            borderRadius: BorderRadius.circular(20),
-            border: Border.all(color: c.primary.withValues(alpha: 0.2)),
+            gradient: LinearGradient(
+              colors: [
+                c.primary.withValues(alpha: 0.14),
+                c.primary.withValues(alpha: 0.04),
+              ],
+            ),
+            borderRadius: BorderRadius.circular(AppDesign.rPill),
+            border: Border.all(color: c.primary.withValues(alpha: 0.24)),
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
@@ -704,6 +712,16 @@ class _VoiceSearchDialogState extends State<VoiceSearchDialog>
             color: isTop
                 ? c.surfaceHigh.withValues(alpha: 0.6)
                 : c.bg.withValues(alpha: 0.45),
+            gradient: isTop
+                ? LinearGradient(
+                    begin: AlignmentDirectional.centerStart,
+                    end: AlignmentDirectional.centerEnd,
+                    colors: [
+                      c.primary.withValues(alpha: 0.12),
+                      c.primary.withValues(alpha: 0.02),
+                    ],
+                  )
+                : null,
             borderRadius: BorderRadius.circular(16),
             border: Border.all(
               color: isTop

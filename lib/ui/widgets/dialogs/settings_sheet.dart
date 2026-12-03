@@ -3,6 +3,7 @@ import 'package:quran_tarteel/quran_tarteel.dart' show TajweedSharing;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../../core/app_state.dart';
+import '../../theme/app_theme.dart';
 import 'dialog_service.dart';
 
 // ══════════════════════════════════════════════════════════════════════════════
@@ -55,8 +56,6 @@ class SettingTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isDark = AppState.instance.isDarkMode;
-
     final content = Padding(
       padding: const EdgeInsetsDirectional.symmetric(horizontal: 16, vertical: 10),
       child: Column(
@@ -64,22 +63,12 @@ class SettingTile extends StatelessWidget {
         children: [
           Row(
             children: [
-              Container(
-                width: 38,
-                height: 38,
-                decoration: BoxDecoration(
-                  color: const Color(0xFF10B981)
-                      .withValues(alpha: isDark ? 0.14 : 0.09),
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(
-                    color: const Color(0xFF10B981)
-                        .withValues(alpha: isDark ? 0.28 : 0.20),
-                    width: 1,
-                  ),
-                ),
+              AppIconBadge(
+                size: 38,
+                radius: 12,
                 child: iconWidget ??
                     (icon != null
-                        ? Icon(icon, color: const Color(0xFF10B981), size: 20)
+                        ? Icon(icon, color: c.primary, size: 20)
                         : const SizedBox.shrink()),
               ),
               const SizedBox(width: 14),
@@ -195,15 +184,20 @@ class SettingsSheet extends StatelessWidget {
         padding: const EdgeInsets.fromLTRB(20, 2, 20, 4),
         child: Container(
           width: double.infinity,
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
           decoration: BoxDecoration(
-            color: const Color(0xFF10B981)
-                .withValues(alpha: isDark ? 0.08 : 0.06),
-            borderRadius: BorderRadius.circular(12),
+            gradient: LinearGradient(
+              begin: AlignmentDirectional.centerStart,
+              end: AlignmentDirectional.centerEnd,
+              colors: [
+                c.primary.withValues(alpha: isDark ? 0.18 : 0.10),
+                c.primary.withValues(alpha: isDark ? 0.04 : 0.02),
+              ],
+            ),
+            borderRadius: BorderRadius.circular(AppDesign.rMd - 2),
             border: Border.all(
-              color: const Color(0xFF10B981)
-                  .withValues(alpha: isDark ? 0.22 : 0.15),
-              width: 0.8,
+              color: c.primary.withValues(alpha: isDark ? 0.30 : 0.20),
+              width: 0.9,
             ),
           ),
           child: Center(
@@ -215,8 +209,8 @@ class SettingsSheet extends StatelessWidget {
                 softWrap: false,
                 textAlign: TextAlign.center,
                 textDirection: TextDirection.rtl,
-                style: const TextStyle(
-                  color: Color(0xFF10B981),
+                style: TextStyle(
+                  color: isDark ? AppDesign.gold200 : c.primary,
                   fontSize: 12.5,
                   fontWeight: FontWeight.w600,
                   height: 1.25,
@@ -241,23 +235,17 @@ class SettingsSheet extends StatelessWidget {
                 child: Container(
                   decoration: BoxDecoration(
                     color: isDark
-                        ? Colors.white.withValues(alpha: 0.05)
-                        : Colors.black.withValues(alpha: 0.035),
-                    borderRadius: BorderRadius.circular(20),
+                        ? Colors.white.withValues(alpha: 0.035)
+                        : Colors.white.withValues(alpha: 0.55),
+                    gradient: AppDesign.wash(c, isDark),
+                    borderRadius: BorderRadius.circular(AppDesign.rLg + 2),
                     border: Border.all(
                       color: isDark
                           ? Colors.white.withValues(alpha: 0.08)
-                          : Colors.black.withValues(alpha: 0.06),
+                          : c.border.withValues(alpha: 0.85),
                       width: 1,
                     ),
-                    boxShadow: [
-                      BoxShadow(
-                        color: Colors.black.withValues(
-                            alpha: isDark ? 0.25 : 0.03),
-                        blurRadius: 8,
-                        offset: const Offset(0, 2),
-                      ),
-                    ],
+                    boxShadow: AppDesign.lift(isDark, blur: 16, y: 5),
                   ),
                   child: Column(
                     children: [
@@ -610,11 +598,11 @@ class _FontSliderTileState extends State<FontSliderTile> {
     final isDark = app.isDarkMode;
 
     return SettingTile(
-      iconWidget: const Center(
+      iconWidget: Center(
         child: Text(
           'Aa',
           style: TextStyle(
-            color: Color(0xFF10B981),
+            color: c.primary,
             fontSize: 16,
             fontWeight: FontWeight.w700,
             letterSpacing: -0.5,
@@ -643,12 +631,12 @@ class _FontSliderTileState extends State<FontSliderTile> {
                   overlayRadius: 14,
                 ),
                 trackHeight: 4,
-                activeTrackColor: const Color(0xFF10B981),
+                activeTrackColor: c.primary,
                 inactiveTrackColor: isDark
                     ? Colors.white.withValues(alpha: 0.12)
                     : Colors.black.withValues(alpha: 0.08),
-                thumbColor: const Color(0xFF10B981),
-                overlayColor: const Color(0xFF10B981).withValues(alpha: 0.15),
+                thumbColor: c.primary,
+                overlayColor: c.primary.withValues(alpha: 0.18),
               ),
               child: Slider(
                 value: _localSize,
@@ -717,8 +705,8 @@ class _AutoScrollSliderTileState extends State<AutoScrollSliderTile> {
       c: c,
       trailing: Text(
         labels[_localSpeed.toInt()],
-        style: const TextStyle(
-          color: Color(0xFF10B981),
+        style: TextStyle(
+          color: c.primary,
           fontSize: 14,
           fontWeight: FontWeight.bold,
         ),
@@ -728,12 +716,12 @@ class _AutoScrollSliderTileState extends State<AutoScrollSliderTile> {
           thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 7),
           overlayShape: const RoundSliderOverlayShape(overlayRadius: 14),
           trackHeight: 4,
-          activeTrackColor: const Color(0xFF10B981),
+          activeTrackColor: c.primary,
           inactiveTrackColor: isDark
               ? Colors.white.withValues(alpha: 0.12)
               : Colors.black.withValues(alpha: 0.08),
-          thumbColor: const Color(0xFF10B981),
-          overlayColor: const Color(0xFF10B981).withValues(alpha: 0.15),
+          thumbColor: c.primary,
+          overlayColor: c.primary.withValues(alpha: 0.18),
           tickMarkShape: const RoundSliderTickMarkShape(tickMarkRadius: 2),
           activeTickMarkColor: Colors.white,
           inactiveTickMarkColor: isDark

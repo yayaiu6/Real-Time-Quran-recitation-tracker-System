@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart' show listEquals;
 import 'package:quran_tarteel/quran_tarteel.dart' show QuranCoordinate;
 import 'package:qvp_flutter/qvp_flutter.dart';
 import '../core/app_state.dart';
+import '../ui/theme/app_theme.dart';
 import '../core/highlighting_controller.dart';
 
 /// Ultra-lightweight, zero-allocation single-pass overlay/underlay painters
@@ -30,10 +31,13 @@ class MushafOverlays {
     ..isAntiAlias = true;
 
   static final Paint _tooltipBgPaint = Paint()..style = PaintingStyle.fill;
+  static final Paint _tooltipBorderPaint = Paint()
+    ..style = PaintingStyle.stroke
+    ..strokeWidth = 0.7;
   static const Radius _tooltipRadius = Radius.circular(4);
   static const Radius _highlightCornerRadius = Radius.circular(1.5);
   static const TextStyle _tooltipTextStyle = TextStyle(
-    color: Colors.white,
+    color: AppDesign.ink,
     fontSize: 7,
     fontWeight: FontWeight.w600,
     fontFamily: 'sans-serif',
@@ -101,8 +105,8 @@ class MushafOverlays {
     final double contentW = l.contentW;
 
     _headerFillPaint.color = isDark
-        ? const Color(0xFF1E252D).withValues(alpha: 0.75)
-        : const Color(0xFFF7F4EB);
+        ? colors.surfaceHigh.withValues(alpha: 0.75)
+        : colors.surfaceHigh;
 
     _headerBorderPaint.color = isDark
         ? colors.gold.withValues(alpha: 0.20)
@@ -434,7 +438,13 @@ class MushafOverlays {
         _tooltipRadius,
       );
 
+      _tooltipBgPaint.shader = LinearGradient(
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+        colors: [goldColor.withValues(alpha: 0.98), goldColor],
+      ).createShader(bgRect.outerRect);
       canvas.drawRRect(bgRect, _tooltipBgPaint);
+      canvas.drawRRect(bgRect.deflate(0.35), _tooltipBorderPaint);
       textPainter.paint(canvas, Offset(bx, by + 1.0));
     }
   }

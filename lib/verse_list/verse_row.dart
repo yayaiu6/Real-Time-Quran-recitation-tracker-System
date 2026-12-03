@@ -7,6 +7,7 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:quran_tarteel/quran_tarteel.dart' show QuranVerse;
 import '../core/app_state.dart';
+import '../ui/theme/app_theme.dart';
 import '../core/highlighting_controller.dart';
 import '../ui/widgets/dialogs/dialog_service.dart';
 import 'verse_span_builder.dart';
@@ -532,17 +533,29 @@ class _VerseRowState extends State<VerseRow> {
                 ),
         child: Directionality(
           textDirection: TextDirection.rtl,
-          child: Container(
+          child: AnimatedContainer(
+            duration: AppDesign.base,
+            curve: AppDesign.ease,
             margin: const EdgeInsets.symmetric(
               horizontal: 10,
               vertical: 3.5,
             ),
             decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(16),
+              color: isActive
+                  ? c.primary.withValues(alpha: app.isDarkMode ? 0.055 : 0.04)
+                  : Colors.transparent,
+              borderRadius: BorderRadius.circular(AppDesign.rMd),
               border: Border.all(
                 color: isActive ? palette.activeAyahBorder : Colors.transparent,
-                width: 1.0,
+                width: isActive ? 1.2 : 1.0,
               ),
+              boxShadow: isActive
+                  ? AppDesign.glow(
+                      c.primary,
+                      alpha: app.isDarkMode ? 0.10 : 0.05,
+                      blur: 16,
+                    )
+                  : null,
             ),
             child: Stack(
               children: [
