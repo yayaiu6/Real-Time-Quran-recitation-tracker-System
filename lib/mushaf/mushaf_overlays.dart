@@ -92,7 +92,6 @@ class MushafOverlays {
     Canvas canvas,
     QvpPage page,
     QvpLayout? layout, {
-    required bool isDark,
     required ThemeColors colors,
   }) {
     if (page.isDisposed) return;
@@ -104,13 +103,9 @@ class MushafOverlays {
 
     final double contentW = l.contentW;
 
-    _headerFillPaint.color = isDark
-        ? colors.surfaceHigh.withValues(alpha: 0.75)
-        : colors.surfaceHigh;
+    _headerFillPaint.color = colors.surfaceHigh;
 
-    _headerBorderPaint.color = isDark
-        ? colors.gold.withValues(alpha: 0.20)
-        : colors.gold.withValues(alpha: 0.30);
+    _headerBorderPaint.color = colors.gold.withValues(alpha: 0.30);
 
     for (final h in headers) {
       final double top = h.y1 > h.y0 ? h.y0 : (h.titleY0 - 6.0);
@@ -157,7 +152,6 @@ class MushafOverlays {
 
     final palette = QuranHighlightPalette.fromTheme(
       colors: app.colors,
-      isDark: app.isDarkMode,
     );
 
     // 2. Resolve Active / Waited Lead Word on this page with zero FFI calls.
@@ -324,7 +318,6 @@ class MushafOverlays {
 
     final palette = QuranHighlightPalette.fromTheme(
       colors: c,
-      isDark: app.isDarkMode,
     );
     final Color activeAyahBg =
         Color.alphaBlend(palette.activeAyahBand, c.surface);

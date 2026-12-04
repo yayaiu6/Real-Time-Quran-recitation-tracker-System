@@ -40,26 +40,22 @@ abstract final class DialogTokens {
   /// A quiet machined edge, not a gold ring. The tinted gold outline fought
   /// the diagonal gradient and made panels look dusty; a neutral hairline
   /// lets the surface itself carry the look.
-  static BorderSide borderSide(ThemeColors c, bool isDark) => BorderSide(
-        color: isDark
-            ? Colors.white.withValues(alpha: 0.07)
-            : Colors.black.withValues(alpha: 0.06),
+  static BorderSide borderSide(ThemeColors c) => BorderSide(
+        color: Colors.black.withValues(alpha: 0.06),
         width: 1.0,
       );
 
-  static BorderSide sheetBorderSide(ThemeColors c, bool isDark) => BorderSide(
-        color: isDark
-            ? Colors.white.withValues(alpha: 0.07)
-            : Colors.black.withValues(alpha: 0.06),
+  static BorderSide sheetBorderSide(ThemeColors c) => BorderSide(
+        color: Colors.black.withValues(alpha: 0.06),
         width: 1.0,
       );
 
   // ── Elevation ──
   /// Flat: no drop shadows on panels. Kept as an API so the shells read the
   /// same while every dialog sits flush on its scrim.
-  static List<BoxShadow> dialogShadow(bool isDark) => const <BoxShadow>[];
+  static List<BoxShadow> dialogShadow() => const <BoxShadow>[];
 
-  static List<BoxShadow> sheetShadow(bool isDark) => const <BoxShadow>[];
+  static List<BoxShadow> sheetShadow() => const <BoxShadow>[];
 }
 
 // ══════════════════════════════════════════════════════════════════════════════
@@ -83,7 +79,6 @@ class AppDragHandle extends StatelessWidget {
   Widget build(BuildContext context) {
     final app = AppState.instance;
     final c = app.colors;
-    final isDark = app.isDarkMode;
 
     return Center(
       child: Padding(
@@ -92,7 +87,7 @@ class AppDragHandle extends StatelessWidget {
           width: width,
           height: height,
           decoration: BoxDecoration(
-            color: c.primary.withValues(alpha: isDark ? 0.55 : 0.38),
+            color: c.primary.withValues(alpha: 0.38),
             borderRadius: BorderRadius.circular(DialogTokens.handleRadius),
           ),
         ),
@@ -118,7 +113,6 @@ class AppCloseIconButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final app = AppState.instance;
     final c = app.colors;
-    final isDark = app.isDarkMode;
     final isAr = app.isArabic;
 
     return Tooltip(
@@ -132,13 +126,9 @@ class AppCloseIconButton extends StatelessWidget {
           alignment: Alignment.center,
           decoration: BoxDecoration(
             shape: BoxShape.circle,
-            color: isDark
-                ? Colors.white.withValues(alpha: 0.07)
-                : Colors.black.withValues(alpha: 0.05),
+            color: Colors.black.withValues(alpha: 0.05),
             border: Border.all(
-              color: isDark
-                  ? Colors.white.withValues(alpha: 0.12)
-                  : Colors.black.withValues(alpha: 0.09),
+              color: Colors.black.withValues(alpha: 0.09),
               width: 1,
             ),
           ),
@@ -304,18 +294,15 @@ class AppSegmentedPillSelector extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isDark = AppState.instance.isDarkMode;
 
     return Container(
       height: height,
       padding: const EdgeInsets.all(3),
       decoration: BoxDecoration(
-        color: isDark
-            ? Colors.white.withValues(alpha: 0.04)
-            : Colors.black.withValues(alpha: 0.035),
+        color: Colors.black.withValues(alpha: 0.035),
         borderRadius: BorderRadius.circular(DialogTokens.pillRadius),
         border: Border.all(
-          color: c.primary.withValues(alpha: isDark ? 0.18 : 0.13),
+          color: c.primary.withValues(alpha: 0.13),
           width: 0.9,
         ),
       ),
@@ -418,23 +405,22 @@ class AppDialogHeroIcon extends StatelessWidget {
   Widget build(BuildContext context) {
     final app = AppState.instance;
     final c = app.colors;
-    final isDark = app.isDarkMode;
     final tint = color ?? c.primary;
 
     return Container(
       padding: EdgeInsets.all(padding),
       decoration: BoxDecoration(
-        color: tint.withValues(alpha: isDark ? 0.14 : 0.09),
+        color: tint.withValues(alpha: 0.09),
         shape: isCircle ? BoxShape.circle : BoxShape.rectangle,
         borderRadius: isCircle ? null : BorderRadius.circular(6),
         border: Border.all(
-          color: tint.withValues(alpha: isDark ? 0.30 : 0.20),
+          color: tint.withValues(alpha: 0.20),
           width: 1,
         ),
       ),
       child: Icon(
         icon,
-        color: isDark ? AppDesign.gold200 : tint,
+        color: tint,
         size: iconSize,
       ),
     );
@@ -460,17 +446,16 @@ class AppDialogInfoBanner extends StatelessWidget {
   Widget build(BuildContext context) {
     final app = AppState.instance;
     final c = app.colors;
-    final isDark = app.isDarkMode;
     final accent = accentColor ?? c.primary;
 
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
       decoration: BoxDecoration(
-        color: accent.withValues(alpha: isDark ? 0.09 : 0.06),
+        color: accent.withValues(alpha: 0.06),
         borderRadius: BorderRadius.circular(6),
         border: Border.all(
-          color: accent.withValues(alpha: isDark ? 0.20 : 0.14),
+          color: accent.withValues(alpha: 0.14),
           width: 0.9,
         ),
       ),
@@ -573,8 +558,7 @@ typedef AppDialogContentBuilder = Widget Function(
   BuildContext context,
   ThemeColors colors,
   bool isArabic,
-  bool isDark,
-);
+  );
 
 /// One-shot scale + fade so every modal arrives instead of popping.
 ///
@@ -649,14 +633,13 @@ class AppDialog extends StatelessWidget {
 
     return RepaintBoundary(
       child: ListenableBuilder(
-        listenable: Listenable.merge([app.themeNotifier, app.languageNotifier]),
+        listenable: app.languageNotifier,
         builder: (context, _) {
           final c = app.colors;
           final isAr = app.isArabic;
-          final isDark = app.isDarkMode;
 
           final effectiveContent = contentBuilder != null
-              ? contentBuilder!(context, c, isAr, isDark)
+              ? contentBuilder!(context, c, isAr)
               : content;
 
           final Widget dialogContent = Column(
@@ -752,12 +735,12 @@ class AppDialog extends StatelessWidget {
                     maxHeight: maxHeight ?? double.infinity,
                   ),
                   decoration: BoxDecoration(
-                    gradient: AppDesign.panel(c, isDark),
+                    gradient: AppDesign.panel(c),
                     borderRadius: DialogTokens.dialogCorners(isAr),
                     border: Border.fromBorderSide(
-                      DialogTokens.borderSide(c, isDark),
+                      DialogTokens.borderSide(c),
                     ),
-                    boxShadow: DialogTokens.dialogShadow(isDark),
+                    boxShadow: DialogTokens.dialogShadow(),
                   ),
                   padding: padding,
                   child: dialogContent,
@@ -779,8 +762,7 @@ typedef AppBottomSheetContentBuilder = Widget Function(
   BuildContext context,
   ThemeColors colors,
   bool isArabic,
-  bool isDark,
-);
+  );
 
 /// The one floating modal shell: same silhouette, radius, scrim and exit
 /// control as the voice-search dialog, used by every non-[AppDialog] modal.
@@ -794,6 +776,7 @@ class AppFloatingModal extends StatelessWidget {
   final double maxWidth;
   final EdgeInsetsGeometry padding;
   final Listenable? extraListenable;
+  final bool showCloseButton;
 
   const AppFloatingModal({
     super.key,
@@ -806,6 +789,7 @@ class AppFloatingModal extends StatelessWidget {
     this.maxWidth = 480,
     this.padding = EdgeInsets.zero,
     this.extraListenable,
+    this.showCloseButton = true,
   }) : assert(child != null || builder != null, 'Provide either child or builder');
 
   @override
@@ -813,8 +797,8 @@ class AppFloatingModal extends StatelessWidget {
     final app = AppState.instance;
 
     final listenables = extraListenable != null
-        ? [app.themeNotifier, app.languageNotifier, extraListenable!]
-        : [app.themeNotifier, app.languageNotifier];
+        ? [app.languageNotifier, extraListenable!]
+        : [app.languageNotifier];
 
     return RepaintBoundary(
       child: ListenableBuilder(
@@ -822,15 +806,14 @@ class AppFloatingModal extends StatelessWidget {
         builder: (context, _) {
           final c = app.colors;
           final isAr = app.isArabic;
-          final isDark = app.isDarkMode;
           final maxHeight = MediaQuery.sizeOf(context).height * maxHeightFactor;
 
           final effectiveHeader = headerBuilder != null
-              ? headerBuilder!(context, c, isAr, isDark)
+              ? headerBuilder!(context, c, isAr)
               : header;
 
           final effectiveChild =
-              builder != null ? builder!(context, c, isAr, isDark) : child!;
+              builder != null ? builder!(context, c, isAr) : child!;
 
           return Directionality(
             textDirection: isAr ? TextDirection.rtl : TextDirection.ltr,
@@ -845,12 +828,12 @@ class AppFloatingModal extends StatelessWidget {
                     maxHeight: maxHeight,
                   ),
                   decoration: BoxDecoration(
-                    gradient: AppDesign.panel(c, isDark),
+                    gradient: AppDesign.panel(c),
                     borderRadius: DialogTokens.dialogCorners(isAr),
                     border: Border.fromBorderSide(
-                      DialogTokens.borderSide(c, isDark),
+                      DialogTokens.borderSide(c),
                     ),
-                    boxShadow: DialogTokens.dialogShadow(isDark),
+                    boxShadow: DialogTokens.dialogShadow(),
                   ),
                   child: Material(
                     color: Colors.transparent,
@@ -874,8 +857,10 @@ class AppFloatingModal extends StatelessWidget {
                                 child: effectiveHeader ??
                                     const SizedBox.shrink(),
                               ),
-                              const SizedBox(width: 8),
-                              const AppCloseIconButton(),
+                              if (showCloseButton) ...[
+                                const SizedBox(width: 8),
+                                const AppCloseIconButton(),
+                              ],
                             ],
                           ),
                         ),

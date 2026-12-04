@@ -42,7 +42,6 @@ class _MushafViewState extends State<MushafView> {
   QvpPage? _currentPageObject;
   bool _isLoading = true;
   final FocusNode _focusNode = FocusNode();
-  (int surah, int ayah)? _navigationTargetAyah;
   Timer? _savePositionDebounce;
   int? _lastProgressSurah;
   int? _lastProgressAyah;
@@ -141,7 +140,6 @@ class _MushafViewState extends State<MushafView> {
     widget.controller.addListener(_onControllerProgress);
     widget.controller.activeAyah.addListener(_onActiveAyahChanged);
     app.currentMushafPage.addListener(_onExternalPageChanged);
-    app.themeNotifier.addListener(_onVisualSettingsChanged);
     app.blurModeNotifier.addListener(_onVisualSettingsChanged);
     app.modeNotifier.addListener(_onVisualSettingsChanged);
     AppModalRouteObserver.instance.activeModalsNotifier
@@ -248,7 +246,6 @@ class _MushafViewState extends State<MushafView> {
     widget.controller.activeAyah.removeListener(_onActiveAyahChanged);
     final app = AppState.instance;
     app.currentMushafPage.removeListener(_onExternalPageChanged);
-    app.themeNotifier.removeListener(_onVisualSettingsChanged);
     app.blurModeNotifier.removeListener(_onVisualSettingsChanged);
     app.modeNotifier.removeListener(_onVisualSettingsChanged);
     _focusNode.dispose();
@@ -356,7 +353,6 @@ class _MushafViewState extends State<MushafView> {
     }
     final targetPage = provider.getPageForAyah(surah, ayah);
     if (targetPage == null || targetPage == _currentPage) return;
-    _navigationTargetAyah = (surah, ayah);
     _goToPage(targetPage);
   }
 
@@ -409,47 +405,16 @@ class _MushafViewState extends State<MushafView> {
     }
   }
 
-  void _syncPageSelection(int pageNum) {
-    final provider = MushafProvider.instance;
-    if (_navigationTargetAyah != null) {
-      final target = _navigationTargetAyah!;
-      if (provider.isAyahOnPage(
-        pageNumber: pageNum,
-        surah: target.$1,
-        ayah: target.$2,
-      )) {
-        _navigationTargetAyah = null;
-      }
-    }
-
-    // Manual page turn: the page never rewrites the recitation coordinate —
-    // the coordinate belongs to the session (selection, ASR anchor, audio,
-    // recitation), the page is only the viewport. Swiping away leaves the anchor
-    // in place: the active-ayah band and lead word stay bound to it, and the
-    // moment the live source's next word lands, the newest event wins and
-    // the view follows it.
-
-    // Preserve any existing selected ayah and save the page position.
-    _debouncedSavePosition(pageNum);
-  }
-
   void _stepPage(int dir) {
     final target = QuranMetadata.clampPage(_currentPage + dir);
     if (target == _currentPage) return;
     _savePositionDebounce?.cancel();
-    _navigationTargetAyah = null;
     _goToPage(target);
   }
 
-  void _nextPage() {
-    _navigationTargetAyah = null;
-    _stepPage(1);
-  }
+  void _nextPage() => _stepPage(1);
 
-  void _prevPage() {
-    _navigationTargetAyah = null;
-    _stepPage(-1);
-  }
+  void _prevPage() => _stepPage(-1);
 
   void _goToPage(int page, {bool animated = true}) {
     _savePositionDebounce?.cancel();
@@ -515,7 +480,6 @@ class _MushafViewState extends State<MushafView> {
 
   void _settleOnPage(int pageNumber) {
     if (!mounted) return;
-    _syncPageSelection(pageNumber);
     _loadCurrentPage(pageNumber);
     _debouncedSavePosition(pageNumber);
   }
@@ -682,8 +646,6 @@ class _MushafViewState extends State<MushafView> {
       wordIndex: wordIndex0,
       wordText: w.text,
       controller: widget.controller,
-      initialLeadWord: MushafProvider.instance
-          .getSplitContinuationWord(_currentPage, surah, ayah),
       isRecording: widget.isRecording,
       onAyahTap: _notifyUnderlayIfRelevant,
     );
@@ -694,8 +656,8 @@ class _MushafViewState extends State<MushafView> {
       widget.controller.setCoordinate(
         dec.surah,
         dec.ayah,
-        leadWord: MushafProvider.instance
-            .getSplitContinuationWord(_currentPage, dec.surah, dec.ayah),
+        preserveOtherSurahStates: true,
+        clearTargetSurah: false,
       );
       _notifyUnderlayIfRelevant(surah: dec.surah, ayah: dec.ayah);
     }
@@ -777,7 +739,6 @@ class _MushafViewState extends State<MushafView> {
                               if (notification.dragDetails != null) {
                                 _isProgrammaticScroll = false;
                                 _programmaticNavEpoch++;
-                                _navigationTargetAyah = null;
                               }
                               MushafProvider.instance.isPageScrolling.value =
                                   true;
@@ -824,7 +785,7 @@ class _MushafViewState extends State<MushafView> {
                               fontFamily: 'cairo',
                               fontSize: 10.5,
                               fontWeight: FontWeight.w700,
-                              color: c.primary,
+                              color: c.muted,
                               height: 1.0,
                             ),
                           );
@@ -1092,7 +1053,6 @@ class _MushafUnderlayPainter extends CustomPainter {
         canvas,
         page,
         page.currentLayout,
-        isDark: app.isDarkMode,
         colors: app.colors,
       );
       MushafOverlays.paintAyahHighlights(

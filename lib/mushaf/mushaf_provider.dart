@@ -422,74 +422,9 @@ class MushafProvider {
     return page;
   }
 
-  static int _compareCoord((int, int) a, (int, int) b) =>
-      a.$1 != b.$1 ? a.$1.compareTo(b.$1) : a.$2.compareTo(b.$2);
-
-  QvpPage? _livePage(int pageNumber) {
-    final page = _pageCache[pageNumber];
-    if (page == null || page.isDisposed || page.words.isEmpty) return null;
-    return page;
-  }
-
-  /// Returns the first rendered word reference on [pageNumber], including
-  /// mid-ayah continuations (`wordIndex0 > 0`) when an ayah spans pages.
-  ({int surah, int ayah, int wordIndex0})? getFirstWordOnPage(int pageNumber) {
-    final page = _livePage(pageNumber);
-    if (page != null) {
-      final w = page.words.first;
-      return (
-        surah: w.surah,
-        ayah: w.ayah,
-        wordIndex0: w.word > 0 ? w.word - 1 : 0,
-      );
-    }
+  (int surah, int ayah)? getFirstAyahOnPage(int pageNumber) {
     if (!_isReady || _atlas == null) return null;
-    final first = _atlas!.pageRange(pageNumber)?.first;
-    return first != null ? (surah: first.$1, ayah: first.$2, wordIndex0: 0) : null;
-  }
-
-  /// Returns the 0-based first word index of `(surah, ayah)` on [pageNumber]
-  /// only when it continues mid-ayah from a previous page (`> 0`).
-  int? getSplitContinuationWord(int pageNumber, int surah, int ayah) {
-    final page = _livePage(pageNumber);
-    if (page == null) return null;
-    for (final w in page.words) {
-      if (w.surah == surah && w.ayah == ayah) {
-        final w0 = w.word > 0 ? w.word - 1 : 0;
-        return w0 > 0 ? w0 : null;
-      }
-    }
-    return null;
-  }
-
-  /// Resolves the starting `(surah, ayah, leadWord)` for [pageNumber], keeping
-  /// `(currentSurah, currentAyah)` if it appears on [pageNumber] and falling
-  /// back to the page's first rendered word otherwise.
-  ({int surah, int ayah, int? leadWord})? resolveCoordinateForPage(
-    int pageNumber, {
-    required int currentSurah,
-    required int? currentAyah,
-  }) {
-    if (currentAyah != null &&
-        currentAyah > 0 &&
-        isAyahOnPage(
-          pageNumber: pageNumber,
-          surah: currentSurah,
-          ayah: currentAyah,
-        )) {
-      return (
-        surah: currentSurah,
-        ayah: currentAyah,
-        leadWord: getSplitContinuationWord(pageNumber, currentSurah, currentAyah),
-      );
-    }
-    final first = getFirstWordOnPage(pageNumber);
-    if (first == null) return null;
-    return (
-      surah: first.surah,
-      ayah: first.ayah,
-      leadWord: first.wordIndex0 > 0 ? first.wordIndex0 : null,
-    );
+    return _atlas!.pageRange(pageNumber)?.first;
   }
 
   int? getDominantSurahOnPage(int pageNumber) {
@@ -497,23 +432,31 @@ class MushafProvider {
     return _atlas!.pageRange(pageNumber)?.first.$1;
   }
 
+  static int _compareCoords((int, int) a, (int, int) b) =>
+      a.$1 != b.$1 ? a.$1.compareTo(b.$1) : a.$2.compareTo(b.$2);
+
   bool isAyahOnPage({
     required int pageNumber,
     required int surah,
     required int ayah,
   }) {
-    final page = _livePage(pageNumber);
-    if (page != null) {
+    if (!_isReady ||
+        !QuranMetadata.isValidPage(pageNumber) ||
+        surah <= 0 ||
+        ayah <= 0) {
+      return false;
+    }
+    final page = _pageCache[pageNumber];
+    if (page != null && !page.isDisposed && page.words.isNotEmpty) {
       return page.words.any((w) => w.surah == surah && w.ayah == ayah);
     }
-    if (!_isReady || _atlas == null) return false;
-    final range = _atlas!.pageRange(pageNumber);
+    final range = _atlas?.pageRange(pageNumber);
     if (range != null) {
       final coord = (surah, ayah);
-      return _compareCoord(coord, range.first) >= 0 &&
-          _compareCoord(coord, range.last) <= 0;
+      return _compareCoords(coord, range.first) >= 0 &&
+          _compareCoords(coord, range.last) <= 0;
     }
-    return _atlas!.pageOf(surah, ayah) == pageNumber;
+    return _atlas?.pageOf(surah, ayah) == pageNumber;
   }
 
   int? getPageForAyah(int surah, int ayah) {
@@ -521,26 +464,22 @@ class MushafProvider {
     return _atlas!.pageOf(surah, ayah);
   }
 
-  /// Persists the active coordinate and its Mushaf page without bouncing
-  /// split-page ayahs backward when the ayah is already on [preferredPage]
-  /// or the active page.
+  /// Persists the active coordinate and its mapped Mushaf page together, returning the mapped page.
   int? syncPositionAndPage(int surah, int ayah, {int? preferredPage}) {
     AppState.instance.saveLastPosition(surah, ayah);
-    final candidate =
-        preferredPage ?? AppState.instance.currentMushafPage.value;
-    final int? targetPage = (QuranMetadata.isValidPage(candidate) &&
-            isAyahOnPage(pageNumber: candidate, surah: surah, ayah: ayah))
-        ? candidate
+    final int? mappedPage = (preferredPage != null &&
+            isAyahOnPage(pageNumber: preferredPage, surah: surah, ayah: ayah))
+        ? preferredPage
         : getPageForAyah(surah, ayah);
-    if (targetPage != null) {
-      AppState.instance.saveMushafPage(targetPage);
+    if (mappedPage != null) {
+      AppState.instance.saveMushafPage(mappedPage);
     }
-    return targetPage;
+    return mappedPage;
   }
 
   MushafWordRef? getLastWordOnPage(int pageNumber) {
-    final page = _livePage(pageNumber);
-    if (page != null) {
+    final page = _pageCache[pageNumber];
+    if (page != null && !page.isDisposed && page.words.isNotEmpty) {
       final w = page.words.last;
       return MushafWordRef(
         surah: w.surah,

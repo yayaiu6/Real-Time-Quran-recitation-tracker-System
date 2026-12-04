@@ -2,7 +2,6 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
-import 'package:quran_tarteel/quran_tarteel.dart';
 
 import '../core/highlighting_controller.dart';
 import '../core/platform_utils.dart';
@@ -16,7 +15,6 @@ import '../mushaf/mushaf_view.dart';
 /// Renders the high-performance vector Mushaf.
 class TrackingScreen extends StatefulWidget {
   final HighlightingController controller;
-  final TajweedSharing? sharing;
   final bool isRecording;
   final bool isVoiceSearching;
   final String voiceSearchText;
@@ -32,7 +30,6 @@ class TrackingScreen extends StatefulWidget {
   const TrackingScreen({
     super.key,
     required this.controller,
-    this.sharing,
     required this.isRecording,
     required this.isVoiceSearching,
     this.voiceSearchText = '',
@@ -66,12 +63,8 @@ class _TrackingScreenState extends State<TrackingScreen>
     super.initState();
     final app = AppState.instance;
     _surahNotifier = ValueNotifier<int>(_effectiveSurah);
-    _screenThemeLanguageListenable = Listenable.merge([
-      app.themeNotifier,
-      app.languageNotifier,
-    ]);
+    _screenThemeLanguageListenable = app.languageNotifier;
     _bottomBarListenable = Listenable.merge([
-      app.themeNotifier,
       app.languageNotifier,
       app.blurModeNotifier,
       app.modeNotifier,
@@ -214,13 +207,7 @@ class _TrackingScreenState extends State<TrackingScreen>
       return activeSurah;
     }
     final dominant = MushafProvider.instance.getDominantSurahOnPage(page);
-    if (dominant != null) {
-      return dominant;
-    }
-    final first = MushafProvider.instance.getFirstWordOnPage(page);
-    if (first != null) {
-      return first.surah;
-    }
+    if (dominant != null) return dominant;
     return widget.controller.targetSurah;
   }
 
@@ -253,10 +240,6 @@ class _TrackingScreenState extends State<TrackingScreen>
           });
         },
     );
-  }
-
-  void _showSettingsDialog() {
-    DialogService.showSettings(context, sharing: widget.sharing);
   }
 
   @override
@@ -321,9 +304,6 @@ class _TrackingScreenState extends State<TrackingScreen>
                         },
                         surahName: surahName,
                         onSurahTap: _showSurahPicker,
-                        onSettingsTap: () {
-                          _showSettingsDialog();
-                        },
                       );
                     },
                   ),
@@ -355,7 +335,6 @@ class _TrackingScreenState extends State<TrackingScreen>
   // ──────────────────────────────────────────────────────────────────────────
   Widget _buildModernBottomBanner(
       ThemeColors c, AppState app, double bottom, AppBannerInfo? activeBanner) {
-    final bool isDark = app.isDarkMode;
     final bool isAr = app.isArabic;
     final bool isVisible = activeBanner != null;
 
@@ -369,7 +348,7 @@ class _TrackingScreenState extends State<TrackingScreen>
 
     final Color accentColor;
     if (banner.customColor != null) {
-      accentColor = banner.customColor!(c, isDark);
+      accentColor = banner.customColor!(c);
     } else if (banner.isWarning) {
       accentColor = c.warning;
     } else {
@@ -402,14 +381,12 @@ class _TrackingScreenState extends State<TrackingScreen>
                   padding:
                       const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                   decoration: BoxDecoration(
-                    color: isDark ? c.surfaceHigh : c.surface,
-                    gradient: AppDesign.wash(c, isDark),
+                    color: c.surface,
                     borderRadius: BorderRadius.circular(AppDesign.rMd),
                     border: Border.all(
-                      color: accentColor.withValues(alpha: isDark ? 0.38 : 0.30),
+                      color: accentColor.withValues(alpha: 0.30),
                       width: 1.1,
                     ),
-                    boxShadow: const <BoxShadow>[],
                   ),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
@@ -419,11 +396,11 @@ class _TrackingScreenState extends State<TrackingScreen>
                         height: 28,
                         decoration: BoxDecoration(
                           color:
-                              accentColor.withValues(alpha: isDark ? 0.20 : 0.12),
+                              accentColor.withValues(alpha: 0.12),
                           borderRadius: BorderRadius.circular(4),
                           border: Border.all(
                             color: accentColor.withValues(
-                                alpha: isDark ? 0.42 : 0.32),
+                                alpha: 0.32),
                             width: 0.8,
                           ),
                         ),

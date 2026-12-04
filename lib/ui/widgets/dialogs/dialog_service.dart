@@ -1,15 +1,12 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:quran_tarteel/quran_tarteel.dart'
-    show ReciterError, TajweedSharing, VoiceSearchResult;
+    show ReciterError, VoiceSearchResult;
 import '../../../core/app_state.dart';
 import '../../../core/highlighting_controller.dart';
 import 'app_alert_dialogs.dart';
-import 'app_picker_dialogs.dart';
-import 'app_guide_dialogs.dart';
 import 'error_detail_dialog.dart';
 import 'voice_search_dialog.dart';
-import 'settings_sheet.dart';
 import 'surah_picker_sheet.dart';
 import 'tajweed_rules_dialog.dart';
 import 'dialog_base.dart';
@@ -68,20 +65,6 @@ abstract final class DialogService {
     );
   }
 
-  /// Opens the App Theme selection dialog.
-  static Future<void> showThemeSelection(
-    BuildContext context, {
-    required VoidCallback onThemeSelected,
-    bool barrierDismissible = false,
-  }) {
-    return showDialog<void>(
-      context: context,
-      barrierColor: barrierColor,
-      barrierDismissible: barrierDismissible,
-      builder: (ctx) => ThemeSelectionDialog(onThemeSelected: onThemeSelected),
-    );
-  }
-
   /// Prompts the user before downloading the on-device recitation model.
   static Future<bool> showModelDownload(BuildContext context) async {
     return await showDialog<bool>(
@@ -107,29 +90,6 @@ abstract final class DialogService {
   }
 
   /// Displays the interactive "How to Use" / App Guide modal dialog.
-  static Future<void> showAppGuide(BuildContext context) {
-    return AppGuideDialog.show(context);
-  }
-
-  /// Displays the What's New / Guide dialog (alias for [showAppGuide]).
-  static void showWhatsNew(BuildContext context) {
-    showAppGuide(context);
-  }
-
-  /// Opens the auto-scroll speed selection dialog.
-  /// Opens the app settings modal bottom sheet.
-  static Future<void> showSettings(
-    BuildContext context, {
-    TajweedSharing? sharing,
-  }) {
-    return showDialog<void>(
-      context: context,
-      barrierColor: barrierColor,
-      barrierDismissible: true,
-      builder: (_) => SettingsSheet(sharing: sharing),
-    );
-  }
-
   /// Opens the Tajweed verification rules modal dialog.
   static Future<void> showTajweedSettings(BuildContext context) {
     return TajweedRulesDialog.show(context);
@@ -167,10 +127,14 @@ abstract final class QuranInteractionService {
     required int surah,
     required int ayah,
     required HighlightingController controller,
-    int? leadWord,
     VoidCallback? onTap,
   }) async {
-    controller.setCoordinate(surah, ayah, leadWord: leadWord);
+    controller.setCoordinate(
+      surah,
+      ayah,
+      preserveOtherSurahStates: true,
+      clearTargetSurah: false,
+    );
     onTap?.call();
   }
 
@@ -182,7 +146,6 @@ abstract final class QuranInteractionService {
     required int wordIndex,
     required String wordText,
     required HighlightingController controller,
-    int? initialLeadWord,
     bool isRecording = false,
     VoidCallback? onWordErrorTap,
     VoidCallback? onAyahTap,
@@ -208,7 +171,6 @@ abstract final class QuranInteractionService {
           surah: surah,
           ayah: ayah,
           controller: controller,
-          leadWord: initialLeadWord,
           onTap: onAyahTap,
         );
         return;
@@ -232,7 +194,6 @@ abstract final class QuranInteractionService {
         surah: surah,
         ayah: ayah,
         controller: controller,
-        leadWord: initialLeadWord,
         onTap: onAyahTap,
       );
     }

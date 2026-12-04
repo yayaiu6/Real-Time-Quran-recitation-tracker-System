@@ -19,7 +19,6 @@ class BottomActionBar extends StatelessWidget {
   final VoidCallback onVoiceSearchToggle;
   final String surahName;
   final VoidCallback onSurahTap;
-  final VoidCallback onSettingsTap;
 
   const BottomActionBar({
     super.key,
@@ -35,41 +34,35 @@ class BottomActionBar extends StatelessWidget {
     required this.onVoiceSearchToggle,
     required this.surahName,
     required this.onSurahTap,
-    required this.onSettingsTap,
   });
 
   MicBarMode get mode =>
       isRecording ? MicBarMode.recording : MicBarMode.normal;
 
-  static Color _btnBg(bool isDark, {bool isActive = false}) {
+  static Color _btnBg({bool isActive = false}) {
     final c = AppState.instance.colors;
     return isActive
-        ? c.primary.withValues(alpha: isDark ? 0.22 : 0.14)
-        : (isDark
-            ? Colors.white.withValues(alpha: 0.07)
-            : Colors.black.withValues(alpha: 0.055));
+        ? c.primary.withValues(alpha: 0.14)
+        : (Colors.black.withValues(alpha: 0.055));
   }
 
-  static Color _btnBorder(bool isDark, {bool isActive = false}) {
+  static Color _btnBorder({bool isActive = false}) {
     final c = AppState.instance.colors;
     return isActive
-        ? c.primary.withValues(alpha: isDark ? 0.60 : 0.45)
-        : (isDark
-            ? Colors.white.withValues(alpha: 0.12)
-            : Colors.black.withValues(alpha: 0.10));
+        ? c.primary.withValues(alpha: 0.45)
+        : (Colors.black.withValues(alpha: 0.10));
   }
 
-  static Color _btnFg(bool isDark, {bool isActive = false}) {
+  static Color _btnFg({bool isActive = false}) {
     final c = AppState.instance.colors;
     return isActive
-        ? (isDark ? AppDesign.gold200 : c.primary)
-        : (isDark ? AppDesign.gold100 : AppDesign.ink);
+        ? (c.primary)
+        : (AppDesign.ink);
   }
 
   @override
   Widget build(BuildContext context) {
     final app = AppState.instance;
-    final bool isDark = app.isDarkMode;
     final bool isAr = app.isArabic;
 
     return SafeArea(
@@ -186,7 +179,6 @@ class BottomActionBar extends StatelessWidget {
                                                     : Icons.visibility_rounded,
                                                 size: 18.5,
                                                 color: _btnFg(
-                                                  isDark,
                                                   isActive: isBlur,
                                                 ),
                                               ),
@@ -194,7 +186,6 @@ class BottomActionBar extends StatelessWidget {
                                                   ? 'إخفاء الآيات'
                                                   : 'Hide Verses',
                                               isActive: isBlur,
-                                              isDark: isDark,
                                               width: stdBtnWidth,
                                               height: btnHeight,
                                               dockHeight: dockHeight,
@@ -210,7 +201,6 @@ class BottomActionBar extends StatelessWidget {
                                                         .record_voice_over_outlined,
                                                 size: 18.5,
                                                 color: _btnFg(
-                                                  isDark,
                                                   isActive: isTajweed,
                                                 ),
                                               ),
@@ -218,7 +208,6 @@ class BottomActionBar extends StatelessWidget {
                                                   ? 'أحكام التجويد'
                                                   : 'Tajweed Rules',
                                               isActive: isTajweed,
-                                              isDark: isDark,
                                               width: stdBtnWidth,
                                               height: btnHeight,
                                               dockHeight: dockHeight,
@@ -240,7 +229,6 @@ class BottomActionBar extends StatelessWidget {
                                                 Icons.graphic_eq_rounded,
                                                 size: 18.5,
                                                 color: _btnFg(
-                                                  isDark,
                                                   isActive: isVoiceSearching,
                                                 ),
                                               ),
@@ -248,7 +236,6 @@ class BottomActionBar extends StatelessWidget {
                                                   ? 'بحث صوتي في القرآن'
                                                   : 'Voice Search',
                                               isActive: isVoiceSearching,
-                                              isDark: isDark,
                                               width: stdBtnWidth,
                                               height: btnHeight,
                                               dockHeight: dockHeight,
@@ -257,30 +244,13 @@ class BottomActionBar extends StatelessWidget {
                                             SizedBox(width: gap),
                                             Expanded(
                                               child: _buildSurahPill(
-                                                isDark: isDark,
                                                 isAr: isAr,
                                                 isNarrow: isNarrow,
                                                 height: btnHeight,
                                                 dockHeight: dockHeight,
                                               ),
                                             ),
-                                            SizedBox(width: gap),
-                                            _buildActionButton(
-                                              child: Icon(
-                                                Icons.tune_rounded,
-                                                size: 18.5,
-                                                color: _btnFg(isDark),
-                                              ),
-                                              tooltip: isAr
-                                                  ? 'الإعدادات'
-                                                  : 'Settings',
-                                              isActive: false,
-                                              isDark: isDark,
-                                              width: stdBtnWidth,
-                                              height: btnHeight,
-                                              dockHeight: dockHeight,
-                                              onTap: onSettingsTap,
-                                            ),
+
                                           ],
                                         ),
                                       ),
@@ -301,18 +271,9 @@ class BottomActionBar extends StatelessWidget {
                           clipBehavior: Clip.none,
                           alignment: Alignment.center,
                           children: [
-                            if (isRecording)
-                              const Positioned(
-                                left: -9,
-                                top: -9,
-                                right: -9,
-                                bottom: -9,
-                                child: IgnorePointer(child: _MicHalo()),
-                              ),
                             _buildMicButton(
                               width: micWidth,
                               height: recHeight,
-                              isDark: isDark,
                             ),
                           ],
                         ),
@@ -331,18 +292,15 @@ class BottomActionBar extends StatelessWidget {
   Widget _buildMicButton({
     required double width,
     required double height,
-    required bool isDark,
-  }) {
+    }) {
     // Solid brass key while idle, deep crimson while recording: one committed
     // colour per state instead of a gradient chip.
     final Color fill = isRecording
         ? const Color(0xFFC2334D)
-        : (isDark ? AppDesign.gold400 : AppDesign.gold500);
+        : (AppDesign.gold500);
     final Color edge = isRecording
         ? Colors.white.withValues(alpha: 0.22)
-        : (isDark
-            ? AppDesign.gold200.withValues(alpha: 0.30)
-            : AppDesign.gold800.withValues(alpha: 0.35));
+        : (AppDesign.gold800.withValues(alpha: 0.35));
 
     return _TapScale(
       onTap: onMic,
@@ -434,7 +392,6 @@ class BottomActionBar extends StatelessWidget {
     required Widget child,
     required String tooltip,
     required bool isActive,
-    required bool isDark,
     double? width,
     required double height,
     required double dockHeight,
@@ -453,10 +410,10 @@ class BottomActionBar extends StatelessWidget {
               width: width ?? double.infinity,
               height: height,
               decoration: BoxDecoration(
-                color: _btnBg(isDark, isActive: isActive),
+                color: _btnBg(isActive: isActive),
                 borderRadius: BorderRadius.circular(6),
                 border: Border.all(
-                  color: _btnBorder(isDark, isActive: isActive),
+                  color: _btnBorder(isActive: isActive),
                   width: isActive ? 1.2 : 1.0,
                 ),
               ),
@@ -470,13 +427,12 @@ class BottomActionBar extends StatelessWidget {
   }
 
   Widget _buildSurahPill({
-    required bool isDark,
     required bool isAr,
     required bool isNarrow,
     required double height,
     required double dockHeight,
   }) {
-    final Color fgColor = _btnFg(isDark);
+    final Color fgColor = _btnFg();
 
     return _TapScale(
       onTap: onSurahTap,
@@ -487,9 +443,9 @@ class BottomActionBar extends StatelessWidget {
             height: height,
             padding: EdgeInsets.symmetric(horizontal: isNarrow ? 8.0 : 11.0),
             decoration: BoxDecoration(
-              color: _btnBg(isDark),
+              color: _btnBg(),
               borderRadius: BorderRadius.circular(5),
-              border: Border.all(color: _btnBorder(isDark), width: 1.0),
+              border: Border.all(color: _btnBorder(), width: 1.0),
             ),
             child: Row(
               children: [
@@ -514,7 +470,7 @@ class BottomActionBar extends StatelessWidget {
                 ),
                 Icon(
                   Icons.keyboard_arrow_down_rounded,
-                  color: isDark ? AppDesign.gold200 : AppDesign.gold600,
+                  color: AppDesign.gold600,
                   size: isNarrow ? 15.0 : 16.5,
                 ),
               ],
@@ -759,54 +715,6 @@ class _WaveformPainter extends CustomPainter {
 // ─────────────────────────────────────────────────────────────────────────────
 // Ultra-Fast Forgiving Touch Handler (Zero GestureArena Delay, Zero setState)
 // ─────────────────────────────────────────────────────────────────────────────
-/// Soft breathing halo behind the record key while a recitation is live.
-/// One slow ease-in-out cycle, low alpha, and it disappears entirely when the
-/// OS asks for reduced motion — calm, never a strobe.
-class _MicHalo extends StatefulWidget {
-  const _MicHalo();
-
-  @override
-  State<_MicHalo> createState() => _MicHaloState();
-}
-
-class _MicHaloState extends State<_MicHalo>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _controller = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 2800),
-  )..repeat(reverse: true);
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    if (MediaQuery.maybeDisableAnimationsOf(context) ?? false) {
-      return const SizedBox.shrink();
-    }
-    final c = AppState.instance.colors;
-
-    return AnimatedBuilder(
-      animation: _controller,
-      builder: (context, _) {
-        final t = Curves.easeInOut.transform(_controller.value);
-        return Transform.scale(
-          scale: 1.0 + 0.05 * t,
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              color: c.red.withValues(alpha: 0.08 + 0.10 * t),
-              borderRadius: BorderRadius.circular(6),
-            ),
-          ),
-        );
-      },
-    );
-  }
-}
-
 class _TapScale extends StatefulWidget {
   final Widget child;
   final VoidCallback onTap;

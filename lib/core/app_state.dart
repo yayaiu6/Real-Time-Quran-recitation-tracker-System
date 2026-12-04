@@ -9,7 +9,6 @@
 import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'dart:ui' as ui;
 import 'package:quran_tarteel/quran_tarteel.dart'
     show
         RecitationSpeed,
@@ -26,8 +25,7 @@ enum AppLanguage { ar, en }
 // Application Mode: Word Checker vs Tajweed
 enum AppMode { wordChecker, tajweed }
 
-// Available color themes: White and Black.
-enum AppTheme { white, black }
+
 
 /// Real-time SDK model download and preparation progress tracker.
 class ModelDownloadProgress {
@@ -54,7 +52,7 @@ class AppBannerInfo {
   final String messageAr;
   final String messageEn;
   final IconData icon;
-  final Color Function(ThemeColors c, bool isDark)? customColor;
+  final Color Function(ThemeColors c)? customColor;
   final bool isWarning;
   final Duration? customDuration;
 
@@ -72,10 +70,8 @@ class AppBannerInfo {
 class AppState extends ChangeNotifier {
   AppState._() {
     // Initialize default language from the device's OS setting.
-    final deviceLang = ui.PlatformDispatcher.instance.locale.languageCode;
-    _lang = (deviceLang == 'ar') ? AppLanguage.ar : AppLanguage.en;
+    _lang = AppLanguage.ar;
     languageNotifier = ValueNotifier<AppLanguage>(_lang);
-    themeNotifier = ValueNotifier<AppTheme>(_theme);
   }
 
   /// Singleton instance — accessed everywhere as `AppState.instance`.
@@ -83,7 +79,6 @@ class AppState extends ChangeNotifier {
 
   /// Dedicated ValueNotifiers for fine-grained reactivity without rebuilding the entire app tree.
   late final ValueNotifier<AppLanguage> languageNotifier;
-  late final ValueNotifier<AppTheme> themeNotifier;
   final ValueNotifier<AppMode> modeNotifier =
       ValueNotifier<AppMode>(AppMode.tajweed);
   final ValueNotifier<AppBannerInfo?> bannerNotifier =
@@ -230,14 +225,6 @@ class AppState extends ChangeNotifier {
   AppLanguage get lang => _lang;
   bool get isArabic => _lang == AppLanguage.ar;
 
-  void toggleLanguage() async {
-    _lang = _lang == AppLanguage.ar ? AppLanguage.en : AppLanguage.ar;
-    languageNotifier.value = _lang;
-    notifyListeners();
-    final prefs = await _getPrefs();
-    await prefs.setString('lang', _lang.name);
-  }
-
   // ── Mode ───────────────────────────────────────────────────────────────────
 
   AppMode currentMode = AppMode.tajweed;
@@ -269,23 +256,6 @@ class AppState extends ChangeNotifier {
     }
   }
 
-  // ── Theme ──────────────────────────────────────────────────────────────────
-
-  AppTheme _theme = AppTheme.white;
-  AppTheme get theme => _theme;
-  bool get isDarkMode => _theme == AppTheme.black;
-  bool get isBlack => _theme == AppTheme.black;
-  bool get isWhite => _theme == AppTheme.white;
-  bool get isOled => _theme == AppTheme.black;
-  bool get isParchment => false;
-
-  void setTheme(AppTheme t) async {
-    _theme = t;
-    themeNotifier.value = _theme;
-    notifyListeners();
-    final prefs = await _getPrefs();
-    await prefs.setString('theme', _theme.name);
-  }
 
   // ── Blur Mode ──────────────────────────────────────────────────────────────
 
@@ -495,16 +465,6 @@ class AppState extends ChangeNotifier {
     ));
   }
 
-  /// Dispatches the modern Settings Reset banner (replacing old SnackBar).
-  void showSettingsResetBanner() {
-    showBanner(const AppBannerInfo(
-      id: 'settings_reset',
-      messageAr: 'تمت إعادة ضبط الإعدادات بنجاح',
-      messageEn: 'Settings reset successfully',
-      icon: Icons.check_circle_outline_rounded,
-      isWarning: false,
-    ));
-  }
 
   /// Dispatches the modern Memorization (Blur) banner.
   void showBlurBanner(bool isEnabled) {
@@ -523,14 +483,7 @@ class AppState extends ChangeNotifier {
   // ── Colors ─────────────────────────────────────────────────────────────────
 
   /// Returns the active color palette based on the current theme.
-  ThemeColors get colors {
-    switch (_theme) {
-      case AppTheme.white:
-        return _whiteColors;
-      case AppTheme.black:
-        return _blackColors;
-    }
-  }
+  ThemeColors get colors => _whiteColors;
 
   // ──────────────────────────────────────────────────────────────────────────
   // WHITE THEME — Warm Ivory & Antique Gold (zero glare, eye-comfortable)
@@ -576,74 +529,11 @@ class AppState extends ChangeNotifier {
     emerald: Color(0xFF2C6E49),
   );
 
-  // ──────────────────────────────────────────────────────────────────────────
-  // BLACK THEME — Warm Obsidian & Luminous Gold (tahajjud eye comfort)
-  // Warm near-black foundation, moonlit parchment text, and a single
-  // luminous gold accent so actions, highlights and lines all read gold.
-  // ──────────────────────────────────────────────────────────────────────────
-  static const ThemeColors _blackColors = ThemeColors(
-    bg: Color(0xFF0A0A0B), // Neutral near-black
-    surface: Color(0xFF121213), // Card surface
-    surfaceHigh: Color(0xFF1A1A1C), // Elevation layer 1
-    surfaceVariant: Color(0xFF232326), // Elevation layer 2
-    glassSurface: Color(0xE6121213), // Glassmorphism
-    border: Color(0xFF2B2B2F), // Neutral hairline
-    cardBorder: Color(0xFF2B2B2F),
-    primary: Color(0xFFE9C97E), // Luminous gold, softened
-    onPrimary: Color(0xFF2A1D08), // Dark ink on gold
-    secondary: Color(0xFFD8B468), // Amber brass
-    gold: Color(0xFFEBD3AE), // Pale gold
-    green: Color(0xFF6FC79C), // Semantic "correct" (soft mint, no halation)
-    red: Color(0xFFE98F86), // Soft terracotta
-    muted: Color(0xFF93918A), // Neutral stone
-    currentWord: Color(0xFFE9C97E),
-    wordHighlight: Color(0xFFE9C97E),
-    text: Color(0xFFECEBE7), // Off-white ink, below max white
-    textSecondary: Color(0xFFAAA9A3),
-    tashkeel: Color(0xFF8E8D87),
-    tajweed: const TajweedPalette(
-      madd: Color(0xFFF2909F),
-      iqlab: Color(0xFFEFC06B),
-      waqf: Color(0xFF6FC79C),
-      tanwin: Color(0xFFC4A0EE),
-      harakah: Color(0xFF8FBEF5),
-      dabt: Color(0xFFE9C97E),
-    ),
-    ayahOutline: Color(0x40E9C97E),
-    ambientGlow: Color(0x26E3BC6B),
-    success: Color(0xFF6FC79C),
-    warning: Color(0xFFEFC06B),
-    error: Color(0xFFE98F86),
-    info: Color(0xFF8FBEF5),
-    cyan: Color(0xFF6FD3E0),
-    indigo: Color(0xFFB3B8F0),
-    emerald: Color(0xFF6FC79C),
-  );
 
   Future<void> load() async {
     try {
       final prefs = await _getPrefs();
 
-      if (prefs.containsKey('lang')) {
-        _lang =
-            prefs.getString('lang') == 'en' ? AppLanguage.en : AppLanguage.ar;
-      }
-      if (prefs.containsKey('theme')) {
-        final themeStr = prefs.getString('theme');
-        try {
-          _theme = AppTheme.values.firstWhere((t) => t.name == themeStr);
-        } catch (_) {
-          _theme =
-              (themeStr == 'dark' || themeStr == 'oled' || themeStr == 'black')
-                  ? AppTheme.black
-                  : AppTheme.white;
-        }
-      } else {
-        final brightness =
-            WidgetsBinding.instance.platformDispatcher.platformBrightness;
-        _theme =
-            brightness == Brightness.dark ? AppTheme.black : AppTheme.white;
-      }
       isBlurMode = prefs.getBool('blurMode') ?? false;
       blurModeNotifier.value = isBlurMode;
       isTajweedColoring = prefs.getBool('tajweedColoring') ?? false;
@@ -695,7 +585,6 @@ class AppState extends ChangeNotifier {
         currentMode = AppMode.tajweed;
       }
 
-      themeNotifier.value = _theme;
       languageNotifier.value = _lang;
       modeNotifier.value = currentMode;
 
@@ -729,8 +618,7 @@ class TajweedPalette {
 
 /// 2026 Design Token Palette used across the application.
 ///
-/// Implements WCAG AA/AAA compliant Obsidian / Slate dark mode architecture,
-/// clean spacious light mode, and vibrant 2026 accents (Emerald Glow, Cyan Spark, Electric Indigo).
+/// Light theme palette: warm ivory surfaces with brass/gold accents.
 class ThemeColors {
   final Color bg;
   final Color surface;
@@ -834,26 +722,22 @@ class QuranHighlightPalette {
   /// Derives consistent, serene highlight shades from the active app theme.
   factory QuranHighlightPalette.fromTheme({
     required ThemeColors colors,
-    required bool isDark,
   }) {
     final sig = Object.hash(
       colors.green,
       colors.warning,
       colors.red,
-      colors.wordHighlight,
+      colors.cyan,
       colors.gold,
-      isDark,
     );
     if (_memoSig == sig) return _memoPalette!;
     final palette = QuranHighlightPalette(
-      greenBand: colors.green.withValues(alpha: isDark ? 0.18 : 0.14),
-      yellowBand: colors.warning.withValues(alpha: isDark ? 0.18 : 0.20),
-      redBand: colors.red.withValues(alpha: isDark ? 0.18 : 0.14),
-      leadWordBand: colors.wordHighlight.withValues(alpha: isDark ? 0.20 : 0.18),
-      activeAyahBorder: colors.gold.withValues(alpha: isDark ? 0.45 : 0.35),
-      activeAyahBand: isDark
-          ? colors.gold.withValues(alpha: 0.14)
-          : colors.gold.withValues(alpha: 0.09),
+      greenBand: colors.green.withValues(alpha: 0.14),
+      yellowBand: colors.warning.withValues(alpha: 0.20),
+      redBand: colors.red.withValues(alpha: 0.14),
+      leadWordBand: colors.cyan.withValues(alpha: 0.20),
+      activeAyahBorder: colors.gold.withValues(alpha: 0.35),
+      activeAyahBand: colors.gold.withValues(alpha: 0.09),
     );
     _memoSig = sig;
     return _memoPalette = palette;

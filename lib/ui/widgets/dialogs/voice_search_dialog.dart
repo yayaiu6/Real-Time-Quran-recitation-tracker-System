@@ -229,7 +229,6 @@ class _VoiceSearchDialogState extends State<VoiceSearchDialog>
     final app = AppState.instance;
     final c = app.colors;
     final isAr = app.isArabic;
-    final isDark = app.isDarkMode;
     final size = MediaQuery.sizeOf(context);
 
     return RepaintBoundary(
@@ -243,10 +242,10 @@ class _VoiceSearchDialogState extends State<VoiceSearchDialog>
             maxHeight: size.height * 0.82,
           ),
           decoration: BoxDecoration(
-            gradient: AppDesign.panel(c, isDark),
+            gradient: AppDesign.panel(c),
             borderRadius: DialogTokens.dialogCorners(isAr),
-            border: Border.fromBorderSide(DialogTokens.borderSide(c, isDark)),
-            boxShadow: DialogTokens.dialogShadow(isDark),
+            border: Border.fromBorderSide(DialogTokens.borderSide(c)),
+            boxShadow: DialogTokens.dialogShadow(),
           ),
           child: Directionality(
             textDirection: isAr ? TextDirection.rtl : TextDirection.ltr,

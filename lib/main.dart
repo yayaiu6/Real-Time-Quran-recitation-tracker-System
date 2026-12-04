@@ -34,7 +34,6 @@ import 'ui/tracking_screen.dart';
 import 'mushaf/mushaf_view.dart';
 import 'core/app_audio_processor.dart';
 import 'core/platform_utils.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
 import 'ui/theme/app_theme.dart';
 import 'ui/widgets/dialogs/dialog_service.dart';
@@ -88,22 +87,18 @@ class QuranApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ListenableBuilder(
-      listenable: AppState.instance.themeNotifier,
-      builder: (context, child) {
-        final ThemeColors c = AppState.instance.colors;
-        final isDark = AppState.instance.isDarkMode;
-        return MaterialApp(
+    final ThemeColors c = AppState.instance.colors;
+    return MaterialApp(
           navigatorKey: QuranApp.navigatorKey,
           debugShowCheckedModeBanner: false,
           navigatorObservers: [AppModalRouteObserver.instance],
           title: 'Quran Tarteel - ترتيل القران',
           theme: ThemeData(
             useMaterial3: true,
-            brightness: isDark ? Brightness.dark : Brightness.light,
+            brightness: Brightness.light,
             scaffoldBackgroundColor: c.bg,
             colorScheme: ColorScheme(
-              brightness: isDark ? Brightness.dark : Brightness.light,
+              brightness: Brightness.light,
               primary: c.primary,
               onPrimary: c.onPrimary,
               secondary: c.secondary,
@@ -158,9 +153,7 @@ class QuranApp extends StatelessWidget {
               final constrainedWidth = isWide ? 480.0 : media.size.width;
 
               appWidget = Scaffold(
-                backgroundColor: isDark
-                    ? const Color(0xFF060607)
-                    : const Color(0xFFEDECE8),
+                backgroundColor: const Color(0xFFEDECE8),
                 body: Center(
                   child: ConstrainedBox(
                     constraints: const BoxConstraints(maxWidth: 480),
@@ -182,8 +175,6 @@ class QuranApp extends StatelessWidget {
           },
           home: const _Orchestrator(),
         );
-      },
-    );
   }
 }
 
@@ -372,19 +363,14 @@ class _OrchestratorState extends State<_Orchestrator> {
     _engine.updateConfig(AppState.instance.trackerConfig);
   }
 
-  Future<void> _syncEngineWithController({
-    int? surah,
-    int? ayah,
-    int? wordIndex,
-  }) {
+  Future<void> _syncEngineWithController({int? surah}) {
     final int targetSurah =
         surah ?? (_ctrl?.targetSurah ?? AppState.instance.lastSurah);
     final int targetAyah =
-        ayah ?? (_ctrl?.activeAyah.value ?? AppState.instance.lastAyah);
+        _ctrl?.activeAyah.value ?? AppState.instance.lastAyah;
     return _engine.prepareTracker(
       surah: targetSurah,
       ayah: targetAyah,
-      wordIndex: wordIndex,
       config: AppState.instance.trackerConfig,
       isTajweed: AppState.instance.currentMode == AppMode.tajweed,
     );
@@ -403,42 +389,29 @@ class _OrchestratorState extends State<_Orchestrator> {
         ? _repo.getAyahWordCount(e.surah, e.ayah)
         : 0;
     final bool ayahCompleted = wordCount > 0 && e.wordInAyah >= wordCount - 1;
-    final bool isLastInSurah =
-        QuranMetadata.isLastAyahInSurah(e.surah, e.ayah);
+    final bool isLastInSurah = QuranMetadata.isLastAyahInSurah(e.surah, e.ayah);
+    final (int, int)? nextAyah = ayahCompleted && !isLastInSurah
+        ? QuranMetadata.getNextAyah(e.surah, e.ayah)
+        : null;
+
+    final int cursorSurah = nextAyah?.$1 ?? e.surah;
+    final int cursorAyah = nextAyah?.$2 ?? e.ayah;
+    final int? leadWord = nextAyah != null
+        ? 0
+        : (ayahCompleted ? null : e.wordInAyah + 1);
 
     final int prevSurah = _ctrl!.targetSurah;
     final int? prevAyah = _ctrl!.activeAyah.value;
-    final bool isAtOrBeyondCursor = prevAyah == null ||
-        e.surah > prevSurah ||
-        (e.surah == prevSurah && e.ayah >= prevAyah);
-
-    int cursorSurah = e.surah;
-    int cursorAyah = e.ayah;
-    int? leadWord;
-    bool clearLeadWord = false;
-
-    if (ayahCompleted && _isRecording && !isLastInSurah && isAtOrBeyondCursor) {
-      final next = QuranMetadata.getNextAyah(e.surah, e.ayah);
-      if (next != null) {
-        cursorSurah = next.$1;
-        cursorAyah = next.$2;
-        leadWord = 0;
-      }
-    } else if (!ayahCompleted && _isRecording && isAtOrBeyondCursor) {
-      leadWord = e.wordInAyah + 1;
-    } else if (ayahCompleted && isLastInSurah) {
-      clearLeadWord = true;
-    }
 
     _ctrl!.applyPacket(
       HighlightPacket(
         source: HighlightSource.asr,
         surah: e.surah,
         ayah: e.ayah,
-        cursorSurah: isAtOrBeyondCursor ? cursorSurah : null,
-        cursorAyah: isAtOrBeyondCursor ? cursorAyah : null,
+        cursorSurah: cursorSurah,
+        cursorAyah: cursorAyah,
         leadWord: leadWord,
-        clearLeadWord: clearLeadWord,
+        clearLeadWord: ayahCompleted && nextAyah == null,
         words: [
           HighlightWordUpdate(
             wordIndex: e.wordInAyah,
@@ -447,12 +420,11 @@ class _OrchestratorState extends State<_Orchestrator> {
           ),
         ],
         markAyahCompleted: ayahCompleted,
-        updateCoordinate: isAtOrBeyondCursor,
+        updateCoordinate: true,
       ),
     );
 
-    if (isAtOrBeyondCursor &&
-        (cursorSurah != prevSurah || cursorAyah != prevAyah)) {
+    if (cursorSurah != prevSurah || cursorAyah != prevAyah) {
       AppState.instance.saveLastPosition(cursorSurah, cursorAyah);
     }
 
@@ -483,7 +455,6 @@ class _OrchestratorState extends State<_Orchestrator> {
     if (!mounted || _ctrl == null || !_isRecording) return;
     if (!QuranMetadata.isValidSurah(nextSurah)) return;
 
-    _engine.setTarget(surah: nextSurah, ayah: 1);
     _ctrl!.setCoordinate(
       nextSurah,
       1,
@@ -493,6 +464,7 @@ class _OrchestratorState extends State<_Orchestrator> {
       notifyCoordinator: false,
     );
     MushafProvider.instance.syncPositionAndPage(nextSurah, 1);
+    _engine.setTarget(surah: nextSurah, ayah: 1);
   }
 
   static bool _isCorruptModelError(TajweedError err) =>
@@ -537,21 +509,10 @@ class _OrchestratorState extends State<_Orchestrator> {
         initialSurah: initialSurah,
         initialAyah: initialAyah,
       );
-      _ctrl!.onCoordinateSelected =
-          (
-            surah,
-            ayah, {
-            int? leadWord,
-            bool preserveOtherSurahStates = false,
-            bool clearTargetSurah = true,
-          }) {
-            _engine.setTarget(
-              surah: surah,
-              ayah: ayah ?? 1,
-              wordIndex: leadWord,
-            );
-            AppState.instance.saveLastPosition(surah, ayah ?? 1);
-          };
+      _ctrl!.onCoordinateSelected = (surah, ayah) {
+        _engine.setTarget(surah: surah, ayah: ayah);
+        AppState.instance.saveLastPosition(surah, ayah ?? 1);
+      };
       if (!_repo.isLoaded) {
         unawaited(_repo.loadAsset());
       }
@@ -561,38 +522,10 @@ class _OrchestratorState extends State<_Orchestrator> {
 
       WidgetsBinding.instance.addPostFrameCallback((_) async {
         if (!mounted) return;
-        if (PlatformCapabilities.isWeb) {
-          return; // Zero intro / popup interruptions on Web
-        }
-        final prefs = await SharedPreferences.getInstance();
-        final hasChosenTheme = prefs.getBool('has_chosen_theme') ?? false;
-        if (!hasChosenTheme && mounted) {
-          await DialogService.showThemeSelection(
-            context,
-            onThemeSelected: () {
-              prefs.setBool('has_chosen_theme', true);
-              Navigator.of(context).pop();
-            },
-          );
-          if (mounted) {
-            await Future<void>.delayed(const Duration(milliseconds: 250));
-            await _checkAndShowAppGuide();
-          }
-        } else {
-          await _checkAndShowAppGuide();
-        }
       });
     } catch (e) {
       _log('INIT', '❌ Error: $e');
       if (mounted) setState(() => _initStatus = 'Error: $e');
-    }
-  }
-
-  Future<void> _checkAndShowAppGuide() async {
-    final prefs = await SharedPreferences.getInstance();
-    final hasSeen = prefs.getBool('has_seen_app_guide_v1') ?? false;
-    if (!hasSeen && mounted) {
-      DialogService.showAppGuide(context);
     }
   }
 
@@ -606,7 +539,7 @@ class _OrchestratorState extends State<_Orchestrator> {
     return accepted;
   }
 
-  Future<bool> _ensureEngineReady({bool syncWithController = true}) async {
+  Future<bool> _ensureEngineReady() async {
     bool startedDownloadProgress = false;
     void handleDownloadProgress(int done, int total) {
       if (done <= 0 && total <= 0) return;
@@ -661,12 +594,10 @@ class _OrchestratorState extends State<_Orchestrator> {
       }
     }
 
-    if (syncWithController) {
-      final int targetSurah = (_ctrl?.targetSurah ?? 0) > 0
-          ? _ctrl!.targetSurah
-          : AppState.instance.lastSurah;
-      await _syncEngineWithController(surah: targetSurah);
-    }
+    final int targetSurah = (_ctrl?.targetSurah ?? 0) > 0
+        ? _ctrl!.targetSurah
+        : AppState.instance.lastSurah;
+    await _syncEngineWithController(surah: targetSurah);
     return _engine.isInitialized;
   }
 
@@ -761,8 +692,8 @@ class _OrchestratorState extends State<_Orchestrator> {
           return;
         }
 
-        // Ensure engine is ready before targeting the resolved coordinate.
-        if (!await _ensureEngineReady(syncWithController: false)) {
+        // Ensure engine is ready
+        if (!await _ensureEngineReady()) {
           _isToggling = false;
           return;
         }
@@ -776,37 +707,32 @@ class _OrchestratorState extends State<_Orchestrator> {
               ? _ctrl!.targetSurah
               : AppState.instance.lastSurah;
 
-          int selectedSurah = QuranMetadata.isValidSurah(activeSurah)
-              ? activeSurah
-              : 1;
-          int selectedAyah = (activeAyah != null && activeAyah > 0)
-              ? activeAyah
-              : AppState.instance.lastAyah;
-          int? selectedWord;
+          int selectedSurah =
+              QuranMetadata.isValidSurah(activeSurah) ? activeSurah : 1;
+          int selectedAyah;
 
-          final resolved = MushafProvider.instance.resolveCoordinateForPage(
-            currentPage,
-            currentSurah: selectedSurah,
-            currentAyah: activeAyah,
-          );
-          if (resolved != null) {
-            selectedSurah = resolved.surah;
-            selectedAyah = resolved.ayah;
-            selectedWord = resolved.leadWord;
+          if (activeAyah == null ||
+              !MushafProvider.instance.isAyahOnPage(
+                pageNumber: currentPage,
+                surah: selectedSurah,
+                ayah: activeAyah,
+              )) {
+            final firstOnPage = MushafProvider.instance.getFirstAyahOnPage(
+              currentPage,
+            );
+            if (firstOnPage != null) {
+              selectedSurah = firstOnPage.$1;
+              selectedAyah = firstOnPage.$2;
+            } else {
+              selectedAyah = 1;
+            }
           } else {
-            selectedAyah = 1;
+            selectedAyah = activeAyah;
           }
-
-          await _syncEngineWithController(
-            surah: selectedSurah,
-            ayah: selectedAyah,
-            wordIndex: selectedWord,
-          );
 
           _ctrl!.setCoordinate(
             selectedSurah,
             selectedAyah,
-            leadWord: selectedWord,
             preserveOtherSurahStates: true,
             clearTargetSurah: false,
             notifyCoordinator: false,
@@ -823,7 +749,7 @@ class _OrchestratorState extends State<_Orchestrator> {
           _ctrl!.clearHighlightsForwardFrom(selectedSurah, selectedAyah);
 
           _lastAdvancedSurah = null;
-          _engine.finalize();
+          _engine.setTarget(surah: selectedSurah, ayah: selectedAyah);
           if (mounted) setState(() => _isRecording = true);
           await _startAudioRecordingStream();
         }
@@ -1060,7 +986,6 @@ class _OrchestratorState extends State<_Orchestrator> {
     if (_isInit) return _loadingScreen();
     return TrackingScreen(
       controller: _ctrl!,
-      sharing: _engine.sharing,
       isRecording: _isRecording,
       isLoadingEngine: _isEngineLoading,
       isVoiceSearching: _isVoiceSearching,

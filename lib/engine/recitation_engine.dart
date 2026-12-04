@@ -31,7 +31,6 @@ abstract class RecitationEngine {
   Future<void> prepareTracker({
     int? surah,
     int? ayah,
-    int? wordIndex,
     required TrackerConfig config,
     required bool isTajweed,
   });
@@ -40,7 +39,7 @@ abstract class RecitationEngine {
   void resetBuffer();
   void flushThenReset();
 
-  void setTarget({required int surah, int? ayah, int? wordIndex});
+  void setTarget({required int surah, int? ayah});
   void finalize();
   void updateConfig(TrackerConfig config);
   void updateTajweedConfig(TajweedConfig config);

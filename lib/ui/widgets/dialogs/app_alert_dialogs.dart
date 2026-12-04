@@ -24,7 +24,6 @@ class PermissionDialog extends StatelessWidget {
   Widget build(BuildContext context) {
     final app = AppState.instance;
     final c = app.colors;
-    final isDark = app.isDarkMode;
     final isAr = app.isArabic;
     final isMobile = PlatformCapabilities.isMobile;
 
@@ -65,7 +64,7 @@ class PermissionDialog extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             AppSectionLabel(isAr ? 'طريقة التفعيل' : 'HOW TO ENABLE'),
-            _StepCard(steps: steps, c: c, isDark: isDark),
+            _StepCard(steps: steps, c: c),
             const SizedBox(height: 12),
             Wrap(
               alignment: WrapAlignment.center,
@@ -73,11 +72,11 @@ class PermissionDialog extends StatelessWidget {
               runSpacing: 6,
               children: [
                 AppChip(
-                  isAr ? 'الميكروفون فقط' : 'Mic only',
+                  isAr ? 'ميكروفون' : 'Mic',
                   icon: Icons.mic_rounded,
                 ),
                 AppChip(
-                  isAr ? 'بدون تسجيل' : 'No recording',
+                  isAr ? 'بدون تسجيل' : 'No record',
                   icon: Icons.block_rounded,
                 ),
                 AppChip(
@@ -97,7 +96,7 @@ class PermissionDialog extends StatelessWidget {
       ),
       primaryAction: isMobile
           ? AppDialogActionItem(
-              label: isAr ? 'فتح الإعدادات' : 'Open Settings',
+              label: isAr ? 'إعدادات' : 'Settings',
               onPressed: () {
                 Navigator.pop(context);
                 openAppSettings();
@@ -121,12 +120,10 @@ class PermissionDialog extends StatelessWidget {
 class _StepCard extends StatelessWidget {
   final List<String> steps;
   final ThemeColors c;
-  final bool isDark;
 
   const _StepCard({
     required this.steps,
     required this.c,
-    required this.isDark,
   });
 
   @override
@@ -134,11 +131,10 @@ class _StepCard extends StatelessWidget {
     return Container(
       width: double.infinity,
       decoration: BoxDecoration(
-        color: isDark ? c.surfaceHigh.withValues(alpha: 0.55) : c.surface,
-        gradient: AppDesign.panel(c, isDark),
+        gradient: AppDesign.panel(c),
         borderRadius: BorderRadius.circular(6),
         border: Border.all(
-          color: c.primary.withValues(alpha: isDark ? 0.22 : 0.15),
+          color: c.primary.withValues(alpha: 0.15),
           width: 1,
         ),
       ),
@@ -213,7 +209,6 @@ class ModelDownloadDialog extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final bool isAr = AppState.instance.isArabic;
-    final bool isDark = AppState.instance.isDarkMode;
     final ThemeColors c = AppState.instance.colors;
     final bool showLater = allowLater ?? !PlatformCapabilities.isWeb;
 
@@ -232,11 +227,10 @@ class ModelDownloadDialog extends StatelessWidget {
             Container(
               width: double.infinity,
               decoration: BoxDecoration(
-                color: isDark ? c.surfaceHigh.withValues(alpha: 0.55) : c.surface,
-                gradient: AppDesign.panel(c, isDark),
+                gradient: AppDesign.panel(c),
                 borderRadius: BorderRadius.circular(6),
                 border: Border.all(
-                  color: c.primary.withValues(alpha: isDark ? 0.22 : 0.15),
+                  color: c.primary.withValues(alpha: 0.15),
                   width: 1,
                 ),
               ),
@@ -244,7 +238,7 @@ class ModelDownloadDialog extends StatelessWidget {
                 children: [
                   _SpecRow(
                     icon: Icons.sd_storage_rounded,
-                    label: isAr ? 'حجم التحميل' : 'Download size',
+                    label: isAr ? 'الحجم' : 'Size',
                     value: '~50 MB',
                     c: c,
                   ),
@@ -254,7 +248,7 @@ class ModelDownloadDialog extends StatelessWidget {
                   ),
                   _SpecRow(
                     icon: Icons.memory_rounded,
-                    label: isAr ? 'المعالجة' : 'Processing',
+                    label: isAr ? 'معالجة' : 'Process',
                     value: isAr ? 'على الجهاز' : 'On-device',
                     c: c,
                   ),
@@ -264,7 +258,7 @@ class ModelDownloadDialog extends StatelessWidget {
                   ),
                   _SpecRow(
                     icon: Icons.wifi_off_rounded,
-                    label: isAr ? 'بعد التحميل' : 'After setup',
+                    label: isAr ? 'بعد' : 'After',
                     value: isAr ? 'دون إنترنت' : 'Works offline',
                     c: c,
                   ),
@@ -277,8 +271,8 @@ class ModelDownloadDialog extends StatelessWidget {
               spacing: 6,
               runSpacing: 6,
               children: [
-                AppChip(isAr ? 'مرة واحدة' : 'One-time', icon: Icons.history_rounded),
-                AppChip(isAr ? 'خصوصية كاملة' : 'Private', icon: Icons.shield_rounded),
+                AppChip(isAr ? 'مرة' : 'Once', icon: Icons.history_rounded),
+                AppChip(isAr ? 'خصوصية' : 'Private', icon: Icons.shield_rounded),
                 AppChip(isAr ? 'سريع' : 'Fast', icon: Icons.bolt_rounded),
               ],
             ),
@@ -286,7 +280,7 @@ class ModelDownloadDialog extends StatelessWidget {
         ),
       ),
       primaryAction: AppDialogActionItem(
-        label: isAr ? 'تحميل الآن' : 'Download',
+        label: isAr ? 'تحميل' : 'Download',
         onPressed: () => Navigator.pop(context, true),
       ),
       secondaryAction: showLater
@@ -315,7 +309,6 @@ class _SpecRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isDark = AppState.instance.isDarkMode;
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
       child: Row(
@@ -339,7 +332,7 @@ class _SpecRow extends StatelessWidget {
               fontFamily: 'cairo',
               fontSize: 12.6,
               fontWeight: FontWeight.w800,
-              color: isDark ? AppDesign.gold200 : c.primary,
+              color: c.primary,
             ),
           ),
         ],

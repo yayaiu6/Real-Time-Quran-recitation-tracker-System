@@ -118,7 +118,6 @@ class _TajweedRulesDialogState extends State<TajweedRulesDialog> {
     final app = AppState.instance;
     final c = app.colors;
     final isAr = app.isArabic;
-    final isDark = app.isDarkMode;
     final allSelected = _allSelected;
     final isTajweedActive = app.currentMode == AppMode.tajweed;
     final int activeCount = _rules.where((r) => _isChecked(r.$1)).length;
@@ -131,17 +130,17 @@ class _TajweedRulesDialogState extends State<TajweedRulesDialog> {
         title: isAr ? 'أحكام التجويد' : 'Tajweed Rules',
         titleFontSize: 15.0,
         primaryAction: AppDialogActionItem(
-          label: isAr ? 'تم' : 'Done',
+                     label: isAr ? 'تم' : 'Done',
           onPressed: _onDone,
         ),
         secondaryAction: isTajweedActive
             ? AppDialogActionItem(
-                label: isAr ? 'إيقاف التجويد' : 'Turn Off',
+                                 label: isAr ? 'إيقاف التجويد' : 'Turn Off',
                 isDestructive: true,
                 onPressed: _onTurnOff,
               )
             : AppDialogActionItem(
-                label: isAr ? 'إلغاء' : 'Cancel',
+                                 label: isAr ? 'إلغاء' : 'Cancel',
                 onPressed: () => Navigator.of(context).pop(),
               ),
         content: Column(
@@ -177,13 +176,11 @@ class _TajweedRulesDialogState extends State<TajweedRulesDialog> {
             // ── Rules card ──
             Container(
               decoration: BoxDecoration(
-                color: isDark
-                    ? c.surfaceHigh.withValues(alpha: 0.45)
-                    : c.surface,
-                gradient: AppDesign.panel(c, isDark),
+                color: c.surface,
+                gradient: AppDesign.panel(c),
                 borderRadius: BorderRadius.circular(DialogTokens.cardRadius),
                 border: Border.all(
-                  color: c.primary.withValues(alpha: isDark ? 0.22 : 0.15),
+                  color: c.primary.withValues(alpha: 0.15),
                   width: 1,
                 ),
               ),
@@ -231,7 +228,6 @@ class _SelectAllPill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = AppState.instance.colors;
-    final isDark = AppState.instance.isDarkMode;
     final String label = allSelected
         ? (isAr ? 'إلغاء الكل' : 'Deselect All')
         : (isAr ? 'الكل' : 'Select All');
@@ -246,12 +242,12 @@ class _SelectAllPill extends StatelessWidget {
         decoration: BoxDecoration(
           color: allSelected
               ? AppDesign.gold400
-              : c.primary.withValues(alpha: isDark ? 0.12 : 0.07),
+              : c.primary.withValues(alpha: 0.07),
           borderRadius: BorderRadius.circular(AppDesign.rSm),
           border: Border.all(
             color: allSelected
                 ? Colors.white.withValues(alpha: 0.32)
-                : c.primary.withValues(alpha: isDark ? 0.32 : 0.22),
+                : c.primary.withValues(alpha: 0.22),
             width: 0.9,
           ),
           boxShadow: allSelected
@@ -268,7 +264,7 @@ class _SelectAllPill extends StatelessWidget {
               size: 14,
               color: allSelected
                   ? AppDesign.ink
-                  : (isDark ? AppDesign.gold200 : c.primary),
+                  : (c.primary),
             ),
             const SizedBox(width: 5),
             Text(
@@ -280,7 +276,7 @@ class _SelectAllPill extends StatelessWidget {
                 fontWeight: FontWeight.w800,
                 color: allSelected
                     ? AppDesign.ink
-                    : (isDark ? AppDesign.gold200 : c.primary),
+                    : (c.primary),
               ),
             ),
           ],
@@ -309,7 +305,6 @@ class _RuleTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = AppState.instance.colors;
-    final isDark = AppState.instance.isDarkMode;
 
     return Material(
       color: Colors.transparent,
@@ -323,7 +318,7 @@ class _RuleTile extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12.5),
           decoration: BoxDecoration(
             color: isSelected
-                ? c.primary.withValues(alpha: isDark ? 0.10 : 0.06)
+                ? c.primary.withValues(alpha: 0.06)
                 : null,
           ),
           child: Row(
@@ -337,9 +332,7 @@ class _RuleTile extends StatelessWidget {
                   gradient: isSelected ? AppDesign.goldGradient : null,
                   color: isSelected
                       ? null
-                      : (isDark
-                          ? Colors.white.withValues(alpha: 0.04)
-                          : Colors.black.withValues(alpha: 0.03)),
+                      : (Colors.black.withValues(alpha: 0.03)),
                   borderRadius: BorderRadius.circular(3),
                   border: Border.all(
                     color: isSelected
@@ -380,7 +373,7 @@ class _RuleTile extends StatelessWidget {
                 Icon(
                   Icons.verified_rounded,
                   size: 15,
-                  color: isDark ? AppDesign.gold200 : c.primary,
+                  color: c.primary,
                 ),
             ],
           ),

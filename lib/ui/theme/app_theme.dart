@@ -64,31 +64,6 @@ abstract final class AppDesign {
     colors: [gold600, gold600],
   );
 
-  /// Kept for API compatibility; surfaces are flat now (no light sweep).
-  static const LinearGradient sheen = LinearGradient(
-    colors: [Color(0x00FFFFFF), Color(0x00FFFFFF)],
-  );
-
-  /// Kept for API compatibility; the ambient glow is gone (flat surfaces).
-  static RadialGradient ambient(ThemeColors c, bool isDark) => RadialGradient(
-    colors: [Colors.transparent, Colors.transparent],
-  );
-
-  /// Soft two-corner tint that gives surfaces a lit-from-above feel.
-  ///
-  /// The tint is blended into the surface colour itself, so every box that
-  /// paints this gradient (dialogs, sheets, cards, banners) stays fully
-  /// opaque. A gradient replaces `color` when both are set, so a transparent
-  /// gradient here used to make whole dialogs see-through.
-  /// A barely-there warm wash: the surface is *lifted* toward light at the
-  /// top and settles back by the bottom edge. Tint strengths stay ≤6% so a
-  /// sheet still reads as air over the page instead of a filled panel.
-  static LinearGradient wash(ThemeColors c, bool isDark) {
-    final Color base = isDark ? c.surfaceHigh : c.surface;
-    // Flat: one solid surface colour, no diagonal tint drifting the panel.
-    return LinearGradient(colors: [base, base]);
-  }
-
   /// Dialog / popup panel fill — flat, quiet, professional.
   ///
   /// `wash` is a *diagonal* gradient with a gold-tinted corner: on a big
@@ -96,23 +71,16 @@ abstract final class AppDesign {
   /// looked smudged and the gold tint turned the cream grey-brown. Panels
   /// stay one calm colour and lift by ~3% only along the vertical, which
   /// still catches light at the top edge without painting a haze over it.
-  static LinearGradient panel(ThemeColors c, bool isDark) {
-    final Color base = isDark ? c.surfaceHigh : c.surface;
+  static LinearGradient panel(ThemeColors c) {
+    final Color base = c.surface;
     // Flat fill: no gradient at all, so panels read as solid surfaces.
     return LinearGradient(colors: [base, base]);
   }
 
-  /// Dock / floating-chrome fill: warm at the top edge, settling to the plain
-  /// surface at the bottom. Fully opaque so content never shows through the
-  /// bar while animating.
-  static LinearGradient glass(ThemeColors c, bool isDark) => LinearGradient(
-    colors: [isDark ? c.surfaceHigh : c.surface, isDark ? c.surfaceHigh : c.surface],
-  );
-
   // ── Elevation ───────────────────────────────────────────────────────────
   /// No elevation: the app is flat. Kept as an API so every call site that
   /// asked for a shadow simply paints nothing instead of a soft halo.
-  static List<BoxShadow> lift(bool isDark, {double blur = 24, double y = 10}) =>
+  static List<BoxShadow> lift({double blur = 24, double y = 10}) =>
       const <BoxShadow>[];
 
   static List<BoxShadow> glow(
@@ -123,18 +91,16 @@ abstract final class AppDesign {
   }) =>
       const <BoxShadow>[];
 
-  static BorderSide goldEdge(ThemeColors c, bool isDark, {double alpha = 0.28}) =>
-      BorderSide(color: c.primary.withValues(alpha: isDark ? alpha + 0.10 : alpha), width: 1.0);
+  static BorderSide goldEdge(ThemeColors c, {double alpha = 0.28}) =>
+      BorderSide(color: c.primary.withValues(alpha: alpha), width: 1.0);
 
-  static BorderSide neutralEdge(ThemeColors c, bool isDark) => BorderSide(
-    color: isDark
-        ? Colors.white.withValues(alpha: 0.08)
-        : Colors.black.withValues(alpha: 0.05),
+  static BorderSide neutralEdge(ThemeColors c) => BorderSide(
+    color: Colors.black.withValues(alpha: 0.05),
     width: 1.0,
   );
 
   /// Gold ink that stays legible on the active theme.
-  static Color inkOnGold(bool isDark) => ink;
+  static Color inkOnGold() => ink;
 }
 
 // ══════════════════════════════════════════════════════════════════════════
@@ -165,15 +131,12 @@ class AppGoldText extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isDark = AppState.instance.isDarkMode;
     return ShaderMask(
       blendMode: BlendMode.srcIn,
       shaderCallback: (rect) => LinearGradient(
         begin: Alignment.topLeft,
         end: Alignment.bottomRight,
-        colors: isDark
-            ? const [AppDesign.gold100, AppDesign.gold300, AppDesign.gold500]
-            : const [AppDesign.gold700, AppDesign.gold500, AppDesign.gold700],
+        colors: const [AppDesign.gold700, AppDesign.gold500, AppDesign.gold700],
       ).createShader(rect),
       child: Text(
         text,
@@ -284,15 +247,6 @@ abstract final class AppMotion {
 
   /// Press-in is a fast ease; the spring only plays on release.
   static const Duration pressIn = Duration(milliseconds: 90);
-}
-
-/// Honeyed ambient backdrop used behind dialogs/sheets so gold light bleeds in.
-class AppAmbient extends StatelessWidget {
-  final Widget child;
-  const AppAmbient({super.key, required this.child});
-
-  @override
-  Widget build(BuildContext context) => child;
 }
 
 /// Press feedback with a light haptic tick — used by every tappable control.
@@ -419,20 +373,7 @@ class AppGoldButton extends StatelessWidget {
               width: 1,
             ),
           ),
-          child: Stack(
-            alignment: Alignment.center,
-            children: [
-              Positioned.fill(
-                child: IgnorePointer(
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      gradient: AppDesign.sheen,
-                      borderRadius: BorderRadius.circular(AppDesign.rMd),
-                    ),
-                  ),
-                ),
-              ),
-              Row(
+          child: Row(
                 mainAxisSize: MainAxisSize.min,
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
@@ -471,8 +412,6 @@ class AppGoldButton extends StatelessWidget {
                   ),
                 ],
               ),
-            ],
-          ),
         ),
       ),
     );
@@ -503,20 +442,17 @@ class AppQuietButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = AppState.instance.colors;
-    final isDark = AppState.instance.isDarkMode;
     final button = AppPressable(
       onTap: onPressed,
       child: Container(
         height: height,
         padding: const EdgeInsets.symmetric(horizontal: 18),
         decoration: BoxDecoration(
-          color: isDark
-              ? Colors.white.withValues(alpha: 0.04)
-              : Colors.black.withValues(alpha: 0.02),
+          color: Colors.black.withValues(alpha: 0.02),
           borderRadius: BorderRadius.circular(AppDesign.rMd),
           border: Border.all(
             color: (destructive ? c.red : c.primary)
-                .withValues(alpha: isDark ? 0.26 : 0.20),
+                .withValues(alpha: 0.20),
             width: 1,
           ),
         ),
@@ -572,17 +508,16 @@ class AppIconBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isDark = AppState.instance.isDarkMode;
     final Color color = tint ?? AppState.instance.colors.primary;
 
     return Container(
       width: size,
       height: size,
       decoration: BoxDecoration(
-        color: color.withValues(alpha: isDark ? 0.12 : 0.08),
+        color: color.withValues(alpha: 0.08),
         borderRadius: BorderRadius.circular(radius),
         border: Border.all(
-          color: color.withValues(alpha: isDark ? 0.34 : 0.24),
+          color: color.withValues(alpha: 0.24),
           width: 1,
         ),
       ),
@@ -619,18 +554,15 @@ class AppSurfaceCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = AppState.instance.colors;
-    final isDark = AppState.instance.isDarkMode;
 
     final Widget card = Container(
       margin: margin,
       padding: padding,
       decoration: BoxDecoration(
-        color: isDark ? c.surfaceHigh : c.surface,
+        color: c.surface,
         borderRadius: BorderRadius.circular(radius),
         border: Border.all(
-          color: isDark
-              ? Colors.white.withValues(alpha: 0.07)
-              : c.border,
+          color: c.border,
           width: 1,
         ),
       ),
@@ -651,13 +583,12 @@ class AppGoldProgress extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = AppState.instance.colors;
-    final isDark = AppState.instance.isDarkMode;
     return ClipRRect(
       borderRadius: BorderRadius.circular(AppDesign.rPill),
       child: LinearProgressIndicator(
         value: value,
         minHeight: height,
-        backgroundColor: c.primary.withValues(alpha: isDark ? 0.16 : 0.10),
+        backgroundColor: c.primary.withValues(alpha: 0.10),
         valueColor: AlwaysStoppedAnimation<Color>(c.primary),
       ),
     );
@@ -683,7 +614,6 @@ class AppChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final app = AppState.instance;
-    final isDark = app.isDarkMode;
     final tint = color ?? app.colors.primary;
 
     return Container(
@@ -692,10 +622,10 @@ class AppChip extends StatelessWidget {
         vertical: dense ? 3 : 5,
       ),
       decoration: BoxDecoration(
-        color: tint.withValues(alpha: isDark ? 0.12 : 0.08),
+        color: tint.withValues(alpha: 0.08),
         borderRadius: BorderRadius.circular(AppDesign.rSm),
         border: Border.all(
-          color: tint.withValues(alpha: isDark ? 0.24 : 0.16),
+          color: tint.withValues(alpha: 0.16),
           width: 0.8,
         ),
       ),
@@ -740,7 +670,6 @@ class AppSectionLabel extends StatelessWidget {
   Widget build(BuildContext context) {
     final app = AppState.instance;
     final c = app.colors;
-    final isDark = app.isDarkMode;
 
     return Padding(
       padding: margin,
@@ -762,7 +691,7 @@ class AppSectionLabel extends StatelessWidget {
               fontSize: 10.5,
               letterSpacing: 0.8,
               fontWeight: FontWeight.w800,
-              color: isDark ? AppDesign.gold200 : c.primary,
+              color: c.primary,
             ),
           ),
           const SizedBox(width: 10),

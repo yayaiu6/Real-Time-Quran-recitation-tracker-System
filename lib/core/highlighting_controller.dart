@@ -243,13 +243,7 @@ class HighlightingController extends ChangeNotifier {
   final ValueNotifier<int> globalRevision = ValueNotifier(0);
 
   /// Optional coordinator callback invoked when a user/UI selects a coordinate.
-  void Function(
-    int surah,
-    int? ayah, {
-    int? leadWord,
-    bool preserveOtherSurahStates,
-    bool clearTargetSurah,
-  })? onCoordinateSelected;
+  void Function(int surah, int? ayah)? onCoordinateSelected;
 
   int _targetSurah = 0;
   HighlightSource _activeSource = HighlightSource.none;
@@ -338,12 +332,16 @@ class HighlightingController extends ChangeNotifier {
       _activeSource = source;
       changed = true;
     }
-    if (surah != null && surah > 0 && _targetSurah != surah) {
-      _targetSurah = surah;
+    final bool coordMoved =
+        (surah != null && surah > 0 && _targetSurah != surah) ||
+        (ayah != null && ayah > 0 && activeAyah.value != ayah);
+
+    if (_activeSource != source) {
+      _activeSource = source;
       changed = true;
     }
-    if (ayah != null && ayah > 0 && activeAyah.value != ayah) {
-      activeAyah.value = ayah;
+    if (surah != null && surah > 0 && _targetSurah != surah) {
+      _targetSurah = surah;
       changed = true;
     }
     if (clearLeadWord) {
@@ -356,8 +354,14 @@ class HighlightingController extends ChangeNotifier {
         _leadWordIndex = leadWord;
         changed = true;
       }
-    } else if (source == HighlightSource.asr && _leadWordIndex != null) {
+    } else if (source == HighlightSource.asr &&
+        coordMoved &&
+        _leadWordIndex != null) {
       _leadWordIndex = null;
+      changed = true;
+    }
+    if (ayah != null && ayah > 0 && activeAyah.value != ayah) {
+      activeAyah.value = ayah;
       changed = true;
     }
 
@@ -371,34 +375,29 @@ class HighlightingController extends ChangeNotifier {
 
   // ── Manual Coordinate Selection & Clearing ──
 
-  /// Atomically updates surah, ayah, and optional lead word in a single commit
-  /// so observers never chase an intermediate `(newSurah, oldAyah)` state.
+  /// Atomically sets the target surah and optional active ayah/lead word in
+  /// one transaction so listeners never observe a half-switched `(newSurah, oldAyah)`.
   void setCoordinate(
     int surah,
-    int ayah, {
+    int? ayah, {
     int? leadWord,
-    bool preserveOtherSurahStates = true,
-    bool clearTargetSurah = false,
+    bool preserveOtherSurahStates = false,
+    bool clearTargetSurah = true,
     bool notifyCoordinator = true,
   }) {
-    if (surah <= 0 || ayah <= 0) return;
-    _targetSurah = surah;
+    if (surah <= 0 || (ayah != null && ayah <= 0)) return;
     if (!preserveOtherSurahStates) {
       _store.clearAllExceptSurah(surah);
     }
     if (clearTargetSurah) {
       _store.clearSurah(surah);
     }
-    activeAyah.value = ayah;
+    // Commit surah and leadWord before activeAyah so activeAyah listeners see a consistent tuple.
+    _targetSurah = surah;
     _leadWordIndex = leadWord;
+    activeAyah.value = ayah;
     if (notifyCoordinator) {
-      onCoordinateSelected?.call(
-        surah,
-        ayah,
-        leadWord: leadWord,
-        preserveOtherSurahStates: preserveOtherSurahStates,
-        clearTargetSurah: clearTargetSurah,
-      );
+      onCoordinateSelected?.call(surah, ayah);
     }
     _commit();
   }
@@ -487,14 +486,11 @@ class HighlightingController extends ChangeNotifier {
     bool isRecording = false,
   }) {
     if (activeAyah.value != ayah || targetSurah != surah) return null;
-    if (!isRecording || totalWords <= 0) return null;
-    final int start = (_leadWordIndex != null &&
-            _leadWordIndex! >= 0 &&
-            _leadWordIndex! < totalWords)
-        ? _leadWordIndex!
-        : 0;
-    for (int i = start; i < totalWords; i++) {
-      if (!isWordRead(ayah, i, surah: surah)) return i;
+    if (isRecording) {
+      if (_leadWordIndex != null) return _leadWordIndex;
+      for (int i = 0; i < totalWords; i++) {
+        if (!isWordRead(ayah, i, surah: surah)) return i;
+      }
     }
     return null;
   }

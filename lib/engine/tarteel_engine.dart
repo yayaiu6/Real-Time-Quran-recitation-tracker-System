@@ -94,7 +94,6 @@ class TarteelRecitationEngine extends RecitationEngine {
   Future<void> prepareTracker({
     int? surah,
     int? ayah,
-    int? wordIndex,
     required TrackerConfig config,
     required bool isTajweed,
   }) async {
@@ -111,7 +110,7 @@ class TarteelRecitationEngine extends RecitationEngine {
         surah > 0) {
       _scorer.updateConfig(config);
       _scorer.setTajweedMode(isTajweed);
-      _scorer.setTarget(surah: surah, ayah: ayah, wordIndex: wordIndex);
+      _scorer.setTarget(surah: surah, ayah: ayah);
     }
   }
 
@@ -126,9 +125,9 @@ class TarteelRecitationEngine extends RecitationEngine {
   void flushThenReset() => _sdk.flushThenReset();
 
   @override
-  void setTarget({required int surah, int? ayah, int? wordIndex}) {
+  void setTarget({required int surah, int? ayah}) {
     if (repository.isLoaded && _scorer.isInitialized) {
-      _scorer.setTarget(surah: surah, ayah: ayah, wordIndex: wordIndex);
+      _scorer.setTarget(surah: surah, ayah: ayah);
     }
     _sdk.resetBuffer();
     _scorer.resetBuffer();

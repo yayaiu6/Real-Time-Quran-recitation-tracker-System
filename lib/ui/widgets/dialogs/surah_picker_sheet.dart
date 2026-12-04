@@ -45,7 +45,6 @@ class SurahListTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = colors;
     final isAr = isArabic;
-    final isDark = AppState.instance.isDarkMode;
 
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 14.0, vertical: 3.0),
@@ -59,24 +58,20 @@ class SurahListTile extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 12.0),
           decoration: BoxDecoration(
             color: isSelected
-                ? c.primary.withValues(alpha: isDark ? 0.16 : 0.10)
-                : (isDark
-                    ? Colors.white.withValues(alpha: 0.035)
-                    : Colors.black.withValues(alpha: 0.025)),
+                ? c.primary.withValues(alpha: 0.10)
+                : (Colors.black.withValues(alpha: 0.025)),
 
             borderRadius: const BorderRadius.all(
               Radius.circular(6),
             ),
             border: Border.all(
               color: isSelected
-                  ? c.primary.withValues(alpha: isDark ? 0.48 : 0.38)
-                  : (isDark
-                      ? Colors.white.withValues(alpha: 0.08)
-                      : Colors.black.withValues(alpha: 0.06)),
+                  ? c.primary.withValues(alpha: 0.38)
+                  : (Colors.black.withValues(alpha: 0.06)),
               width: isSelected ? 1.1 : 0.8,
             ),
             boxShadow: isSelected
-                ? AppDesign.glow(c.primary, alpha: isDark ? 0.14 : 0.08, blur: 14)
+                ? AppDesign.glow(c.primary, alpha: 0.08, blur: 14)
                 : null,
           ),
           child: Row(
@@ -88,9 +83,7 @@ class SurahListTile extends StatelessWidget {
                   gradient: isSelected ? AppDesign.goldGradient : null,
                   color: isSelected
                       ? null
-                      : (isDark
-                          ? Colors.white.withValues(alpha: 0.06)
-                          : Colors.white),
+                      : (Colors.white),
                   borderRadius: const BorderRadius.all(Radius.circular(4)),
                   border: isSelected
                       ? Border.all(
@@ -98,9 +91,7 @@ class SurahListTile extends StatelessWidget {
                           width: 0.9,
                         )
                       : Border.all(
-                          color: isDark
-                              ? Colors.white.withValues(alpha: 0.10)
-                              : Colors.black.withValues(alpha: 0.08),
+                          color: Colors.black.withValues(alpha: 0.08),
                           width: 0.8,
                         ),
                   boxShadow: isSelected
@@ -117,9 +108,7 @@ class SurahListTile extends StatelessWidget {
                     : Text(
                         isAr ? arabicDigits : '$surahNumber',
                         style: TextStyle(
-                          color: isDark
-                              ? AppDesign.gold100
-                              : AppDesign.ink,
+                          color: AppDesign.ink,
                           fontSize: isAr ? 15.5 : 13.5,
                           fontWeight: FontWeight.w700,
                           height: 1.0,
@@ -302,16 +291,12 @@ class _SurahPickerSheetState extends State<SurahPickerSheet> {
     return AppFloatingModal(
       maxHeightFactor: 0.72,
       isFixed: true,
-      headerBuilder: (context, c, isAr, isDark) => Column(
+      showCloseButton: false,
+      headerBuilder: (context, c, isAr) => Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          AppModalHeader(
-            title: isAr ? 'السور' : 'Surahs',
-            showCloseButton: false,
-            padding: EdgeInsets.zero,
-          ),
-          const SizedBox(height: 10),
+          const SizedBox(height: 4),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
             child: Row(
@@ -320,12 +305,10 @@ class _SurahPickerSheetState extends State<SurahPickerSheet> {
                   child: Container(
                     height: 46,
                     decoration: BoxDecoration(
-                      color: isDark
-                          ? Colors.white.withValues(alpha: 0.05)
-                          : Colors.black.withValues(alpha: 0.04),
+                      color: Colors.black.withValues(alpha: 0.04),
                       borderRadius: BorderRadius.circular(6),
                       border: Border.all(
-                        color: c.primary.withValues(alpha: isDark ? 0.18 : 0.13),
+                        color: c.primary.withValues(alpha: 0.13),
                         width: 0.9,
                       ),
                     ),
@@ -375,7 +358,7 @@ class _SurahPickerSheetState extends State<SurahPickerSheet> {
           const SizedBox(height: 8),
         ],
       ),
-      builder: (context, c, isAr, isDark) => items.isEmpty
+      builder: (context, c, isAr) => items.isEmpty
           ? Center(
               child: Column(
                 mainAxisSize: MainAxisSize.min,
