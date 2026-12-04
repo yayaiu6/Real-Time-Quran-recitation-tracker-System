@@ -9,12 +9,17 @@ import '../../theme/app_theme.dart';
 /// Centralized Design Tokens for all dialogs, modal sheets, and popups.
 abstract final class DialogTokens {
   // ── Radii ──
-  static const double dialogRadius = AppDesign.rXl + 2; // 28
-  static const double sheetRadius = AppDesign.rSheet; // 30
+  static const double dialogRadius = 6.0;
+  static const double sheetRadius = 6.0;
+
+  /// Dialog silhouette: uniform, tight corners. The earlier asymmetric pair
+  /// read as accidental once the radii shrank, so every corner is the same.
+  static BorderRadius dialogCorners(bool isArabic) =>
+      BorderRadius.circular(dialogRadius);
   static const double handleRadius = 2.0;
-  static const double cardRadius = AppDesign.rLg; // 20
-  static const double buttonRadius = AppDesign.rMd - 2; // 14
-  static const double pillRadius = AppDesign.rMd - 2; // 14
+  static const double cardRadius = 4.0;
+  static const double buttonRadius = 4.0;
+  static const double pillRadius = 6.0;
 
   // ── Handle Dimensions ──
   static const double handleWidth = 46.0;
@@ -24,41 +29,37 @@ abstract final class DialogTokens {
   static const double defaultDialogMaxWidth = 400.0;
   static const double defaultSheetMaxHeightFactor = 0.85;
   static const EdgeInsets dialogInsetPadding =
-      EdgeInsets.symmetric(horizontal: 24, vertical: 24);
-  static const EdgeInsets dialogContentPadding = EdgeInsets.all(22);
+      EdgeInsets.symmetric(horizontal: 16, vertical: 16);
+  static const EdgeInsets dialogContentPadding =
+      EdgeInsets.fromLTRB(16, 10, 16, 16);
 
   // ── Barrier Dimming ──
-  static final Color barrierColor = Colors.black.withValues(alpha: 0.58);
+  static final Color barrierColor = Colors.black.withValues(alpha: 0.42);
 
   // ── Borders ──
+  /// A quiet machined edge, not a gold ring. The tinted gold outline fought
+  /// the diagonal gradient and made panels look dusty; a neutral hairline
+  /// lets the surface itself carry the look.
   static BorderSide borderSide(ThemeColors c, bool isDark) => BorderSide(
-        color: c.primary.withValues(alpha: isDark ? 0.16 : 0.10),
+        color: isDark
+            ? Colors.white.withValues(alpha: 0.07)
+            : Colors.black.withValues(alpha: 0.06),
         width: 1.0,
       );
 
   static BorderSide sheetBorderSide(ThemeColors c, bool isDark) => BorderSide(
-        color: c.primary.withValues(alpha: isDark ? 0.18 : 0.11),
+        color: isDark
+            ? Colors.white.withValues(alpha: 0.07)
+            : Colors.black.withValues(alpha: 0.06),
         width: 1.0,
       );
 
-  // ── Elevation Shadows ──
-  /// One soft contact shadow. The gold halo that used to sit under it did not
-  /// read as depth, only as a heavy glow around every dialog.
-  static List<BoxShadow> dialogShadow(bool isDark) => [
-        BoxShadow(
-          color: Colors.black.withValues(alpha: isDark ? 0.32 : 0.07),
-          blurRadius: 22,
-          offset: const Offset(0, 10),
-        ),
-      ];
+  // ── Elevation ──
+  /// Flat: no drop shadows on panels. Kept as an API so the shells read the
+  /// same while every dialog sits flush on its scrim.
+  static List<BoxShadow> dialogShadow(bool isDark) => const <BoxShadow>[];
 
-  static List<BoxShadow> sheetShadow(bool isDark) => [
-        BoxShadow(
-          color: Colors.black.withValues(alpha: isDark ? 0.34 : 0.07),
-          blurRadius: 20,
-          offset: const Offset(0, -5),
-        ),
-      ];
+  static List<BoxShadow> sheetShadow(bool isDark) => const <BoxShadow>[];
 }
 
 // ══════════════════════════════════════════════════════════════════════════════
@@ -91,14 +92,60 @@ class AppDragHandle extends StatelessWidget {
           width: width,
           height: height,
           decoration: BoxDecoration(
-            gradient: LinearGradient(
-              colors: [
-                c.primary.withValues(alpha: isDark ? 0.25 : 0.20),
-                c.primary.withValues(alpha: isDark ? 0.85 : 0.70),
-                c.primary.withValues(alpha: isDark ? 0.25 : 0.20),
-              ],
-            ),
+            color: c.primary.withValues(alpha: isDark ? 0.55 : 0.38),
             borderRadius: BorderRadius.circular(DialogTokens.handleRadius),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The single exit control shared by every modal: a neutral disc.
+class AppCloseIconButton extends StatelessWidget {
+  final VoidCallback? onPressed;
+  final String? tooltip;
+  final double size;
+
+  const AppCloseIconButton({
+    super.key,
+    this.onPressed,
+    this.tooltip,
+    this.size = 32,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final app = AppState.instance;
+    final c = app.colors;
+    final isDark = app.isDarkMode;
+    final isAr = app.isArabic;
+
+    return Tooltip(
+      message: tooltip ?? (isAr ? 'إغلاق' : 'Close'),
+      child: InkWell(
+        onTap: onPressed ?? () => Navigator.of(context).maybePop(),
+        customBorder: const CircleBorder(),
+        child: Container(
+          width: size,
+          height: size,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            color: isDark
+                ? Colors.white.withValues(alpha: 0.07)
+                : Colors.black.withValues(alpha: 0.05),
+            border: Border.all(
+              color: isDark
+                  ? Colors.white.withValues(alpha: 0.12)
+                  : Colors.black.withValues(alpha: 0.09),
+              width: 1,
+            ),
+          ),
+          child: Icon(
+            Icons.close_rounded,
+            size: size * 0.52,
+            color: c.muted,
           ),
         ),
       ),
@@ -125,7 +172,7 @@ class AppModalHeader extends StatelessWidget {
     this.actions,
     this.onClose,
     this.showCloseButton = true,
-    this.padding = const EdgeInsets.symmetric(horizontal: 18, vertical: 4),
+    this.padding = const EdgeInsetsDirectional.fromSTEB(16, 0, 16, 6),
   });
 
   @override
@@ -151,15 +198,6 @@ class AppModalHeader extends StatelessWidget {
                 Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Container(
-                      width: 3,
-                      height: 17,
-                      margin: const EdgeInsetsDirectional.only(end: 8),
-                      decoration: BoxDecoration(
-                        gradient: AppDesign.goldGradient,
-                        borderRadius: BorderRadius.circular(2),
-                      ),
-                    ),
                     Flexible(
                       child: Text(
                         title,
@@ -191,36 +229,11 @@ class AppModalHeader extends StatelessWidget {
           ),
           if (actions != null) ...actions!,
           if (showCloseButton)
-            IconButton(
-              tooltip: isAr ? 'إغلاق' : 'Close',
-              visualDensity: VisualDensity.compact,
-              padding: EdgeInsets.zero,
-              constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
-              onPressed: () {
-                if (onClose != null) {
-                  onClose!();
-                } else if (Navigator.of(context).canPop()) {
-                  Navigator.of(context).pop();
-                }
-              },
-              icon: Container(
-                width: 30,
-                height: 30,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: c.primary.withValues(alpha: 0.09),
-                  border: Border.all(
-                    color: c.primary.withValues(alpha: 0.20),
-                    width: 0.8,
-                  ),
-                ),
-                alignment: Alignment.center,
-                child: Icon(
-                  Icons.close_rounded,
-                  color: c.muted,
-                  size: 17,
-                ),
-              ),
+            AppCloseIconButton(
+              onPressed: onClose ??
+                  (Navigator.of(context).canPop()
+                      ? () => Navigator.of(context).pop()
+                      : null),
             ),
         ],
       ),
@@ -323,20 +336,12 @@ class AppSegmentedPillSelector extends StatelessWidget {
                 width: pillWidth,
                 child: Container(
                   decoration: BoxDecoration(
-                    gradient: AppDesign.goldGradient,
+                    color: AppDesign.gold400,
                     borderRadius: BorderRadius.circular(DialogTokens.pillRadius - 2),
                     border: Border.all(
-                      color: Colors.white.withValues(alpha: 0.30),
+                      color: Colors.white.withValues(alpha: 0.14),
                       width: 0.9,
                     ),
-                    boxShadow: [
-                      ...AppDesign.glow(c.primary, alpha: 0.26, blur: 10),
-                      BoxShadow(
-                        color: Colors.black.withValues(alpha: isDark ? 0.30 : 0.08),
-                        blurRadius: 4,
-                        offset: const Offset(0, 1),
-                      ),
-                    ],
                   ),
                 ),
               ),
@@ -352,7 +357,10 @@ class AppSegmentedPillSelector extends StatelessWidget {
                         onSelected(i);
                       },
                       behavior: HitTestBehavior.opaque,
-                      child: Center(
+                      // Scale the segment down instead of overflowing when
+                      // the label is wider than its share of the track.
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
                         child: Row(
                           mainAxisSize: MainAxisSize.min,
                           mainAxisAlignment: MainAxisAlignment.center,
@@ -372,7 +380,7 @@ class AppSegmentedPillSelector extends StatelessWidget {
                                 fontSize: 13,
                                 fontWeight: isSel ? FontWeight.w700 : FontWeight.w500,
                               ),
-                              child: Text(labels[i]),
+                              child: Text(labels[i], maxLines: 1),
                             ),
                           ],
                         ),
@@ -416,21 +424,13 @@ class AppDialogHeroIcon extends StatelessWidget {
     return Container(
       padding: EdgeInsets.all(padding),
       decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [
-            tint.withValues(alpha: isDark ? 0.24 : 0.16),
-            tint.withValues(alpha: isDark ? 0.07 : 0.04),
-          ],
-        ),
+        color: tint.withValues(alpha: isDark ? 0.14 : 0.09),
         shape: isCircle ? BoxShape.circle : BoxShape.rectangle,
-        borderRadius: isCircle ? null : BorderRadius.circular(AppDesign.rLg - 2),
+        borderRadius: isCircle ? null : BorderRadius.circular(6),
         border: Border.all(
-          color: tint.withValues(alpha: isDark ? 0.42 : 0.30),
-          width: 1.2,
+          color: tint.withValues(alpha: isDark ? 0.30 : 0.20),
+          width: 1,
         ),
-        boxShadow: AppDesign.glow(tint, alpha: isDark ? 0.22 : 0.14, blur: 18),
       ),
       child: Icon(
         icon,
@@ -467,17 +467,10 @@ class AppDialogInfoBanner extends StatelessWidget {
       width: double.infinity,
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
       decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: AlignmentDirectional.centerStart,
-          end: AlignmentDirectional.centerEnd,
-          colors: [
-            accent.withValues(alpha: isDark ? 0.14 : 0.09),
-            accent.withValues(alpha: isDark ? 0.04 : 0.03),
-          ],
-        ),
-        borderRadius: BorderRadius.circular(AppDesign.rMd - 2),
+        color: accent.withValues(alpha: isDark ? 0.09 : 0.06),
+        borderRadius: BorderRadius.circular(6),
         border: Border.all(
-          color: accent.withValues(alpha: isDark ? 0.26 : 0.18),
+          color: accent.withValues(alpha: isDark ? 0.20 : 0.14),
           width: 0.9,
         ),
       ),
@@ -627,6 +620,7 @@ class AppDialog extends StatelessWidget {
   final double? maxHeight;
   final EdgeInsetsGeometry padding;
   final bool scrollable;
+  final bool showCloseButton;
 
   const AppDialog({
     super.key,
@@ -646,6 +640,7 @@ class AppDialog extends StatelessWidget {
     this.maxHeight,
     this.padding = DialogTokens.dialogContentPadding,
     this.scrollable = false,
+    this.showCloseButton = true,
   });
 
   @override
@@ -668,31 +663,40 @@ class AppDialog extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const AppHairline(height: 2, opacity: 0.55),
-              const SizedBox(height: 10),
-              if (topTrailing != null) ...[
-                Align(
-                  alignment: AlignmentDirectional.topEnd,
-                  child: topTrailing!,
+              // Title sits flush at the very top, level with the exit control.
+              if (title != null ||
+                  showCloseButton ||
+                  topTrailing != null) ...[
+                Row(
+                  children: [
+                    Expanded(
+                      child: title == null
+                          ? const SizedBox.shrink()
+                          : (titleStyle != null
+                              ? Text(title!,
+                                  textAlign: TextAlign.start,
+                                  style: titleStyle)
+                              : AppGoldText(
+                                  title!,
+                                  fontSize: titleFontSize ?? 19,
+                                  textAlign: TextAlign.start,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  height: isAr ? 1.35 : 1.2,
+                                )),
+                    ),
+                    if (topTrailing != null) topTrailing!,
+                    if (topTrailing != null && showCloseButton)
+                      const SizedBox(width: 6),
+                    if (showCloseButton) const AppCloseIconButton(),
+                  ],
                 ),
-                const SizedBox(height: 6),
+                if (subtitle != null || banner != null || effectiveContent != null)
+                  const SizedBox(height: 6),
               ],
               if (heroIcon != null) ...[
                 Center(child: heroIcon!),
-                const SizedBox(height: 16),
-              ],
-              if (title != null) ...[
-                if (titleStyle != null)
-                  Text(title!, textAlign: TextAlign.center, style: titleStyle)
-                else
-                  AppGoldText(
-                    title!,
-                    fontSize: titleFontSize ?? 19,
-                    textAlign: TextAlign.center,
-                    height: isAr ? 1.35 : 1.2,
-                  ),
-                if (subtitle != null || banner != null || effectiveContent != null)
-                  const SizedBox(height: 10),
+                const SizedBox(height: 10),
               ],
               if (subtitle != null) ...[
                 Text(
@@ -705,11 +709,11 @@ class AppDialog extends StatelessWidget {
                   ),
                 ),
                 if (banner != null || effectiveContent != null)
-                  const SizedBox(height: 14),
+                  const SizedBox(height: 10),
               ],
               if (banner != null) ...[
                 banner!,
-                if (effectiveContent != null) const SizedBox(height: 16),
+                if (effectiveContent != null) const SizedBox(height: 10),
               ],
               if (effectiveContent != null) ...[
                 if (scrollable)
@@ -723,10 +727,10 @@ class AppDialog extends StatelessWidget {
                   effectiveContent,
               ],
               if (customActions != null) ...[
-                const SizedBox(height: 22),
+                const SizedBox(height: 14),
                 customActions!,
               ] else if (primaryAction != null) ...[
-                const SizedBox(height: 22),
+                const SizedBox(height: 14),
                 AppDialogActionButtons(
                   primary: primaryAction!,
                   secondary: secondaryAction,
@@ -748,11 +752,11 @@ class AppDialog extends StatelessWidget {
                     maxHeight: maxHeight ?? double.infinity,
                   ),
                   decoration: BoxDecoration(
-                    gradient: AppDesign.wash(c, isDark),
-                    borderRadius:
-                        BorderRadius.circular(DialogTokens.dialogRadius),
-                    border:
-                        Border.fromBorderSide(DialogTokens.borderSide(c, isDark)),
+                    gradient: AppDesign.panel(c, isDark),
+                    borderRadius: DialogTokens.dialogCorners(isAr),
+                    border: Border.fromBorderSide(
+                      DialogTokens.borderSide(c, isDark),
+                    ),
                     boxShadow: DialogTokens.dialogShadow(isDark),
                   ),
                   padding: padding,
@@ -778,19 +782,20 @@ typedef AppBottomSheetContentBuilder = Widget Function(
   bool isDark,
 );
 
-/// Standardized, theme-reactive modal bottom sheet shell for Quran Tarteel.
-class AppBottomSheet extends StatelessWidget {
+/// The one floating modal shell: same silhouette, radius, scrim and exit
+/// control as the voice-search dialog, used by every non-[AppDialog] modal.
+class AppFloatingModal extends StatelessWidget {
   final Widget? child;
   final AppBottomSheetContentBuilder? builder;
   final Widget? header;
   final AppBottomSheetContentBuilder? headerBuilder;
   final double maxHeightFactor;
   final bool isFixed;
-  final bool showHandle;
+  final double maxWidth;
   final EdgeInsetsGeometry padding;
   final Listenable? extraListenable;
 
-  const AppBottomSheet({
+  const AppFloatingModal({
     super.key,
     this.child,
     this.builder,
@@ -798,7 +803,7 @@ class AppBottomSheet extends StatelessWidget {
     this.headerBuilder,
     this.maxHeightFactor = DialogTokens.defaultSheetMaxHeightFactor,
     this.isFixed = false,
-    this.showHandle = true,
+    this.maxWidth = 480,
     this.padding = EdgeInsets.zero,
     this.extraListenable,
   }) : assert(child != null || builder != null, 'Provide either child or builder');
@@ -818,76 +823,78 @@ class AppBottomSheet extends StatelessWidget {
           final c = app.colors;
           final isAr = app.isArabic;
           final isDark = app.isDarkMode;
-          final screenHeight = MediaQuery.sizeOf(context).height;
+          final maxHeight = MediaQuery.sizeOf(context).height * maxHeightFactor;
 
           final effectiveHeader = headerBuilder != null
               ? headerBuilder!(context, c, isAr, isDark)
               : header;
 
-          final effectiveChild = builder != null
-              ? builder!(context, c, isAr, isDark)
-              : child!;
+          final effectiveChild =
+              builder != null ? builder!(context, c, isAr, isDark) : child!;
 
           return Directionality(
             textDirection: isAr ? TextDirection.rtl : TextDirection.ltr,
-            child: Padding(
-              padding: EdgeInsets.only(
-                bottom: MediaQuery.viewInsetsOf(context).bottom,
-              ),
-              child: Container(
-                height: isFixed ? screenHeight * maxHeightFactor : null,
-                constraints: isFixed
-                    ? null
-                    : BoxConstraints(
-                        maxHeight: screenHeight * maxHeightFactor,
-                      ),
-                decoration: BoxDecoration(
-                  color: c.surface,
-                  gradient: AppDesign.wash(c, isDark),
-                  borderRadius: const BorderRadius.vertical(
-                    top: Radius.circular(DialogTokens.sheetRadius),
+            child: Dialog(
+              backgroundColor: Colors.transparent,
+              elevation: 0,
+              insetPadding: DialogTokens.dialogInsetPadding,
+              child: AppDialogEntrance(
+                child: Container(
+                  constraints: BoxConstraints(
+                    maxWidth: maxWidth,
+                    maxHeight: maxHeight,
                   ),
-                  border: Border.fromBorderSide(
-                    DialogTokens.sheetBorderSide(c, isDark),
+                  decoration: BoxDecoration(
+                    gradient: AppDesign.panel(c, isDark),
+                    borderRadius: DialogTokens.dialogCorners(isAr),
+                    border: Border.fromBorderSide(
+                      DialogTokens.borderSide(c, isDark),
+                    ),
+                    boxShadow: DialogTokens.dialogShadow(isDark),
                   ),
-                  boxShadow: DialogTokens.sheetShadow(isDark),
-                ),
-                child: Material(
-                  color: Colors.transparent,
-                  child: SafeArea(
-                    top: false,
-                    child: isFixed
-                        ? Column(
+                  child: Material(
+                    color: Colors.transparent,
+                    child: Column(
+                      mainAxisSize: isFixed ? MainAxisSize.max : MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        // Header and exit control share the top line so the
+                        // title never floats below an empty strip.
+                        Padding(
+                          padding: const EdgeInsetsDirectional.fromSTEB(
+                            16,
+                            4,
+                            10,
+                            0,
+                          ),
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              if (showHandle) ...[
-                                const AppDragHandle(),
-                                const AppHairline(height: 2, opacity: 0.45),
-                              ],
-                              if (effectiveHeader != null) effectiveHeader,
                               Expanded(
-                                child: Padding(
-                                  padding: padding,
-                                  child: effectiveChild,
-                                ),
+                                child: effectiveHeader ??
+                                    const SizedBox.shrink(),
                               ),
-                            ],
-                          )
-                        : Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              if (showHandle) ...[
-                                const AppDragHandle(),
-                                const AppHairline(height: 2, opacity: 0.45),
-                              ],
-                              if (effectiveHeader != null) effectiveHeader,
-                              Flexible(
-                                child: Padding(
-                                  padding: padding,
-                                  child: effectiveChild,
-                                ),
-                              ),
+                              const SizedBox(width: 8),
+                              const AppCloseIconButton(),
                             ],
                           ),
+                        ),
+                        if (isFixed)
+                          Expanded(
+                            child: Padding(
+                              padding: padding,
+                              child: effectiveChild,
+                            ),
+                          )
+                        else
+                          Flexible(
+                            child: Padding(
+                              padding: padding,
+                              child: effectiveChild,
+                            ),
+                          ),
+                      ],
+                    ),
                   ),
                 ),
               ),
@@ -898,4 +905,3 @@ class AppBottomSheet extends StatelessWidget {
     );
   }
 }
-

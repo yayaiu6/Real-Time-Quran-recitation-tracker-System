@@ -63,18 +63,9 @@ class SurahListTile extends StatelessWidget {
                 : (isDark
                     ? Colors.white.withValues(alpha: 0.035)
                     : Colors.black.withValues(alpha: 0.025)),
-            gradient: isSelected
-                ? LinearGradient(
-                    begin: AlignmentDirectional.centerStart,
-                    end: AlignmentDirectional.centerEnd,
-                    colors: [
-                      c.primary.withValues(alpha: isDark ? 0.20 : 0.12),
-                      c.primary.withValues(alpha: isDark ? 0.04 : 0.02),
-                    ],
-                  )
-                : null,
+
             borderRadius: const BorderRadius.all(
-              Radius.circular(AppDesign.rMd),
+              Radius.circular(6),
             ),
             border: Border.all(
               color: isSelected
@@ -100,7 +91,7 @@ class SurahListTile extends StatelessWidget {
                       : (isDark
                           ? Colors.white.withValues(alpha: 0.06)
                           : Colors.white),
-                  borderRadius: const BorderRadius.all(Radius.circular(12.0)),
+                  borderRadius: const BorderRadius.all(Radius.circular(4)),
                   border: isSelected
                       ? Border.all(
                           color: Colors.white.withValues(alpha: 0.32),
@@ -185,7 +176,6 @@ class SurahPickerSheet extends StatefulWidget {
   final int current;
   final void Function(int surah, {int? ayah}) onPick;
   final bool isRecording;
-  final bool showLayoutToggle;
   final VoidCallback onToggleRecord;
 
   const SurahPickerSheet({
@@ -193,7 +183,6 @@ class SurahPickerSheet extends StatefulWidget {
     required this.current,
     required this.onPick,
     required this.isRecording,
-    this.showLayoutToggle = true,
     required this.onToggleRecord,
   });
 
@@ -289,7 +278,6 @@ class _SurahPickerSheetState extends State<SurahPickerSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final app = AppState.instance;
     final trimmedQuery = _query.trim();
     final List<int> items;
     if (trimmedQuery.isEmpty) {
@@ -311,36 +299,19 @@ class _SurahPickerSheetState extends State<SurahPickerSheet> {
       items = filtered;
     }
 
-    return AppBottomSheet(
-      maxHeightFactor: 0.60,
+    return AppFloatingModal(
+      maxHeightFactor: 0.72,
       isFixed: true,
       headerBuilder: (context, c, isAr, isDark) => Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (widget.showLayoutToggle) ...[
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 2, 16, 10),
-              child: AppSegmentedPillSelector(
-                icons: const [
-                  Icons.format_list_bulleted_rounded,
-                  Icons.auto_stories_rounded,
-                ],
-                labels: isAr
-                    ? const ['قائمة الآيات', 'مصحف']
-                    : const ['List View', 'Mushaf Layout'],
-                selected: app.isMushafMode ? 1 : 0,
-                c: c,
-                onSelected: (i) {
-                  final enableMushaf = (i == 1);
-                  if (app.isMushafMode != enableMushaf) {
-                    app.setMushafMode(enableMushaf);
-                    setState(() {});
-                  }
-                },
-              ),
-            ),
-          ],
+          AppModalHeader(
+            title: isAr ? 'السور' : 'Surahs',
+            showCloseButton: false,
+            padding: EdgeInsets.zero,
+          ),
+          const SizedBox(height: 10),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
             child: Row(
@@ -352,7 +323,7 @@ class _SurahPickerSheetState extends State<SurahPickerSheet> {
                       color: isDark
                           ? Colors.white.withValues(alpha: 0.05)
                           : Colors.black.withValues(alpha: 0.04),
-                      borderRadius: BorderRadius.circular(AppDesign.rSm + 1),
+                      borderRadius: BorderRadius.circular(6),
                       border: Border.all(
                         color: c.primary.withValues(alpha: isDark ? 0.18 : 0.13),
                         width: 0.9,

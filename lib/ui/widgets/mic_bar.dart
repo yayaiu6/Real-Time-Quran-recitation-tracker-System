@@ -46,8 +46,8 @@ class BottomActionBar extends StatelessWidget {
     return isActive
         ? c.primary.withValues(alpha: isDark ? 0.22 : 0.14)
         : (isDark
-            ? Colors.white.withValues(alpha: 0.055)
-            : Colors.black.withValues(alpha: 0.035));
+            ? Colors.white.withValues(alpha: 0.07)
+            : Colors.black.withValues(alpha: 0.055));
   }
 
   static Color _btnBorder(bool isDark, {bool isActive = false}) {
@@ -55,8 +55,8 @@ class BottomActionBar extends StatelessWidget {
     return isActive
         ? c.primary.withValues(alpha: isDark ? 0.60 : 0.45)
         : (isDark
-            ? Colors.white.withValues(alpha: 0.09)
-            : Colors.black.withValues(alpha: 0.07));
+            ? Colors.white.withValues(alpha: 0.12)
+            : Colors.black.withValues(alpha: 0.10));
   }
 
   static Color _btnFg(bool isDark, {bool isActive = false}) {
@@ -81,9 +81,6 @@ class BottomActionBar extends StatelessWidget {
             final bool isNarrow = maxW < 360.0;
 
             final double dockHeight = isNarrow ? 46.0 : 50.0;
-            // Sits just shy of a full capsule: soft enough to read as a modern
-            // shelf, flat enough that the square keys inside stay concentric.
-            final double dockRadius = dockHeight * 0.44;
             const double hPad = 6.0;
             const double borderW = 1.0;
             const double rightTuck = 4.0;
@@ -118,13 +115,6 @@ class BottomActionBar extends StatelessWidget {
             final double minNormalActionWidth =
                 stdBtnWidth * 2 + gap * 2 + 68.0;
 
-            final Color pillBorder = isRecording
-                ? const Color(0xFFE4576F)
-                    .withValues(alpha: isDark ? 0.45 : 0.35)
-                : (isDark
-                    ? AppDesign.gold500.withValues(alpha: 0.24)
-                    : AppDesign.gold600.withValues(alpha: 0.22));
-
             return Padding(
               padding: EdgeInsets.only(
                 bottom: 10.0 - protrusion,
@@ -140,7 +130,8 @@ class BottomActionBar extends StatelessWidget {
                     clipBehavior: Clip.none,
                     alignment: Alignment.centerRight,
                     children: [
-                      // 1. Rectangular-Pill Back Chassis
+                      // 1. Action keys — no dock/chassis panel behind them, so
+                      // they sit directly on the page surface.
                       AnimatedContainer(
                         duration: const Duration(milliseconds: 200),
                         curve: Curves.easeOutCubic,
@@ -148,33 +139,6 @@ class BottomActionBar extends StatelessWidget {
                         height: dockHeight,
                         margin: const EdgeInsets.only(right: rightTuck),
                         padding: const EdgeInsets.only(left: hPad),
-                        decoration: BoxDecoration(
-                          gradient: AppDesign.glass(
-                            AppState.instance.colors,
-                            isDark,
-                          ),
-                          borderRadius: BorderRadius.circular(dockRadius),
-                          border: Border.all(
-                            color: pillBorder,
-                            width: borderW,
-                          ),
-                          // One contact shadow only. A second coloured blur
-                          // used to double the paint cost on every dock resize
-                          // and added haze without reading as depth.
-                          boxShadow: [
-                            BoxShadow(
-                              color: isRecording
-                                  ? const Color(0xFFE4576F).withValues(
-                                      alpha: isDark ? 0.20 : 0.12,
-                                    )
-                                  : Colors.black.withValues(
-                                      alpha: isDark ? 0.38 : 0.07,
-                                    ),
-                              blurRadius: 14,
-                              offset: const Offset(0, 4),
-                            ),
-                          ],
-                        ),
                         child: Directionality(
                           textDirection: TextDirection.rtl,
                           child: Row(
@@ -369,9 +333,16 @@ class BottomActionBar extends StatelessWidget {
     required double height,
     required bool isDark,
   }) {
-    final List<Color> gradient = isRecording
-        ? const [Color(0xFFF0748A), Color(0xFFB72A4C)]
-        : const [AppDesign.gold200, AppDesign.gold500, AppDesign.gold700];
+    // Solid brass key while idle, deep crimson while recording: one committed
+    // colour per state instead of a gradient chip.
+    final Color fill = isRecording
+        ? const Color(0xFFC2334D)
+        : (isDark ? AppDesign.gold400 : AppDesign.gold500);
+    final Color edge = isRecording
+        ? Colors.white.withValues(alpha: 0.22)
+        : (isDark
+            ? AppDesign.gold200.withValues(alpha: 0.30)
+            : AppDesign.gold800.withValues(alpha: 0.35));
 
     return _TapScale(
       onTap: onMic,
@@ -379,28 +350,9 @@ class BottomActionBar extends StatelessWidget {
         width: width,
         height: height,
         decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(16.0),
-          gradient: LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: gradient,
-          ),
-          border: Border.all(
-            color: Colors.white.withValues(alpha: isDark ? 0.32 : 0.55),
-            width: 1.0,
-          ),
-          boxShadow: [
-            BoxShadow(
-              color: gradient[1].withValues(alpha: isDark ? 0.38 : 0.26),
-              blurRadius: 14,
-              offset: const Offset(0, 4),
-            ),
-            BoxShadow(
-              color: Colors.black.withValues(alpha: isDark ? 0.22 : 0.06),
-              blurRadius: 3,
-              offset: const Offset(0, 1),
-            ),
-          ],
+          borderRadius: BorderRadius.circular(8),
+          color: fill,
+          border: Border.all(color: edge, width: 1.2),
         ),
         alignment: Alignment.center,
         child: isLoadingEngine
@@ -502,7 +454,7 @@ class BottomActionBar extends StatelessWidget {
               height: height,
               decoration: BoxDecoration(
                 color: _btnBg(isDark, isActive: isActive),
-                borderRadius: BorderRadius.circular(13.0),
+                borderRadius: BorderRadius.circular(6),
                 border: Border.all(
                   color: _btnBorder(isDark, isActive: isActive),
                   width: isActive ? 1.2 : 1.0,
@@ -536,7 +488,7 @@ class BottomActionBar extends StatelessWidget {
             padding: EdgeInsets.symmetric(horizontal: isNarrow ? 8.0 : 11.0),
             decoration: BoxDecoration(
               color: _btnBg(isDark),
-              borderRadius: BorderRadius.circular(12.0),
+              borderRadius: BorderRadius.circular(5),
               border: Border.all(color: _btnBorder(isDark), width: 1.0),
             ),
             child: Row(
@@ -786,7 +738,7 @@ class _WaveformPainter extends CustomPainter {
       canvas.drawRRect(
         RRect.fromRectAndRadius(
           Rect.fromLTWH(x, cy - h / 2.0, barW, h),
-          const Radius.circular(1.3),
+          const Radius.circular(2),
         ),
         _paint,
       );
@@ -836,7 +788,6 @@ class _MicHaloState extends State<_MicHalo>
       return const SizedBox.shrink();
     }
     final c = AppState.instance.colors;
-    final isDark = AppState.instance.isDarkMode;
 
     return AnimatedBuilder(
       animation: _controller,
@@ -846,16 +797,8 @@ class _MicHaloState extends State<_MicHalo>
           scale: 1.0 + 0.05 * t,
           child: DecoratedBox(
             decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(18),
-              boxShadow: [
-                BoxShadow(
-                  color: c.red.withValues(
-                    alpha: (isDark ? 0.30 : 0.22) * (0.55 + 0.45 * t),
-                  ),
-                  blurRadius: 22 + 10 * t,
-                  spreadRadius: 1 + 2 * t,
-                ),
-              ],
+              color: c.red.withValues(alpha: 0.08 + 0.10 * t),
+              borderRadius: BorderRadius.circular(6),
             ),
           ),
         );

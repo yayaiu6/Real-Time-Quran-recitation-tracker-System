@@ -52,9 +52,11 @@ class _MushafViewState extends State<MushafView> {
   // Interactive PageController driving train-style horizontal page transitions
   late PageController _pageController;
   bool _isProgrammaticScroll = false;
+  int _programmaticNavEpoch = 0;
 
   void _onScrollEnd() {
     MushafProvider.instance.isPageScrolling.value = false;
+    if (_isProgrammaticScroll) return;
     _settleOnPage(_currentPage);
   }
 
@@ -174,34 +176,7 @@ class _MushafViewState extends State<MushafView> {
       _syncVisuals();
       _notifyUnderlayIfRelevant();
     }
-    if (!oldWidget.isRecording && widget.isRecording) {
-      final active = widget.controller.activeAyah.value;
-      final int targetSurah = widget.controller.recitationCoordinate.$1;
-      if (active == null ||
-          !MushafProvider.instance.isAyahOnPage(
-            pageNumber: _currentPage,
-            surah: targetSurah,
-            ayah: active,
-          )) {
-        final provider = MushafProvider.instance;
-        final first = provider.getFirstAyahOnPage(_currentPage);
-        if (first != null) {
-          provider.isSyncingSurah = true;
-          try {
-            widget.controller.setManualAyah(first.$1, first.$2);
-            AppState.instance.saveLastPosition(first.$1, first.$2);
-          } finally {
-            provider.isSyncingSurah = false;
-          }
-        }
-        if (mounted) {
-          _syncVisuals();
-        }
-      } else {
-        _syncVisuals();
-      }
-      _notifyUnderlayIfRelevant();
-    } else if (oldWidget.isRecording && !widget.isRecording) {
+    if (oldWidget.isRecording != widget.isRecording) {
       _syncVisuals();
       _notifyUnderlayIfRelevant();
     }
@@ -444,11 +419,6 @@ class _MushafViewState extends State<MushafView> {
         ayah: target.$2,
       )) {
         _navigationTargetAyah = null;
-        if (widget.controller.activeAyah.value != target.$2 ||
-            widget.controller.targetSurah != target.$1) {
-          widget.controller.setManualAyah(target.$1, target.$2);
-        }
-        return;
       }
     }
 
@@ -457,9 +427,7 @@ class _MushafViewState extends State<MushafView> {
     // recitation), the page is only the viewport. Swiping away leaves the anchor
     // in place: the active-ayah band and lead word stay bound to it, and the
     // moment the live source's next word lands, the newest event wins and
-    // the view follows it. Clearing here used to orphan the anchor — after
-    // swiping back, no coordinate existed to paint, and the highlight only
-    // reappeared once the reciter's first word re-created it.
+    // the view follows it.
 
     // Preserve any existing selected ayah and save the page position.
     _debouncedSavePosition(pageNum);
@@ -488,6 +456,7 @@ class _MushafViewState extends State<MushafView> {
     final clamped = QuranMetadata.clampPage(page);
     if (clamped == _currentPage && _currentPageObject != null) return;
 
+    final int navEpoch = ++_programmaticNavEpoch;
     _currentPage = clamped;
     if (AppState.instance.currentMushafPage.value != clamped) {
       AppState.instance.currentMushafPage.value = clamped;
@@ -512,10 +481,9 @@ class _MushafViewState extends State<MushafView> {
                 curve: Curves.easeOutCubic,
               )
               .whenComplete(() {
-                if (mounted) {
-                  _isProgrammaticScroll = false;
-                  _settleOnPage(clamped);
-                }
+                if (!mounted || navEpoch != _programmaticNavEpoch) return;
+                _isProgrammaticScroll = false;
+                _settleOnPage(clamped);
               });
           return;
         } else {
@@ -526,11 +494,13 @@ class _MushafViewState extends State<MushafView> {
         }
       }
     }
+    _isProgrammaticScroll = false;
     _settleOnPage(clamped);
   }
 
   void _onPageChangedFromScroll(int index) {
     if (_isProgrammaticScroll) return;
+    _savePositionDebounce?.cancel();
     final targetPage = index + 1;
     if (targetPage == _currentPage) return;
     _currentPage = targetPage;
@@ -712,6 +682,8 @@ class _MushafViewState extends State<MushafView> {
       wordIndex: wordIndex0,
       wordText: w.text,
       controller: widget.controller,
+      initialLeadWord: MushafProvider.instance
+          .getSplitContinuationWord(_currentPage, surah, ayah),
       isRecording: widget.isRecording,
       onAyahTap: _notifyUnderlayIfRelevant,
     );
@@ -719,7 +691,12 @@ class _MushafViewState extends State<MushafView> {
 
   void _onDecorationTap(QvpDecorationInfo dec) {
     if (dec.surah > 0 && dec.ayah > 0) {
-      widget.controller.setManualAyah(dec.surah, dec.ayah);
+      widget.controller.setCoordinate(
+        dec.surah,
+        dec.ayah,
+        leadWord: MushafProvider.instance
+            .getSplitContinuationWord(_currentPage, dec.surah, dec.ayah),
+      );
       _notifyUnderlayIfRelevant(surah: dec.surah, ayah: dec.ayah);
     }
   }
@@ -797,6 +774,11 @@ class _MushafViewState extends State<MushafView> {
                         child: NotificationListener<ScrollNotification>(
                           onNotification: (notification) {
                             if (notification is ScrollStartNotification) {
+                              if (notification.dragDetails != null) {
+                                _isProgrammaticScroll = false;
+                                _programmaticNavEpoch++;
+                                _navigationTargetAyah = null;
+                              }
                               MushafProvider.instance.isPageScrolling.value =
                                   true;
                             } else if (notification is ScrollEndNotification) {
@@ -1066,15 +1048,7 @@ class _PageGutterShadow extends StatelessWidget {
       child: IgnorePointer(
         child: DecoratedBox(
           decoration: BoxDecoration(
-            gradient: LinearGradient(
-              begin: isLeftEdge ? Alignment.centerLeft : Alignment.centerRight,
-              end: isLeftEdge ? Alignment.centerRight : Alignment.centerLeft,
-              colors: [
-                Colors.black.withValues(alpha: 0.07),
-                Colors.black.withValues(alpha: 0.02),
-                Colors.transparent,
-              ],
-            ),
+            color: Colors.black.withValues(alpha: 0.03),
           ),
         ),
       ),

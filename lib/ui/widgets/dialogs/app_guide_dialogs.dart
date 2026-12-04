@@ -38,7 +38,6 @@ class AppGuideDialog extends StatelessWidget {
       maxWidth: 400,
       scrollable: true,
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
-      topTrailing: _GoldCloseButton(onTap: () => Navigator.of(context).pop()),
       title: isAr ? 'دليل الاستخدام' : 'How to Use',
       content: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -48,8 +47,8 @@ class AppGuideDialog extends StatelessWidget {
           Container(
             decoration: BoxDecoration(
               color: isDark ? c.surfaceHigh.withValues(alpha: 0.5) : c.surface,
-              gradient: AppDesign.wash(c, isDark),
-              borderRadius: BorderRadius.circular(AppDesign.rLg),
+              gradient: AppDesign.panel(c, isDark),
+              borderRadius: BorderRadius.circular(6),
               border: Border.all(
                 color: c.primary.withValues(alpha: isDark ? 0.22 : 0.15),
                 width: 1,
@@ -137,7 +136,7 @@ class _GuideRow extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          AppIconBadge(icon: icon, size: 32, radius: 10),
+          AppIconBadge(icon: icon, size: 32, radius: 6),
           const SizedBox(width: 10),
           Expanded(
             child: Column(
@@ -170,46 +169,6 @@ class _GuideRow extends StatelessWidget {
             ),
           ),
         ],
-      ),
-    );
-  }
-}
-
-/// Gold hairline close key — matches the modal header language.
-class _GoldCloseButton extends StatelessWidget {
-  final VoidCallback onTap;
-  const _GoldCloseButton({required this.onTap});
-
-  @override
-  Widget build(BuildContext context) {
-    final c = AppState.instance.colors;
-    final isDark = AppState.instance.isDarkMode;
-    return AppPressable(
-      onTap: onTap,
-      child: Container(
-        width: 30,
-        height: 30,
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          gradient: LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: [
-              c.primary.withValues(alpha: isDark ? 0.20 : 0.12),
-              c.primary.withValues(alpha: isDark ? 0.05 : 0.03),
-            ],
-          ),
-          border: Border.all(
-            color: c.primary.withValues(alpha: isDark ? 0.38 : 0.26),
-            width: 0.9,
-          ),
-        ),
-        alignment: Alignment.center,
-        child: Icon(
-          Icons.close_rounded,
-          size: 15,
-          color: isDark ? AppDesign.gold200 : c.primary,
-        ),
       ),
     );
   }

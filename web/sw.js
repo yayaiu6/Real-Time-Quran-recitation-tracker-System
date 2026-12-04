@@ -32,8 +32,6 @@ const STATIC_PRECACHE = [
   'assets/assets/fonts/Cairo-Medium.ttf',
   'assets/assets/fonts/Cairo-SemiBold.ttf',
   'assets/assets/fonts/Cairo-Bold.ttf',
-  'assets/assets/fonts/HafsSmart_08.ttf',
-  'assets/fonts/HafsSmart_08.ttf',
   'assets/fonts/MaterialIcons-Regular.otf',
   'assets/assets/icon/app_icon.png',
   'assets/packages/qvp_flutter/assets/wasm/qvp_ffi.wasm',

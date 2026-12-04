@@ -135,8 +135,8 @@ class _StepCard extends StatelessWidget {
       width: double.infinity,
       decoration: BoxDecoration(
         color: isDark ? c.surfaceHigh.withValues(alpha: 0.55) : c.surface,
-        gradient: AppDesign.wash(c, isDark),
-        borderRadius: BorderRadius.circular(AppDesign.rMd),
+        gradient: AppDesign.panel(c, isDark),
+        borderRadius: BorderRadius.circular(6),
         border: Border.all(
           color: c.primary.withValues(alpha: isDark ? 0.22 : 0.15),
           width: 1,
@@ -233,8 +233,8 @@ class ModelDownloadDialog extends StatelessWidget {
               width: double.infinity,
               decoration: BoxDecoration(
                 color: isDark ? c.surfaceHigh.withValues(alpha: 0.55) : c.surface,
-                gradient: AppDesign.wash(c, isDark),
-                borderRadius: BorderRadius.circular(AppDesign.rMd),
+                gradient: AppDesign.panel(c, isDark),
+                borderRadius: BorderRadius.circular(6),
                 border: Border.all(
                   color: c.primary.withValues(alpha: isDark ? 0.22 : 0.15),
                   width: 1,
@@ -320,7 +320,7 @@ class _SpecRow extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
       child: Row(
         children: [
-          AppIconBadge(icon: icon, size: 30, radius: 9),
+          AppIconBadge(icon: icon, size: 30, radius: 6),
           const SizedBox(width: 11),
           Expanded(
             child: Text(

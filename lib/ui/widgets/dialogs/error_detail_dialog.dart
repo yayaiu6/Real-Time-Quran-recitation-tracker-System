@@ -45,10 +45,10 @@ class ErrorDetailDialog extends StatelessWidget {
     int? wordIndex,
   }) {
     if (errors.isEmpty) return;
-    showModalBottomSheet(
+    showDialog(
       context: context,
-      backgroundColor: Colors.transparent,
-      isScrollControlled: true,
+      barrierColor: DialogTokens.barrierColor,
+      barrierDismissible: true,
       builder: (_) => ErrorDetailDialog(
         word: word,
         errors: errors,
@@ -61,44 +61,29 @@ class ErrorDetailDialog extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return AppBottomSheet(
+    return AppFloatingModal(
       maxHeightFactor: 0.82,
       headerBuilder: (context, c, isAr, isDark) => Directionality(
         textDirection: TextDirection.rtl,
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(18, 2, 18, 8),
-          child: Row(
-            children: [
-              Container(
-                width: 3,
-                height: 34,
-                margin: const EdgeInsetsDirectional.only(end: 10),
-                decoration: BoxDecoration(
-                  gradient: AppDesign.goldGradient,
-                  borderRadius: BorderRadius.circular(2),
-                ),
+          padding: const EdgeInsets.only(bottom: 8),
+          child: Container(
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+            decoration: BoxDecoration(
+              color: isDark ? c.surfaceHigh : c.surface,
+              borderRadius: BorderRadius.circular(6),
+              border: Border.all(
+                color: isDark
+                    ? Colors.white.withValues(alpha: 0.08)
+                    : Colors.black.withValues(alpha: 0.07),
+                width: 1,
               ),
-              Expanded(
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 14,
-                    vertical: 8,
-                  ),
-                  decoration: BoxDecoration(
-                    gradient: AppDesign.wash(c, isDark),
-                    borderRadius: BorderRadius.circular(AppDesign.rMd),
-                    border: Border.all(
-                      color: c.primary.withValues(alpha: isDark ? 0.28 : 0.20),
-                      width: 1,
-                    ),
-                  ),
-                  child: Align(
-                    alignment: AlignmentDirectional.centerStart,
-                    child: _buildWordDisplay(c),
-                  ),
-                ),
-              ),
-            ],
+            ),
+            child: Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: _buildWordDisplay(c),
+            ),
           ),
         ),
       ),
@@ -341,8 +326,8 @@ class ErrorDetailDialog extends StatelessWidget {
     return Container(
       decoration: BoxDecoration(
         color: cardBackground,
-        gradient: AppDesign.wash(c, isDark),
-        borderRadius: BorderRadius.circular(AppDesign.rLg),
+        gradient: AppDesign.panel(c, isDark),
+        borderRadius: BorderRadius.circular(6),
         border: Border.all(
           color: cardBorderColor,
           width: 1.2,
@@ -359,16 +344,9 @@ class ErrorDetailDialog extends StatelessWidget {
               vertical: isCompact ? 9 : 12,
             ),
             decoration: BoxDecoration(
-              gradient: LinearGradient(
-                begin: AlignmentDirectional.centerStart,
-                end: AlignmentDirectional.centerEnd,
-                colors: [
-                  accent.withValues(alpha: isDark ? 0.16 : 0.11),
-                  accent.withValues(alpha: isDark ? 0.03 : 0.02),
-                ],
-              ),
+              color: accent.withValues(alpha: isDark ? 0.10 : 0.06),
               borderRadius: const BorderRadius.vertical(
-                top: Radius.circular(AppDesign.rLg),
+                top: Radius.circular(6),
               ),
               border: Border(
                 bottom: BorderSide(
@@ -466,7 +444,7 @@ class ErrorDetailDialog extends StatelessWidget {
                       color: isDark
                           ? c.surfaceVariant.withValues(alpha: 0.50)
                           : c.surfaceHigh.withValues(alpha: 0.70),
-                      gradient: AppDesign.wash(c, isDark),
+                      gradient: AppDesign.panel(c, isDark),
                       borderRadius: BorderRadius.circular(AppDesign.rSm),
                       border: Border.all(
                         color: accent.withValues(alpha: 0.20),
@@ -548,7 +526,7 @@ class ErrorDetailDialog extends StatelessWidget {
         color: isDark
             ? c.surfaceVariant.withValues(alpha: 0.45)
             : c.surfaceHigh.withValues(alpha: 0.65),
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(4),
         border: Border.all(
           color: isDark
               ? c.border.withValues(alpha: 0.35)
@@ -595,7 +573,7 @@ class ErrorDetailDialog extends StatelessWidget {
                 ),
                 decoration: BoxDecoration(
                   color: statusColor.withValues(alpha: isDark ? 0.16 : 0.12),
-                  borderRadius: BorderRadius.circular(5),
+                  borderRadius: BorderRadius.circular(2),
                   border: Border.all(
                     color: statusColor.withValues(alpha: isDark ? 0.35 : 0.28),
                     width: 0.8,
@@ -646,7 +624,7 @@ class ErrorDetailDialog extends StatelessWidget {
 
           // Line 3: Progress Track
           ClipRRect(
-            borderRadius: BorderRadius.circular(4),
+            borderRadius: BorderRadius.circular(2),
             child: SizedBox(
               height: isCompact ? 5.5 : 7,
               child: Stack(
@@ -657,7 +635,7 @@ class ErrorDetailDialog extends StatelessWidget {
                       color: isDark
                           ? c.border.withValues(alpha: 0.35)
                           : c.border.withValues(alpha: 0.65),
-                      borderRadius: BorderRadius.circular(4),
+                      borderRadius: BorderRadius.circular(2),
                     ),
                   ),
                   FractionallySizedBox(
@@ -665,13 +643,7 @@ class ErrorDetailDialog extends StatelessWidget {
                     child: Container(
                       decoration: BoxDecoration(
                         color: statusColor,
-                        borderRadius: BorderRadius.circular(4),
-                        boxShadow: [
-                          BoxShadow(
-                            color: statusColor.withValues(alpha: 0.35),
-                            blurRadius: 4,
-                          ),
-                        ],
+                        borderRadius: BorderRadius.circular(2),
                       ),
                     ),
                   ),
@@ -721,7 +693,7 @@ class ErrorDetailDialog extends StatelessWidget {
         color: isDark
             ? c.surfaceVariant.withValues(alpha: 0.45)
             : c.surfaceHigh.withValues(alpha: 0.65),
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(4),
         border: Border.all(
           color: isDark
               ? c.border.withValues(alpha: 0.35)
@@ -803,7 +775,7 @@ class ErrorDetailDialog extends StatelessWidget {
         ),
         decoration: BoxDecoration(
           color: errorRed.withValues(alpha: isDark ? 0.12 : 0.08),
-          borderRadius: BorderRadius.circular(8),
+          borderRadius: BorderRadius.circular(4),
           border: Border.all(
             color: errorRed.withValues(alpha: 0.30),
             width: 1,
@@ -861,7 +833,7 @@ class ErrorDetailDialog extends StatelessWidget {
         ),
         decoration: BoxDecoration(
           color: correctGreen.withValues(alpha: isDark ? 0.12 : 0.08),
-          borderRadius: BorderRadius.circular(8),
+          borderRadius: BorderRadius.circular(4),
           border: Border.all(
             color: correctGreen.withValues(alpha: 0.35),
             width: 1,
@@ -905,7 +877,7 @@ class ErrorDetailDialog extends StatelessWidget {
         color: isDark
             ? c.surfaceVariant.withValues(alpha: 0.40)
             : c.surfaceHigh.withValues(alpha: 0.65),
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(4),
         border: Border.all(
           color: isDark
               ? c.border.withValues(alpha: 0.35)

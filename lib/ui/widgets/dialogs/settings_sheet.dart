@@ -62,9 +62,9 @@ class SettingTile extends StatelessWidget {
         children: [
           Row(
             children: [
-              AppIconBadge(
+                              AppIconBadge(
                 size: 38,
-                radius: 12,
+                radius: 6,
                 child: iconWidget ??
                     (icon != null
                         ? Icon(icon, color: c.primary, size: 20)
@@ -121,7 +121,7 @@ class SettingTile extends StatelessWidget {
       return Material(
         color: Colors.transparent,
         child: InkWell(
-          borderRadius: BorderRadius.circular(16),
+                                    borderRadius: BorderRadius.circular(4),
           onTap: onTap,
           child: content,
         ),
@@ -143,48 +143,54 @@ class SettingsSheet extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return AppBottomSheet(
-      maxHeightFactor: 0.75,
-      extraListenable: AppState.instance.mushafModeNotifier,
-      headerBuilder: (context, c, isAr, isDark) => Padding(
-        padding: const EdgeInsets.fromLTRB(20, 2, 20, 4),
-        child: Container(
-          width: double.infinity,
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-              begin: AlignmentDirectional.centerStart,
-              end: AlignmentDirectional.centerEnd,
-              colors: [
-                c.primary.withValues(alpha: isDark ? 0.18 : 0.10),
-                c.primary.withValues(alpha: isDark ? 0.04 : 0.02),
-              ],
-            ),
-            borderRadius: BorderRadius.circular(AppDesign.rMd - 2),
-            border: Border.all(
-              color: c.primary.withValues(alpha: isDark ? 0.30 : 0.20),
-              width: 0.9,
-            ),
+    return AppFloatingModal(
+      maxHeightFactor: 0.78,
+      headerBuilder: (context, c, isAr, isDark) => Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          AppModalHeader(
+            title: isAr ? 'الإعدادات' : 'Settings',
+            showCloseButton: false,
+            padding: EdgeInsets.zero,
           ),
-          child: Center(
-            child: FittedBox(
-              fit: BoxFit.scaleDown,
-              child: Text(
-                'بفضل الله وبرحمته ربنا تقبل منا إنك أنت السميع العليم',
-                maxLines: 1,
-                softWrap: false,
-                textAlign: TextAlign.center,
-                textDirection: TextDirection.rtl,
-                style: TextStyle(
-                  color: isDark ? AppDesign.gold200 : c.primary,
-                  fontSize: 12.5,
-                  fontWeight: FontWeight.w600,
-                  height: 1.25,
+          Padding(
+            padding: const EdgeInsets.fromLTRB(0, 0, 0, 8),
+            child: Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+              decoration: BoxDecoration(
+                color: isDark
+                    ? Colors.white.withValues(alpha: 0.04)
+                    : Colors.black.withValues(alpha: 0.03),
+                borderRadius: BorderRadius.circular(AppDesign.rMd),
+                border: Border.all(
+                  color: isDark
+                      ? Colors.white.withValues(alpha: 0.08)
+                      : Colors.black.withValues(alpha: 0.06),
+                  width: 0.9,
+                ),
+              ),
+              child: Center(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    'بفضل الله وبرحمته ربنا تقبل منا إنك أنت السميع العليم',
+                    maxLines: 1,
+                    softWrap: false,
+                    textAlign: TextAlign.center,
+                    textDirection: TextDirection.rtl,
+                    style: TextStyle(
+                      color: c.muted,
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w600,
+                      height: 1.25,
+                    ),
+                  ),
                 ),
               ),
             ),
           ),
-        ),
+        ],
       ),
       builder: (context, c, isAr, isDark) {
         final app = AppState.instance;
@@ -193,7 +199,7 @@ class SettingsSheet extends StatelessWidget {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const SizedBox(height: 14),
+              const SizedBox(height: 8),
 
               // ── Application Preferences Card ──
               Padding(
@@ -203,8 +209,8 @@ class SettingsSheet extends StatelessWidget {
                     color: isDark
                         ? Colors.white.withValues(alpha: 0.035)
                         : Colors.white.withValues(alpha: 0.55),
-                    gradient: AppDesign.wash(c, isDark),
-                    borderRadius: BorderRadius.circular(AppDesign.rLg + 2),
+                    gradient: AppDesign.panel(c, isDark),
+                    borderRadius: BorderRadius.circular(6),
                     border: Border.all(
                       color: isDark
                           ? Colors.white.withValues(alpha: 0.08)
@@ -265,14 +271,6 @@ class SettingsSheet extends StatelessWidget {
                           },
                         ),
                       ],
-
-                      // 4. Sliders in reading mode
-                      if (!app.isMushafMode) ...[
-                        SettingDivider(c: c),
-                        FontSliderTile(c: c, app: app, isAr: isAr),
-                        SettingDivider(c: c),
-                        AutoScrollSliderTile(c: c, app: app, isAr: isAr),
-                      ],
                     ],
                   ),
                 ),
@@ -294,7 +292,7 @@ class SettingsSheet extends StatelessWidget {
                       Material(
                         color: Colors.transparent,
                         child: InkWell(
-                          borderRadius: BorderRadius.circular(8),
+                          borderRadius: BorderRadius.circular(4),
                           onTap: () {
                             Navigator.of(context).pop();
                             DialogService.showAppGuide(context);
@@ -340,7 +338,7 @@ class SettingsSheet extends StatelessWidget {
                       Material(
                         color: Colors.transparent,
                         child: InkWell(
-                          borderRadius: BorderRadius.circular(8),
+                          borderRadius: BorderRadius.circular(4),
                           onTap: () async {
                             final prefs =
                                 await SharedPreferences.getInstance();
@@ -400,191 +398,6 @@ class SettingsSheet extends StatelessWidget {
           ),
         );
       },
-    );
-  }
-}
-
-// ══════════════════════════════════════════════════════════════════════════════
-// 3. FONT SIZE & AUTO-SCROLL SLIDERS
-// ══════════════════════════════════════════════════════════════════════════════
-
-class FontSliderTile extends StatefulWidget {
-  final ThemeColors c;
-  final AppState app;
-  final bool isAr;
-
-  const FontSliderTile({
-    super.key,
-    required this.c,
-    required this.app,
-    required this.isAr,
-  });
-
-  @override
-  State<FontSliderTile> createState() => _FontSliderTileState();
-}
-
-class _FontSliderTileState extends State<FontSliderTile> {
-  late double _localSize;
-
-  @override
-  void initState() {
-    super.initState();
-    _localSize = widget.app.fontSize;
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final c = widget.c;
-    final app = widget.app;
-    final isAr = widget.isAr;
-    final isDark = app.isDarkMode;
-
-    return SettingTile(
-      iconWidget: Center(
-        child: Text(
-          'Aa',
-          style: TextStyle(
-            color: c.primary,
-            fontSize: 16,
-            fontWeight: FontWeight.w700,
-            letterSpacing: -0.5,
-          ),
-        ),
-      ),
-      title: isAr ? 'حجم الخط' : 'Font Size',
-      c: c,
-      trailing: Row(
-        children: [
-          Text(
-            'أ',
-            style: TextStyle(
-              fontFamily: 'HafsSmart',
-              color: c.muted,
-              fontSize: 12,
-            ),
-          ),
-          Expanded(
-            child: SliderTheme(
-              data: SliderThemeData(
-                thumbShape: const RoundSliderThumbShape(
-                  enabledThumbRadius: 7,
-                ),
-                overlayShape: const RoundSliderOverlayShape(
-                  overlayRadius: 14,
-                ),
-                trackHeight: 4,
-                activeTrackColor: c.primary,
-                inactiveTrackColor: isDark
-                    ? Colors.white.withValues(alpha: 0.12)
-                    : Colors.black.withValues(alpha: 0.08),
-                thumbColor: c.primary,
-                overlayColor: c.primary.withValues(alpha: 0.18),
-              ),
-              child: Slider(
-                value: _localSize,
-                min: 16.0,
-                max: 42.0,
-                onChanged: (v) {
-                  setState(() => _localSize = v);
-                  app.setFontSize(v);
-                },
-                onChangeEnd: (v) {
-                  app.setFontSize(v, persistImmediately: true);
-                },
-              ),
-            ),
-          ),
-          Text(
-            'أ',
-            style: TextStyle(
-              fontFamily: 'HafsSmart',
-              color: c.muted,
-              fontSize: 22,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class AutoScrollSliderTile extends StatefulWidget {
-  final ThemeColors c;
-  final AppState app;
-  final bool isAr;
-
-  const AutoScrollSliderTile({
-    super.key,
-    required this.c,
-    required this.app,
-    required this.isAr,
-  });
-
-  @override
-  State<AutoScrollSliderTile> createState() => _AutoScrollSliderTileState();
-}
-
-class _AutoScrollSliderTileState extends State<AutoScrollSliderTile> {
-  late double _localSpeed;
-
-  @override
-  void initState() {
-    super.initState();
-    _localSpeed = widget.app.autoScrollSpeed.toDouble();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final c = widget.c;
-    final app = widget.app;
-    final isAr = widget.isAr;
-    final isDark = app.isDarkMode;
-    final labels = AppState.speedLabels;
-
-    return SettingTile(
-      icon: Icons.speed_rounded,
-      title: isAr ? 'سرعة التمرير التلقائي' : 'Auto-Scroll Speed',
-      c: c,
-      trailing: Text(
-        labels[_localSpeed.toInt()],
-        style: TextStyle(
-          color: c.primary,
-          fontSize: 14,
-          fontWeight: FontWeight.bold,
-        ),
-      ),
-      bottom: SliderTheme(
-        data: SliderThemeData(
-          thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 7),
-          overlayShape: const RoundSliderOverlayShape(overlayRadius: 14),
-          trackHeight: 4,
-          activeTrackColor: c.primary,
-          inactiveTrackColor: isDark
-              ? Colors.white.withValues(alpha: 0.12)
-              : Colors.black.withValues(alpha: 0.08),
-          thumbColor: c.primary,
-          overlayColor: c.primary.withValues(alpha: 0.18),
-          tickMarkShape: const RoundSliderTickMarkShape(tickMarkRadius: 2),
-          activeTickMarkColor: Colors.white,
-          inactiveTickMarkColor: isDark
-              ? Colors.white.withValues(alpha: 0.15)
-              : Colors.black.withValues(alpha: 0.12),
-        ),
-        child: Slider(
-          value: _localSpeed,
-          min: 0,
-          max: (labels.length - 1).toDouble(),
-          divisions: labels.length - 1,
-          label: labels[_localSpeed.toInt()],
-          onChanged: (v) {
-            setState(() => _localSpeed = v);
-          },
-          onChangeEnd: (v) {
-            app.setAutoScrollSpeed(v.toInt());
-          },
-        ),
-      ),
     );
   }
 }

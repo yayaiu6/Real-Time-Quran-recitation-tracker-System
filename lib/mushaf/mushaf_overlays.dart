@@ -34,8 +34,8 @@ class MushafOverlays {
   static final Paint _tooltipBorderPaint = Paint()
     ..style = PaintingStyle.stroke
     ..strokeWidth = 0.7;
-  static const Radius _tooltipRadius = Radius.circular(4);
-  static const Radius _highlightCornerRadius = Radius.circular(1.5);
+  static const Radius _tooltipRadius = Radius.circular(2);
+  static const Radius _highlightCornerRadius = Radius.circular(2);
   static const TextStyle _tooltipTextStyle = TextStyle(
     color: AppDesign.ink,
     fontSize: 7,
@@ -438,11 +438,9 @@ class MushafOverlays {
         _tooltipRadius,
       );
 
-      _tooltipBgPaint.shader = LinearGradient(
-        begin: Alignment.topLeft,
-        end: Alignment.bottomRight,
-        colors: [goldColor.withValues(alpha: 0.98), goldColor],
-      ).createShader(bgRect.outerRect);
+      _tooltipBgPaint
+        ..shader = null
+        ..color = goldColor;
       canvas.drawRRect(bgRect, _tooltipBgPaint);
       canvas.drawRRect(bgRect.deflate(0.35), _tooltipBorderPaint);
       textPainter.paint(canvas, Offset(bx, by + 1.0));

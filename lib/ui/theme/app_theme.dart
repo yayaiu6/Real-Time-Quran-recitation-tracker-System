@@ -21,26 +21,26 @@ abstract final class AppDesign {
   // ── Gold ramp (the fingerprint of the app) ───────────────────────────────
   // Slightly desaturated against the first pass: metal, not neon. Peak
   // luminance is capped so large gold fills never glare on an OLED panel.
-  static const Color gold50 = Color(0xFFFDF8EC);
-  static const Color gold100 = Color(0xFFF8EDD3);
-  static const Color gold200 = Color(0xFFF0D69B);
-  static const Color gold300 = Color(0xFFE4BC6B);
-  static const Color gold400 = Color(0xFFD3A24B);
-  static const Color gold500 = Color(0xFFB98A35);
-  static const Color gold600 = Color(0xFFA0711C);
-  static const Color gold700 = Color(0xFF845A12);
-  static const Color gold800 = Color(0xFF65440C);
-  static const Color gold900 = Color(0xFF3F2A08);
-  static const Color ink = Color(0xFF221A0E);
-  static const Color cream = Color(0xFFF7F1E4);
+  static const Color gold50 = Color(0xFFFBF7EE);
+  static const Color gold100 = Color(0xFFF5EEDC);
+  static const Color gold200 = Color(0xFFEDDFBD);
+  static const Color gold300 = Color(0xFFE3CA91);
+  static const Color gold400 = Color(0xFFD6B268);
+  static const Color gold500 = Color(0xFFC49C3E);
+  static const Color gold600 = Color(0xFFA9821F);
+  static const Color gold700 = Color(0xFF8A6914);
+  static const Color gold800 = Color(0xFF644D10);
+  static const Color gold900 = Color(0xFF3A2C08);
+  static const Color ink = Color(0xFF191510);
+  static const Color cream = Color(0xFFF7F6F2);
 
   // ── Shape language ──────────────────────────────────────────────────────
-  static const double rXs = 8.0;
-  static const double rSm = 12.0;
-  static const double rMd = 16.0;
-  static const double rLg = 20.0;
-  static const double rXl = 26.0;
-  static const double rSheet = 30.0;
+  static const double rXs = 4.0;
+  static const double rSm = 6.0;
+  static const double rMd = 8.0;
+  static const double rLg = 10.0;
+  static const double rXl = 12.0;
+  static const double rSheet = 14.0;
   static const double rPill = 999.0;
 
   // ── Motion ──────────────────────────────────────────────────────────────
@@ -53,38 +53,25 @@ abstract final class AppDesign {
   static const Curve spring = Cubic(0.16, 1.0, 0.3, 1.0);
 
   // ── The signature gradients ─────────────────────────────────────────────
-  /// Solid gold used for filled hero elements (mic key, CTA buttons).
+  /// Flat brass fill for hero elements (mic key, CTA buttons). Solid, no
+  /// gradient: one calm colour instead of a diagonal ramp.
   static const LinearGradient goldGradient = LinearGradient(
-    begin: Alignment.topLeft,
-    end: Alignment.bottomRight,
-    colors: [gold200, gold400, gold600],
-    stops: [0.0, 0.48, 1.0],
+    colors: [gold400, gold400],
   );
 
-  /// Deeper gold, used for text and thin accents on light surfaces.
+  /// Deeper flat gold, used for text and thin accents on light surfaces.
   static const LinearGradient goldDeepGradient = LinearGradient(
-    begin: Alignment.topLeft,
-    end: Alignment.bottomRight,
-    colors: [gold500, gold700, gold900],
-    stops: [0.0, 0.55, 1.0],
+    colors: [gold600, gold600],
   );
 
-  /// Diagonal light sweep laid over gold fills.
+  /// Kept for API compatibility; surfaces are flat now (no light sweep).
   static const LinearGradient sheen = LinearGradient(
-    begin: Alignment.topLeft,
-    end: Alignment.bottomRight,
-    colors: [Color(0x40FFFFFF), Color(0x00FFFFFF), Color(0x1AFFFFFF)],
-    stops: [0.0, 0.45, 1.0],
+    colors: [Color(0x00FFFFFF), Color(0x00FFFFFF)],
   );
 
-  /// Quiet ambient wash behind dialogs, sheets and the reading canvas.
+  /// Kept for API compatibility; the ambient glow is gone (flat surfaces).
   static RadialGradient ambient(ThemeColors c, bool isDark) => RadialGradient(
-    center: const Alignment(0.0, -1.05),
-    radius: 1.35,
-    colors: [
-      c.primary.withValues(alpha: isDark ? 0.14 : 0.07),
-      Colors.transparent,
-    ],
+    colors: [Colors.transparent, Colors.transparent],
   );
 
   /// Soft two-corner tint that gives surfaces a lit-from-above feel.
@@ -98,66 +85,43 @@ abstract final class AppDesign {
   /// sheet still reads as air over the page instead of a filled panel.
   static LinearGradient wash(ThemeColors c, bool isDark) {
     final Color base = isDark ? c.surfaceHigh : c.surface;
-    // Light theme lifts with white (a gold lift turns the cream tan and makes
-    // the panel feel heavy); dark theme can only lift with a little gold.
-    final Color lit = Color.alphaBlend(
-      (isDark ? c.primary : Colors.white).withValues(
-        alpha: isDark ? 0.06 : 0.45,
-      ),
-      base,
-    );
-    final Color settled = Color.alphaBlend(
-      c.primary.withValues(alpha: isDark ? 0.02 : 0.025),
-      base,
-    );
-    return LinearGradient(
-      begin: Alignment.topLeft,
-      end: Alignment.bottomRight,
-      colors: [lit, base, settled],
-      stops: const [0.0, 0.55, 1.0],
-    );
+    // Flat: one solid surface colour, no diagonal tint drifting the panel.
+    return LinearGradient(colors: [base, base]);
+  }
+
+  /// Dialog / popup panel fill — flat, quiet, professional.
+  ///
+  /// `wash` is a *diagonal* gradient with a gold-tinted corner: on a big
+  /// dialog the surface colour drifted from corner to corner, so the panel
+  /// looked smudged and the gold tint turned the cream grey-brown. Panels
+  /// stay one calm colour and lift by ~3% only along the vertical, which
+  /// still catches light at the top edge without painting a haze over it.
+  static LinearGradient panel(ThemeColors c, bool isDark) {
+    final Color base = isDark ? c.surfaceHigh : c.surface;
+    // Flat fill: no gradient at all, so panels read as solid surfaces.
+    return LinearGradient(colors: [base, base]);
   }
 
   /// Dock / floating-chrome fill: warm at the top edge, settling to the plain
   /// surface at the bottom. Fully opaque so content never shows through the
   /// bar while animating.
   static LinearGradient glass(ThemeColors c, bool isDark) => LinearGradient(
-    begin: Alignment.topCenter,
-    end: Alignment.bottomCenter,
-    colors: isDark
-        ? [
-            Color.alphaBlend(c.primary.withValues(alpha: 0.12), c.surfaceHigh),
-            c.surfaceHigh,
-            c.surface,
-          ]
-        : [
-            c.surface,
-            Color.alphaBlend(c.primary.withValues(alpha: 0.05), c.surfaceHigh),
-          ],
-    stops: isDark ? const [0.0, 0.45, 1.0] : const [0.0, 1.0],
+    colors: [isDark ? c.surfaceHigh : c.surface, isDark ? c.surfaceHigh : c.surface],
   );
 
   // ── Elevation ───────────────────────────────────────────────────────────
-  static List<BoxShadow> lift(bool isDark, {double blur = 24, double y = 10}) => [
-    BoxShadow(
-      color: Colors.black.withValues(alpha: isDark ? 0.45 : 0.09),
-      blurRadius: blur,
-      offset: Offset(0, y),
-    ),
-  ];
+  /// No elevation: the app is flat. Kept as an API so every call site that
+  /// asked for a shadow simply paints nothing instead of a soft halo.
+  static List<BoxShadow> lift(bool isDark, {double blur = 24, double y = 10}) =>
+      const <BoxShadow>[];
 
   static List<BoxShadow> glow(
     Color color, {
     double alpha = 0.30,
     double blur = 20,
     double spread = 0.0,
-  }) => [
-    BoxShadow(
-      color: color.withValues(alpha: alpha),
-      blurRadius: blur,
-      spreadRadius: spread,
-    ),
-  ];
+  }) =>
+      const <BoxShadow>[];
 
   static BorderSide goldEdge(ThemeColors c, bool isDark, {double alpha = 0.28}) =>
       BorderSide(color: c.primary.withValues(alpha: isDark ? alpha + 0.10 : alpha), width: 1.0);
@@ -251,14 +215,8 @@ class AppHairline extends StatelessWidget {
       width: width,
       margin: margin,
       decoration: BoxDecoration(
-        gradient: LinearGradient(
-          colors: [
-            Colors.transparent,
-            c.primary.withValues(alpha: opacity),
-            Colors.transparent,
-          ],
-          stops: const [0.0, 0.5, 1.0],
-        ),
+        color: c.primary.withValues(alpha: opacity),
+        borderRadius: BorderRadius.circular(2),
       ),
     );
   }
@@ -282,23 +240,11 @@ class AppMetalRule extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = AppState.instance.colors;
-    final isDark = AppState.instance.isDarkMode;
     return Container(
       height: height,
       margin: margin,
       decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: AlignmentDirectional.centerStart,
-          end: AlignmentDirectional.centerEnd,
-          colors: [
-            c.primary.withValues(alpha: 0.08),
-            c.primary.withValues(alpha: opacity * 0.55),
-            AppDesign.gold200.withValues(alpha: isDark ? 0.95 : 0.80),
-            c.primary.withValues(alpha: opacity * 0.45),
-            c.primary.withValues(alpha: 0.06),
-          ],
-          stops: const [0.0, 0.28, 0.5, 0.72, 1.0],
-        ),
+        color: c.primary.withValues(alpha: opacity),
       ),
     );
   }
@@ -346,24 +292,7 @@ class AppAmbient extends StatelessWidget {
   const AppAmbient({super.key, required this.child});
 
   @override
-  Widget build(BuildContext context) {
-    final app = AppState.instance;
-    return Stack(
-      fit: StackFit.passthrough,
-      children: [
-        Positioned.fill(
-          child: IgnorePointer(
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: AppDesign.ambient(app.colors, app.isDarkMode),
-              ),
-            ),
-          ),
-        ),
-        child,
-      ],
-    );
-  }
+  Widget build(BuildContext context) => child;
 }
 
 /// Press feedback with a light haptic tick — used by every tappable control.
@@ -471,11 +400,7 @@ class AppGoldButton extends StatelessWidget {
     final c = AppState.instance.colors;
     final bool enabled = onPressed != null;
     final gradient = destructive
-        ? LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: [c.red.withValues(alpha: 0.92), c.red.withValues(alpha: 0.72)],
-          )
+        ? LinearGradient(colors: [c.red, c.red])
         : AppDesign.goldGradient;
 
     final button = AppPressable(
@@ -490,19 +415,9 @@ class AppGoldButton extends StatelessWidget {
             gradient: gradient,
             borderRadius: BorderRadius.circular(AppDesign.rMd),
             border: Border.all(
-              color: Colors.white.withValues(alpha: 0.28),
+              color: Colors.white.withValues(alpha: 0.14),
               width: 1,
             ),
-            boxShadow: destructive
-                ? AppDesign.glow(c.red, alpha: 0.24, blur: 16)
-                : [
-                    ...AppDesign.glow(AppDesign.gold500, alpha: 0.34, blur: 18),
-                    BoxShadow(
-                      color: Colors.black.withValues(alpha: 0.10),
-                      blurRadius: 8,
-                      offset: const Offset(0, 3),
-                    ),
-                  ],
           ),
           child: Stack(
             alignment: Alignment.center,
@@ -540,14 +455,18 @@ class AppGoldButton extends StatelessWidget {
                     ),
                     const SizedBox(width: 8),
                   ],
-                  Text(
-                    label,
-                    style: TextStyle(
-                      fontFamily: 'cairo',
-                      fontSize: 15,
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: 0.1,
-                      color: destructive ? Colors.white : AppDesign.ink,
+                  Flexible(
+                    child: Text(
+                      label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontFamily: 'cairo',
+                        fontSize: 15,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: 0.1,
+                        color: destructive ? Colors.white : AppDesign.ink,
+                      ),
                     ),
                   ),
                 ],
@@ -613,13 +532,17 @@ class AppQuietButton extends StatelessWidget {
               ),
               const SizedBox(width: 7),
             ],
-            Text(
-              label,
-              style: TextStyle(
-                fontFamily: 'cairo',
-                fontSize: 14,
-                fontWeight: FontWeight.w700,
-                color: destructive ? c.red : c.textSecondary,
+            Flexible(
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontFamily: 'cairo',
+                  fontSize: 14,
+                  fontWeight: FontWeight.w700,
+                  color: destructive ? c.red : c.textSecondary,
+                ),
               ),
             ),
           ],
@@ -656,14 +579,7 @@ class AppIconBadge extends StatelessWidget {
       width: size,
       height: size,
       decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [
-            color.withValues(alpha: isDark ? 0.20 : 0.14),
-            color.withValues(alpha: isDark ? 0.08 : 0.05),
-          ],
-        ),
+        color: color.withValues(alpha: isDark ? 0.12 : 0.08),
         borderRadius: BorderRadius.circular(radius),
         border: Border.all(
           color: color.withValues(alpha: isDark ? 0.34 : 0.24),
@@ -709,16 +625,14 @@ class AppSurfaceCard extends StatelessWidget {
       margin: margin,
       padding: padding,
       decoration: BoxDecoration(
-        color: isDark ? c.surfaceHigh.withValues(alpha: 0.62) : c.surface,
-        gradient: isDark ? AppDesign.wash(c, true) : null,
+        color: isDark ? c.surfaceHigh : c.surface,
         borderRadius: BorderRadius.circular(radius),
         border: Border.all(
           color: isDark
-              ? Colors.white.withValues(alpha: 0.08)
-              : c.border.withValues(alpha: 0.85),
+              ? Colors.white.withValues(alpha: 0.07)
+              : c.border,
           width: 1,
         ),
-        boxShadow: glow ? AppDesign.lift(isDark, blur: 18, y: 6) : null,
       ),
       child: child,
     );
@@ -778,17 +692,10 @@ class AppChip extends StatelessWidget {
         vertical: dense ? 3 : 5,
       ),
       decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [
-            tint.withValues(alpha: isDark ? 0.18 : 0.12),
-            tint.withValues(alpha: isDark ? 0.06 : 0.04),
-          ],
-        ),
-        borderRadius: BorderRadius.circular(AppDesign.rPill),
+        color: tint.withValues(alpha: isDark ? 0.12 : 0.08),
+        borderRadius: BorderRadius.circular(AppDesign.rSm),
         border: Border.all(
-          color: tint.withValues(alpha: isDark ? 0.34 : 0.24),
+          color: tint.withValues(alpha: isDark ? 0.24 : 0.16),
           width: 0.8,
         ),
       ),
@@ -843,9 +750,8 @@ class AppSectionLabel extends StatelessWidget {
             width: 5,
             height: 5,
             decoration: BoxDecoration(
-              gradient: AppDesign.goldGradient,
+              color: c.primary,
               shape: BoxShape.circle,
-              boxShadow: AppDesign.glow(c.primary, alpha: 0.32, blur: 6),
             ),
           ),
           const SizedBox(width: 7),

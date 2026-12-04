@@ -39,15 +39,11 @@ flutter:
   uses-material-design: true
 
   assets:
-    - assets/quran_words.json
     - assets/icon/app_icon.png
     - assets/pages.tar.xz
 
 
   fonts:
-    - family: HafsSmart
-      fonts:
-        - asset: assets/fonts/HafsSmart_08.ttf
     - family: cairo
       fonts:
         - asset: assets/fonts/Cairo-Regular.ttf

@@ -246,6 +246,7 @@ class HighlightingController extends ChangeNotifier {
   void Function(
     int surah,
     int? ayah, {
+    int? leadWord,
     bool preserveOtherSurahStates,
     bool clearTargetSurah,
   })? onCoordinateSelected;
@@ -370,13 +371,17 @@ class HighlightingController extends ChangeNotifier {
 
   // ── Manual Coordinate Selection & Clearing ──
 
-  void setTargetSurah(
-    int surah, {
-    bool preserveOtherSurahStates = false,
-    bool clearTargetSurah = true,
+  /// Atomically updates surah, ayah, and optional lead word in a single commit
+  /// so observers never chase an intermediate `(newSurah, oldAyah)` state.
+  void setCoordinate(
+    int surah,
+    int ayah, {
+    int? leadWord,
+    bool preserveOtherSurahStates = true,
+    bool clearTargetSurah = false,
     bool notifyCoordinator = true,
   }) {
-    if (surah <= 0) return;
+    if (surah <= 0 || ayah <= 0) return;
     _targetSurah = surah;
     if (!preserveOtherSurahStates) {
       _store.clearAllExceptSurah(surah);
@@ -384,33 +389,15 @@ class HighlightingController extends ChangeNotifier {
     if (clearTargetSurah) {
       _store.clearSurah(surah);
     }
-    _leadWordIndex = null;
-    if (notifyCoordinator) {
-      onCoordinateSelected?.call(
-        surah,
-        null,
-        preserveOtherSurahStates: preserveOtherSurahStates,
-        clearTargetSurah: clearTargetSurah,
-      );
-    }
-    _commit();
-  }
-
-  void setManualAyah(
-    int surah,
-    int ayah, {
-    bool notifyCoordinator = true,
-  }) {
-    if (surah <= 0 || ayah <= 0) return;
-    _targetSurah = surah;
     activeAyah.value = ayah;
-    _leadWordIndex = null;
+    _leadWordIndex = leadWord;
     if (notifyCoordinator) {
       onCoordinateSelected?.call(
         surah,
         ayah,
-        preserveOtherSurahStates: true,
-        clearTargetSurah: false,
+        leadWord: leadWord,
+        preserveOtherSurahStates: preserveOtherSurahStates,
+        clearTargetSurah: clearTargetSurah,
       );
     }
     _commit();
@@ -500,10 +487,14 @@ class HighlightingController extends ChangeNotifier {
     bool isRecording = false,
   }) {
     if (activeAyah.value != ayah || targetSurah != surah) return null;
-    if (isRecording) {
-      for (int i = 0; i < totalWords; i++) {
-        if (!isWordRead(ayah, i, surah: surah)) return i;
-      }
+    if (!isRecording || totalWords <= 0) return null;
+    final int start = (_leadWordIndex != null &&
+            _leadWordIndex! >= 0 &&
+            _leadWordIndex! < totalWords)
+        ? _leadWordIndex!
+        : 0;
+    for (int i = start; i < totalWords; i++) {
+      if (!isWordRead(ayah, i, surah: surah)) return i;
     }
     return null;
   }

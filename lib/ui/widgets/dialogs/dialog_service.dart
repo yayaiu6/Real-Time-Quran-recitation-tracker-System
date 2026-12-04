@@ -117,36 +117,15 @@ abstract final class DialogService {
   }
 
   /// Opens the auto-scroll speed selection dialog.
-  static Future<void> showSpeedSelection(
-    BuildContext context, {
-    VoidCallback? onSpeedSelected,
-  }) {
-    return showDialog<void>(
-      context: context,
-      barrierColor: barrierColor,
-      barrierDismissible: true,
-      builder: (ctx) => SpeedSelectionDialog(
-        onSpeedSelected: () {
-          onSpeedSelected?.call();
-          if (Navigator.of(ctx).canPop()) {
-            Navigator.of(ctx).pop();
-          }
-        },
-      ),
-    );
-  }
-
   /// Opens the app settings modal bottom sheet.
   static Future<void> showSettings(
     BuildContext context, {
     TajweedSharing? sharing,
   }) {
-    return showModalBottomSheet<void>(
+    return showDialog<void>(
       context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
       barrierColor: barrierColor,
-      elevation: 0,
+      barrierDismissible: true,
       builder: (_) => SettingsSheet(sharing: sharing),
     );
   }
@@ -161,21 +140,16 @@ abstract final class DialogService {
     BuildContext context, {
     required int current,
     required bool isRecording,
-    bool showLayoutToggle = true,
     required VoidCallback onToggleRecord,
     required void Function(int surah, {int? ayah}) onPick,
   }) {
-    return showModalBottomSheet<void>(
+    return showDialog<void>(
       context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
       barrierColor: barrierColor,
-      elevation: 0,
-      enableDrag: true,
+      barrierDismissible: true,
       builder: (_) => SurahPickerSheet(
         current: current,
         isRecording: isRecording,
-        showLayoutToggle: showLayoutToggle,
         onToggleRecord: onToggleRecord,
         onPick: onPick,
       ),
@@ -186,16 +160,17 @@ abstract final class DialogService {
 /// Centralized Quran User Interaction Service.
 ///
 /// Handles Ayah selection and word clicks (Tajweed error dialog)
-/// across both Mushaf Vector and Verse List views.
+/// in the Mushaf vector view.
 abstract final class QuranInteractionService {
   /// Handles selecting/tapping an Ayah: manual selection, and persisting last position.
   static Future<void> selectAyah({
     required int surah,
     required int ayah,
     required HighlightingController controller,
+    int? leadWord,
     VoidCallback? onTap,
   }) async {
-    controller.setManualAyah(surah, ayah);
+    controller.setCoordinate(surah, ayah, leadWord: leadWord);
     onTap?.call();
   }
 
@@ -207,6 +182,7 @@ abstract final class QuranInteractionService {
     required int wordIndex,
     required String wordText,
     required HighlightingController controller,
+    int? initialLeadWord,
     bool isRecording = false,
     VoidCallback? onWordErrorTap,
     VoidCallback? onAyahTap,
@@ -232,6 +208,7 @@ abstract final class QuranInteractionService {
           surah: surah,
           ayah: ayah,
           controller: controller,
+          leadWord: initialLeadWord,
           onTap: onAyahTap,
         );
         return;
@@ -255,6 +232,7 @@ abstract final class QuranInteractionService {
         surah: surah,
         ayah: ayah,
         controller: controller,
+        leadWord: initialLeadWord,
         onTap: onAyahTap,
       );
     }

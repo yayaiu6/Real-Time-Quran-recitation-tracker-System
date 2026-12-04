@@ -94,6 +94,7 @@ class TarteelRecitationEngine extends RecitationEngine {
   Future<void> prepareTracker({
     int? surah,
     int? ayah,
+    int? wordIndex,
     required TrackerConfig config,
     required bool isTajweed,
   }) async {
@@ -110,11 +111,7 @@ class TarteelRecitationEngine extends RecitationEngine {
         surah > 0) {
       _scorer.updateConfig(config);
       _scorer.setTajweedMode(isTajweed);
-      if (ayah != null && ayah > 0) {
-        _scorer.setTargetAyah(surah, ayah);
-      } else {
-        _scorer.setTargetSurah(surah);
-      }
+      _scorer.setTarget(surah: surah, ayah: ayah, wordIndex: wordIndex);
     }
   }
 
@@ -129,27 +126,9 @@ class TarteelRecitationEngine extends RecitationEngine {
   void flushThenReset() => _sdk.flushThenReset();
 
   @override
-  Future<void> setTargetSurah(
-    int surah, {
-    bool preserveOtherSurahStates = false,
-    bool clearTargetSurah = true,
-  }) async {
-    if (_scorer.isInitialized) _scorer.setTargetSurah(surah);
-  }
-
-  @override
-  void setTargetAyah(int surah, int ayah) {
+  void setTarget({required int surah, int? ayah, int? wordIndex}) {
     if (repository.isLoaded && _scorer.isInitialized) {
-      _scorer.setTargetAyah(surah, ayah);
-    }
-    _sdk.resetBuffer();
-    _scorer.resetBuffer();
-  }
-
-  @override
-  void resumeTracking(int surah, int ayah) {
-    if (repository.isLoaded && _scorer.isInitialized) {
-      _scorer.jumpToWord(repository.getAyahStartGlobalIndex(surah, ayah));
+      _scorer.setTarget(surah: surah, ayah: ayah, wordIndex: wordIndex);
     }
     _sdk.resetBuffer();
     _scorer.resetBuffer();

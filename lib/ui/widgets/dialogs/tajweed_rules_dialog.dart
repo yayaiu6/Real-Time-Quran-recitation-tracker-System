@@ -180,7 +180,7 @@ class _TajweedRulesDialogState extends State<TajweedRulesDialog> {
                 color: isDark
                     ? c.surfaceHigh.withValues(alpha: 0.45)
                     : c.surface,
-                gradient: AppDesign.wash(c, isDark),
+                gradient: AppDesign.panel(c, isDark),
                 borderRadius: BorderRadius.circular(DialogTokens.cardRadius),
                 border: Border.all(
                   color: c.primary.withValues(alpha: isDark ? 0.22 : 0.15),
@@ -233,8 +233,8 @@ class _SelectAllPill extends StatelessWidget {
     final c = AppState.instance.colors;
     final isDark = AppState.instance.isDarkMode;
     final String label = allSelected
-        ? (isAr ? 'إلغاء الكل' : 'None')
-        : (isAr ? 'الكل' : 'All');
+        ? (isAr ? 'إلغاء الكل' : 'Deselect All')
+        : (isAr ? 'الكل' : 'Select All');
 
     return AppPressable(
       onTap: onTap,
@@ -244,11 +244,10 @@ class _SelectAllPill extends StatelessWidget {
         height: 27,
         padding: const EdgeInsets.symmetric(horizontal: 9),
         decoration: BoxDecoration(
-          gradient: allSelected ? AppDesign.goldGradient : null,
           color: allSelected
-              ? null
+              ? AppDesign.gold400
               : c.primary.withValues(alpha: isDark ? 0.12 : 0.07),
-          borderRadius: BorderRadius.circular(AppDesign.rPill),
+          borderRadius: BorderRadius.circular(AppDesign.rSm),
           border: Border.all(
             color: allSelected
                 ? Colors.white.withValues(alpha: 0.32)
@@ -323,15 +322,8 @@ class _RuleTile extends StatelessWidget {
           curve: AppDesign.ease,
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12.5),
           decoration: BoxDecoration(
-            gradient: isSelected
-                ? LinearGradient(
-                    begin: AlignmentDirectional.centerStart,
-                    end: AlignmentDirectional.centerEnd,
-                    colors: [
-                      c.primary.withValues(alpha: isDark ? 0.16 : 0.10),
-                      c.primary.withValues(alpha: 0.01),
-                    ],
-                  )
+            color: isSelected
+                ? c.primary.withValues(alpha: isDark ? 0.10 : 0.06)
                 : null,
           ),
           child: Row(
@@ -348,7 +340,7 @@ class _RuleTile extends StatelessWidget {
                       : (isDark
                           ? Colors.white.withValues(alpha: 0.04)
                           : Colors.black.withValues(alpha: 0.03)),
-                  borderRadius: BorderRadius.circular(6),
+                  borderRadius: BorderRadius.circular(3),
                   border: Border.all(
                     color: isSelected
                         ? Colors.white.withValues(alpha: 0.34)

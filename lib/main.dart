@@ -119,22 +119,16 @@ class QuranApp extends StatelessWidget {
               color: c.surface,
               elevation: 0,
               shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(22),
-                side: BorderSide(
-                  color: c.primary.withValues(alpha: 0.16),
-                  width: 1,
-                ),
+                borderRadius: BorderRadius.circular(10),
+                side: BorderSide(color: c.border, width: 1),
               ),
             ),
             dialogTheme: DialogThemeData(
               backgroundColor: c.surface,
               elevation: 0,
               shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(28),
-                side: BorderSide(
-                  color: c.primary.withValues(alpha: 0.18),
-                  width: 1,
-                ),
+                borderRadius: BorderRadius.circular(12),
+                side: BorderSide(color: c.border, width: 1),
               ),
             ),
             bottomSheetTheme: const BottomSheetThemeData(
@@ -144,7 +138,7 @@ class QuranApp extends StatelessWidget {
               elevation: 0,
             ),
             dividerTheme: DividerThemeData(
-              color: c.primary.withValues(alpha: 0.14),
+              color: c.border,
               thickness: 0.7,
               space: 1,
             ),
@@ -165,25 +159,14 @@ class QuranApp extends StatelessWidget {
 
               appWidget = Scaffold(
                 backgroundColor: isDark
-                    ? const Color(0xFF080705)
-                    : const Color(0xFFEFE7D6),
+                    ? const Color(0xFF060607)
+                    : const Color(0xFFEDECE8),
                 body: Center(
                   child: ConstrainedBox(
                     constraints: const BoxConstraints(maxWidth: 480),
                     child: Container(
                       clipBehavior: Clip.antiAlias,
-                      decoration: BoxDecoration(
-                        color: c.bg,
-                        boxShadow: isWide
-                            ? [
-                                BoxShadow(
-                                  color: Colors.black.withValues(alpha: 0.18),
-                                  blurRadius: 25,
-                                  spreadRadius: 5,
-                                ),
-                              ]
-                            : null,
-                      ),
+                      decoration: BoxDecoration(color: c.bg),
                       child: MediaQuery(
                         data: media.copyWith(
                           size: Size(constrainedWidth, media.size.height),
@@ -389,14 +372,19 @@ class _OrchestratorState extends State<_Orchestrator> {
     _engine.updateConfig(AppState.instance.trackerConfig);
   }
 
-  Future<void> _syncEngineWithController({int? surah}) {
+  Future<void> _syncEngineWithController({
+    int? surah,
+    int? ayah,
+    int? wordIndex,
+  }) {
     final int targetSurah =
         surah ?? (_ctrl?.targetSurah ?? AppState.instance.lastSurah);
     final int targetAyah =
-        _ctrl?.activeAyah.value ?? AppState.instance.lastAyah;
+        ayah ?? (_ctrl?.activeAyah.value ?? AppState.instance.lastAyah);
     return _engine.prepareTracker(
       surah: targetSurah,
       ayah: targetAyah,
+      wordIndex: wordIndex,
       config: AppState.instance.trackerConfig,
       isTajweed: AppState.instance.currentMode == AppMode.tajweed,
     );
@@ -415,15 +403,42 @@ class _OrchestratorState extends State<_Orchestrator> {
         ? _repo.getAyahWordCount(e.surah, e.ayah)
         : 0;
     final bool ayahCompleted = wordCount > 0 && e.wordInAyah >= wordCount - 1;
+    final bool isLastInSurah =
+        QuranMetadata.isLastAyahInSurah(e.surah, e.ayah);
 
     final int prevSurah = _ctrl!.targetSurah;
     final int? prevAyah = _ctrl!.activeAyah.value;
+    final bool isAtOrBeyondCursor = prevAyah == null ||
+        e.surah > prevSurah ||
+        (e.surah == prevSurah && e.ayah >= prevAyah);
+
+    int cursorSurah = e.surah;
+    int cursorAyah = e.ayah;
+    int? leadWord;
+    bool clearLeadWord = false;
+
+    if (ayahCompleted && _isRecording && !isLastInSurah && isAtOrBeyondCursor) {
+      final next = QuranMetadata.getNextAyah(e.surah, e.ayah);
+      if (next != null) {
+        cursorSurah = next.$1;
+        cursorAyah = next.$2;
+        leadWord = 0;
+      }
+    } else if (!ayahCompleted && _isRecording && isAtOrBeyondCursor) {
+      leadWord = e.wordInAyah + 1;
+    } else if (ayahCompleted && isLastInSurah) {
+      clearLeadWord = true;
+    }
 
     _ctrl!.applyPacket(
       HighlightPacket(
         source: HighlightSource.asr,
         surah: e.surah,
         ayah: e.ayah,
+        cursorSurah: isAtOrBeyondCursor ? cursorSurah : null,
+        cursorAyah: isAtOrBeyondCursor ? cursorAyah : null,
+        leadWord: leadWord,
+        clearLeadWord: clearLeadWord,
         words: [
           HighlightWordUpdate(
             wordIndex: e.wordInAyah,
@@ -432,21 +447,22 @@ class _OrchestratorState extends State<_Orchestrator> {
           ),
         ],
         markAyahCompleted: ayahCompleted,
-        updateCoordinate: true,
+        updateCoordinate: isAtOrBeyondCursor,
       ),
     );
 
-    if (e.surah != prevSurah || e.ayah != prevAyah) {
-      AppState.instance.saveLastPosition(e.surah, e.ayah);
+    if (isAtOrBeyondCursor &&
+        (cursorSurah != prevSurah || cursorAyah != prevAyah)) {
+      AppState.instance.saveLastPosition(cursorSurah, cursorAyah);
     }
 
     if (ayahCompleted &&
         _isRecording &&
-        QuranMetadata.isLastAyahInSurah(e.surah, e.ayah) &&
+        isLastInSurah &&
         e.surah < QuranMetadata.maxSurah &&
         _lastAdvancedSurah != e.surah) {
       _lastAdvancedSurah = e.surah;
-      unawaited(_advanceToNextSurah(e.surah + 1));
+      _advanceToNextSurah(e.surah + 1);
     }
   }
 
@@ -463,24 +479,19 @@ class _OrchestratorState extends State<_Orchestrator> {
     );
   }
 
-  Future<void> _advanceToNextSurah(int nextSurah) async {
+  void _advanceToNextSurah(int nextSurah) {
     if (!mounted || _ctrl == null || !_isRecording) return;
     if (!QuranMetadata.isValidSurah(nextSurah)) return;
 
-    await _engine.setTargetSurah(
+    _engine.setTarget(surah: nextSurah, ayah: 1);
+    _ctrl!.setCoordinate(
       nextSurah,
-      preserveOtherSurahStates: true,
-      clearTargetSurah: false,
-    );
-    _engine.setTargetAyah(nextSurah, 1);
-
-    _ctrl!.setTargetSurah(
-      nextSurah,
+      1,
+      leadWord: 0,
       preserveOtherSurahStates: true,
       clearTargetSurah: false,
       notifyCoordinator: false,
     );
-    _ctrl!.setManualAyah(nextSurah, 1, notifyCoordinator: false);
     MushafProvider.instance.syncPositionAndPage(nextSurah, 1);
   }
 
@@ -530,21 +541,14 @@ class _OrchestratorState extends State<_Orchestrator> {
           (
             surah,
             ayah, {
+            int? leadWord,
             bool preserveOtherSurahStates = false,
             bool clearTargetSurah = true,
           }) {
-            unawaited(
-              _engine
-                  .setTargetSurah(
-                    surah,
-                    preserveOtherSurahStates: preserveOtherSurahStates,
-                    clearTargetSurah: clearTargetSurah,
-                  )
-                  .then((_) {
-                    if (ayah != null) {
-                      _engine.setTargetAyah(surah, ayah);
-                    }
-                  }),
+            _engine.setTarget(
+              surah: surah,
+              ayah: ayah ?? 1,
+              wordIndex: leadWord,
             );
             AppState.instance.saveLastPosition(surah, ayah ?? 1);
           };
@@ -602,7 +606,7 @@ class _OrchestratorState extends State<_Orchestrator> {
     return accepted;
   }
 
-  Future<bool> _ensureEngineReady() async {
+  Future<bool> _ensureEngineReady({bool syncWithController = true}) async {
     bool startedDownloadProgress = false;
     void handleDownloadProgress(int done, int total) {
       if (done <= 0 && total <= 0) return;
@@ -657,10 +661,12 @@ class _OrchestratorState extends State<_Orchestrator> {
       }
     }
 
-    final int targetSurah = (_ctrl?.targetSurah ?? 0) > 0
-        ? _ctrl!.targetSurah
-        : AppState.instance.lastSurah;
-    await _syncEngineWithController(surah: targetSurah);
+    if (syncWithController) {
+      final int targetSurah = (_ctrl?.targetSurah ?? 0) > 0
+          ? _ctrl!.targetSurah
+          : AppState.instance.lastSurah;
+      await _syncEngineWithController(surah: targetSurah);
+    }
     return _engine.isInitialized;
   }
 
@@ -755,8 +761,8 @@ class _OrchestratorState extends State<_Orchestrator> {
           return;
         }
 
-        // Ensure engine is ready
-        if (!await _ensureEngineReady()) {
+        // Ensure engine is ready before targeting the resolved coordinate.
+        if (!await _ensureEngineReady(syncWithController: false)) {
           _isToggling = false;
           return;
         }
@@ -776,50 +782,39 @@ class _OrchestratorState extends State<_Orchestrator> {
           int selectedAyah = (activeAyah != null && activeAyah > 0)
               ? activeAyah
               : AppState.instance.lastAyah;
+          int? selectedWord;
 
-          if (AppState.instance.isMushafMode) {
-            if (activeAyah == null ||
-                !MushafProvider.instance.isAyahOnPage(
-                  pageNumber: currentPage,
-                  surah: selectedSurah,
-                  ayah: activeAyah,
-                )) {
-              final firstOnPage = MushafProvider.instance.getFirstAyahOnPage(
-                currentPage,
-              );
-              if (firstOnPage != null) {
-                selectedSurah = firstOnPage.$1;
-                selectedAyah = firstOnPage.$2;
-              } else {
-                selectedAyah = 1;
-              }
-            } else {
-              selectedAyah = activeAyah;
-            }
+          final resolved = MushafProvider.instance.resolveCoordinateForPage(
+            currentPage,
+            currentSurah: selectedSurah,
+            currentAyah: activeAyah,
+          );
+          if (resolved != null) {
+            selectedSurah = resolved.surah;
+            selectedAyah = resolved.ayah;
+            selectedWord = resolved.leadWord;
           } else {
-            // In Verse List mode:
-            // Verses are chosen manually in the active surah. Do not reset to first ayah of Mushaf page!
-            selectedSurah = QuranMetadata.isValidSurah(_ctrl!.targetSurah)
-                ? _ctrl!.targetSurah
-                : AppState.instance.lastSurah;
-            selectedAyah = (activeAyah != null && activeAyah > 0)
-                ? activeAyah
-                : (AppState.instance.lastAyah > 0
-                      ? AppState.instance.lastAyah
-                      : 1);
+            selectedAyah = 1;
           }
 
-          if (_ctrl!.targetSurah != selectedSurah) {
-            _ctrl!.setTargetSurah(
-              selectedSurah,
-              preserveOtherSurahStates: true,
-              clearTargetSurah: false,
-            );
-          }
-          _ctrl!.setManualAyah(selectedSurah, selectedAyah);
+          await _syncEngineWithController(
+            surah: selectedSurah,
+            ayah: selectedAyah,
+            wordIndex: selectedWord,
+          );
+
+          _ctrl!.setCoordinate(
+            selectedSurah,
+            selectedAyah,
+            leadWord: selectedWord,
+            preserveOtherSurahStates: true,
+            clearTargetSurah: false,
+            notifyCoordinator: false,
+          );
           MushafProvider.instance.syncPositionAndPage(
             selectedSurah,
             selectedAyah,
+            preferredPage: currentPage,
           );
 
           // Only clear highlighting when the reciter presses the record button:
@@ -828,10 +823,7 @@ class _OrchestratorState extends State<_Orchestrator> {
           _ctrl!.clearHighlightsForwardFrom(selectedSurah, selectedAyah);
 
           _lastAdvancedSurah = null;
-
-          _ctrl!.globalRevision.value++;
-
-          _engine.resumeTracking(selectedSurah, selectedAyah);
+          _engine.finalize();
           if (mounted) setState(() => _isRecording = true);
           await _startAudioRecordingStream();
         }
@@ -964,18 +956,18 @@ class _OrchestratorState extends State<_Orchestrator> {
       target ??= await _engine.stopSearch(_voiceSearchAsrText);
       _engine.clearSearch();
       if (target != null && _ctrl != null) {
-        _ctrl!.setTargetSurah(
+        _ctrl!.setCoordinate(
           target.surah,
+          target.ayah,
           preserveOtherSurahStates: true,
           clearTargetSurah: false,
         );
-        _ctrl!.setManualAyah(target.surah, target.ayah);
         MushafProvider.instance.syncPositionAndPage(target.surah, target.ayah);
       } else {
         // Fallback: resume previous state if no Ayah was found
-        _engine.resumeTracking(
-          _ctrl?.targetSurah ?? AppState.instance.lastSurah,
-          _ctrl?.activeAyah.value ?? AppState.instance.lastAyah,
+        _engine.setTarget(
+          surah: _ctrl?.targetSurah ?? AppState.instance.lastSurah,
+          ayah: _ctrl?.activeAyah.value ?? AppState.instance.lastAyah,
         );
 
         AppState.instance.showAyahNotFoundBanner();
@@ -1068,7 +1060,6 @@ class _OrchestratorState extends State<_Orchestrator> {
     if (_isInit) return _loadingScreen();
     return TrackingScreen(
       controller: _ctrl!,
-      repository: _repo,
       sharing: _engine.sharing,
       isRecording: _isRecording,
       isLoadingEngine: _isEngineLoading,
@@ -1082,10 +1073,6 @@ class _OrchestratorState extends State<_Orchestrator> {
       onVoiceSearchHoldChanged: _onVoiceSearchHoldChanged,
       onSelectVoiceCandidate: (surah, ayah) {
         _stopVoiceSearch(precalculatedTarget: (surah: surah, ayah: ayah));
-      },
-      onClearBuffer: () {
-        _engine.resetBuffer();
-        _audio.clearBuffer();
       },
     );
   }

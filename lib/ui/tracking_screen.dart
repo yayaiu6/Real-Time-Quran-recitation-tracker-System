@@ -11,13 +11,11 @@ import '../core/app_state.dart';
 import 'theme/app_theme.dart';
 import 'widgets/mic_bar.dart';
 import '../mushaf/mushaf_view.dart';
-import '../verse_list/verse_list_view.dart';
 
 /// Main interactive screen for real-time recitation tracking and reading.
-/// Supports high-performance vector Mushaf and dedicated Verse List modes.
+/// Renders the high-performance vector Mushaf.
 class TrackingScreen extends StatefulWidget {
   final HighlightingController controller;
-  final QuranRepository repository;
   final TajweedSharing? sharing;
   final bool isRecording;
   final bool isVoiceSearching;
@@ -30,12 +28,10 @@ class TrackingScreen extends StatefulWidget {
   final ValueListenable<VoiceSearchResult?>? voiceSearchResultNotifier;
   final void Function(int surah, int ayah)? onSelectVoiceCandidate;
   final ValueChanged<bool>? onVoiceSearchHoldChanged;
-  final VoidCallback onClearBuffer;
 
   const TrackingScreen({
     super.key,
     required this.controller,
-    required this.repository,
     this.sharing,
     required this.isRecording,
     required this.isVoiceSearching,
@@ -48,7 +44,6 @@ class TrackingScreen extends StatefulWidget {
     required this.onVoiceSearchToggle,
     this.isLoadingEngine = false,
     this.isVoiceSearchLoading,
-    required this.onClearBuffer,
   });
 
   @override
@@ -58,9 +53,6 @@ class TrackingScreen extends StatefulWidget {
 class _TrackingScreenState extends State<TrackingScreen>
     with TickerProviderStateMixin, WidgetsBindingObserver {
   final ValueNotifier<String> _voiceSearchNotifier = ValueNotifier('');
-  final GlobalKey<VerseListViewState> _verseListKey =
-      GlobalKey<VerseListViewState>();
-  final ValueNotifier<bool> _isAutoScrolling = ValueNotifier<bool>(false);
   late final ValueNotifier<int> _surahNotifier;
 
   AppBannerInfo? _lastBanner;
@@ -77,7 +69,6 @@ class _TrackingScreenState extends State<TrackingScreen>
     _screenThemeLanguageListenable = Listenable.merge([
       app.themeNotifier,
       app.languageNotifier,
-      app.mushafModeNotifier,
     ]);
     _bottomBarListenable = Listenable.merge([
       app.themeNotifier,
@@ -92,7 +83,6 @@ class _TrackingScreenState extends State<TrackingScreen>
     }
     widget.controller.addListener(_onControllerUpdate);
     widget.controller.activeAyah.addListener(_onActiveAyahChanged);
-    AppState.instance.mushafModeNotifier.addListener(_onMushafModeChanged);
     AppState.instance.currentMushafPage.addListener(_onMushafPageChanged);
   }
 
@@ -133,10 +123,8 @@ class _TrackingScreenState extends State<TrackingScreen>
     }
     widget.controller.removeListener(_onControllerUpdate);
     widget.controller.activeAyah.removeListener(_onActiveAyahChanged);
-    AppState.instance.mushafModeNotifier.removeListener(_onMushafModeChanged);
     AppState.instance.currentMushafPage.removeListener(_onMushafPageChanged);
     _voiceSearchNotifier.dispose();
-    _isAutoScrolling.dispose();
     _surahNotifier.dispose();
     super.dispose();
   }
@@ -206,62 +194,32 @@ class _TrackingScreenState extends State<TrackingScreen>
     }
   }
 
-  void _onMushafModeChanged() {
-    _isAutoScrolling.value = false;
-    final bool isMushaf = AppState.instance.isMushafMode;
-    if (isMushaf) {
-      final int currentSurah = widget.controller.targetSurah;
-      final int currentAyah =
-          widget.controller.activeAyah.value ?? AppState.instance.lastAyah;
-      final mappedPage =
-          MushafProvider.instance.getPageForAyah(currentSurah, currentAyah) ??
-              MushafProvider.instance.getPageForAyah(currentSurah, 1);
-      if (mappedPage != null) {
-        AppState.instance.saveMushafPage(mappedPage);
-      }
-    } else {
-      final int targetSurah = _effectiveSurah;
-      if (widget.controller.targetSurah != targetSurah) {
-        widget.controller.setTargetSurah(
-          targetSurah,
-          preserveOtherSurahStates: true,
-          clearTargetSurah: false,
-        );
-      }
-    }
-    _surahNotifier.value = _effectiveSurah;
-  }
-
   void _onMushafPageChanged() {
-    if (AppState.instance.isMushafMode) {
-      final newSurah = _effectiveSurah;
-      if (_surahNotifier.value != newSurah) {
-        _surahNotifier.value = newSurah;
-      }
+    final newSurah = _effectiveSurah;
+    if (_surahNotifier.value != newSurah) {
+      _surahNotifier.value = newSurah;
     }
   }
 
   int get _effectiveSurah {
-    if (AppState.instance.isMushafMode) {
-      final page = AppState.instance.currentMushafPage.value;
-      final activeAyah = widget.controller.activeAyah.value;
-      final activeSurah = widget.controller.targetSurah;
-      if (activeAyah != null &&
-          MushafProvider.instance.isAyahOnPage(
-            pageNumber: page,
-            surah: activeSurah,
-            ayah: activeAyah,
-          )) {
-        return activeSurah;
-      }
-      final dominant = MushafProvider.instance.getDominantSurahOnPage(page);
-      if (dominant != null) {
-        return dominant;
-      }
-      final first = MushafProvider.instance.getFirstAyahOnPage(page);
-      if (first != null) {
-        return first.$1;
-      }
+    final page = AppState.instance.currentMushafPage.value;
+    final activeAyah = widget.controller.activeAyah.value;
+    final activeSurah = widget.controller.targetSurah;
+    if (activeAyah != null &&
+        MushafProvider.instance.isAyahOnPage(
+          pageNumber: page,
+          surah: activeSurah,
+          ayah: activeAyah,
+        )) {
+      return activeSurah;
+    }
+    final dominant = MushafProvider.instance.getDominantSurahOnPage(page);
+    if (dominant != null) {
+      return dominant;
+    }
+    final first = MushafProvider.instance.getFirstWordOnPage(page);
+    if (first != null) {
+      return first.surah;
     }
     return widget.controller.targetSurah;
   }
@@ -282,12 +240,12 @@ class _TrackingScreenState extends State<TrackingScreen>
           if (!mounted) return;
 
           final targetAyah = ayah ?? 1;
-          widget.controller.setTargetSurah(
+          widget.controller.setCoordinate(
             n,
+            targetAyah,
             preserveOtherSurahStates: true,
             clearTargetSurah: false,
           );
-          widget.controller.setManualAyah(n, targetAyah);
           MushafProvider.instance.syncPositionAndPage(n, targetAyah);
 
           setState(() {
@@ -301,18 +259,9 @@ class _TrackingScreenState extends State<TrackingScreen>
     DialogService.showSettings(context, sharing: widget.sharing);
   }
 
-  void _showSpeedSelectionDialog() {
-    DialogService.showSpeedSelection(
-      context,
-      onSpeedSelected: () => AppState.instance.setHasChosenAutoScrollSpeed(true),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     final bottom = MediaQuery.paddingOf(context).bottom;
-    final safeLeft = MediaQuery.paddingOf(context).left;
-    final double pageLabelLeft = safeLeft + 16.0;
     final app = AppState.instance;
 
     return ListenableBuilder(
@@ -325,104 +274,68 @@ class _TrackingScreenState extends State<TrackingScreen>
           child: Scaffold(
             resizeToAvoidBottomInset: false,
             backgroundColor: c.bg,
-            body: ValueListenableBuilder<bool>(
-              valueListenable: _isAutoScrolling,
-              child: Positioned.fill(child: _buildVerseContent(c, app)),
-              builder: (context, isAutoScrolling, verseContentChild) {
-                return Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    // Main Verse Content (Mushaf View or Verse List View - preserved across auto-scroll toggles)
-                    if (verseContentChild != null) verseContentChild,
+            body: Stack(
+              fit: StackFit.expand,
+              children: [
+                _buildVerseContent(app),
 
-                    // Bottom Action Bar (Unified Glassmorphic Command Dock)
-                    // Disappears during auto-scroll for zero-distraction teleprompter reading!
-                    AnimatedPositioned(
-                      duration: const Duration(milliseconds: 280),
-                      curve: Curves.easeOutCubic,
-                      bottom: (!app.isMushafMode && isAutoScrolling) ? -90.0 : 0,
-                      left: 0,
-                      right: 0,
-                      child: AnimatedOpacity(
-                        duration: const Duration(milliseconds: 220),
-                        opacity: (!app.isMushafMode && isAutoScrolling) ? 0.0 : 1.0,
-                        child: IgnorePointer(
-                          ignoring: !app.isMushafMode && isAutoScrolling,
-                          child: AnimatedBuilder(
-                            animation: _bottomBarListenable,
-                            builder: (context, _) {
-                              final effectiveSurah = _effectiveSurah;
-                              final surahName =
-                                  _getSurahName(effectiveSurah, app.isArabic);
+                // Bottom Action Bar (Unified Glassmorphic Command Dock)
+                Positioned(
+                  left: 0,
+                  right: 0,
+                  bottom: 0,
+                  child: AnimatedBuilder(
+                    animation: _bottomBarListenable,
+                    builder: (context, _) {
+                      final effectiveSurah = _effectiveSurah;
+                      final surahName =
+                          _getSurahName(effectiveSurah, app.isArabic);
 
-                              return BottomActionBar(
-                                key: const ValueKey('unified_dock_bar'),
-                                isRecording: widget.isRecording,
-                                isLoadingEngine: widget.isLoadingEngine,
-                                c: c,
-                                isVoiceSearching: widget.isVoiceSearching,
-                                onVoiceSearchToggle: widget.onVoiceSearchToggle,
-                                onMic: () {
-                                  app.dismissBanner();
-                                  if (widget.isVoiceSearching) {
-                                    widget.onVoiceSearchToggle();
-                                  } else {
-                                    widget.onToggleRecord();
-                                  }
-                                },
-                                isBlur: app.isBlurMode,
-                                onToggleBlur: () {
-                                  app.toggleBlurMode();
-                                  if (app.isBlurMode) {
-                                    app.showBlurBanner(true);
-                                  } else {
-                                    app.dismissBanner();
-                                  }
-                                },
-                                isTajweed: app.currentMode == AppMode.tajweed,
-                                onToggleTajweed: () {
-                                  DialogService.showTajweedSettings(context);
-                                },
-                                surahName: surahName,
-                                onSurahTap: _showSurahPicker,
-                                onSettingsTap: () {
-                                  _showSettingsDialog();
-                                },
-                              );
-                            },
-                          ),
-                        ),
-                      ),
-                    ),
+                      return BottomActionBar(
+                        key: const ValueKey('unified_dock_bar'),
+                        isRecording: widget.isRecording,
+                        isLoadingEngine: widget.isLoadingEngine,
+                        c: c,
+                        isVoiceSearching: widget.isVoiceSearching,
+                        onVoiceSearchToggle: widget.onVoiceSearchToggle,
+                        onMic: () {
+                          app.dismissBanner();
+                          if (widget.isVoiceSearching) {
+                            widget.onVoiceSearchToggle();
+                          } else {
+                            widget.onToggleRecord();
+                          }
+                        },
+                        isBlur: app.isBlurMode,
+                        onToggleBlur: () {
+                          app.toggleBlurMode();
+                          if (app.isBlurMode) {
+                            app.showBlurBanner(true);
+                          } else {
+                            app.dismissBanner();
+                          }
+                        },
+                        isTajweed: app.currentMode == AppMode.tajweed,
+                        onToggleTajweed: () {
+                          DialogService.showTajweedSettings(context);
+                        },
+                        surahName: surahName,
+                        onSurahTap: _showSurahPicker,
+                        onSettingsTap: () {
+                          _showSettingsDialog();
+                        },
+                      );
+                    },
+                  ),
+                ),
 
-                    // Auto-Scroll / Pause button in Verse List mode (occupies the exact spot as Page Number in Mushaf layout)
-                    if (!app.isMushafMode && !widget.isRecording && !widget.isVoiceSearching)
-                      AnimatedPositioned(
-                        duration: const Duration(milliseconds: 280),
-                        curve: Curves.easeOutCubic,
-                        left: pageLabelLeft - 13.0,
-                        bottom: isAutoScrolling ? (bottom + 18.0 - 13.0) : (bottom + 60.0 - 13.0),
-                        child: _AutoScrollFloatingButton(
-                          isAutoScrolling: isAutoScrolling,
-                          c: c,
-                          app: app,
-                          onTap: () {
-                            _verseListKey.currentState?.toggleAutoScroll();
-                          },
-                          onLongPress: _showSpeedSelectionDialog,
-                        ),
-                      ),
-
-                    // Modern Floating Slide-Up Banner (Scoped listener prevents full screen rebuilds)
-                    ValueListenableBuilder<AppBannerInfo?>(
-                      valueListenable: app.bannerNotifier,
-                      builder: (context, activeBanner, _) =>
-                          _buildModernBottomBanner(c, app, bottom, activeBanner),
-                    ),
-
-                  ],
-                );
-              },
+                // Modern Floating Slide-Up Banner (Scoped listener prevents full screen rebuilds)
+                ValueListenableBuilder<AppBannerInfo?>(
+                  valueListenable: app.bannerNotifier,
+                  builder: (context, activeBanner, _) =>
+                      _buildModernBottomBanner(c, app, bottom, activeBanner),
+                ),
+              ],
             ),
           ),
         );
@@ -491,24 +404,12 @@ class _TrackingScreenState extends State<TrackingScreen>
                   decoration: BoxDecoration(
                     color: isDark ? c.surfaceHigh : c.surface,
                     gradient: AppDesign.wash(c, isDark),
-                    borderRadius: BorderRadius.circular(AppDesign.rMd + 2),
+                    borderRadius: BorderRadius.circular(AppDesign.rMd),
                     border: Border.all(
                       color: accentColor.withValues(alpha: isDark ? 0.38 : 0.30),
                       width: 1.1,
                     ),
-                    boxShadow: [
-                      BoxShadow(
-                        color:
-                            Colors.black.withValues(alpha: isDark ? 0.35 : 0.08),
-                        blurRadius: 18,
-                        offset: const Offset(0, -4),
-                      ),
-                      ...AppDesign.glow(
-                        accentColor,
-                        alpha: isDark ? 0.14 : 0.08,
-                        blur: 20,
-                      ),
-                    ],
+                    boxShadow: const <BoxShadow>[],
                   ),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
@@ -519,7 +420,7 @@ class _TrackingScreenState extends State<TrackingScreen>
                         decoration: BoxDecoration(
                           color:
                               accentColor.withValues(alpha: isDark ? 0.20 : 0.12),
-                          borderRadius: BorderRadius.circular(9),
+                          borderRadius: BorderRadius.circular(4),
                           border: Border.all(
                             color: accentColor.withValues(
                                 alpha: isDark ? 0.42 : 0.32),
@@ -559,129 +460,12 @@ class _TrackingScreenState extends State<TrackingScreen>
     );
   }
 
-  Widget _buildVerseContent(ThemeColors c, AppState app) {
-    if (app.isMushafMode) {
-      return MushafView(
-        key: const ValueKey('mushaf_view_main'),
-        controller: widget.controller,
-        isRecording: widget.isRecording,
-        showBottomPageNumber: true,
-      );
-    }
-
-    return RepaintBoundary(
-      key: const ValueKey('verse_list_boundary'),
-      child: VerseListView(
-        key: _verseListKey,
-        controller: widget.controller,
-        repository: widget.repository,
-        isRecording: widget.isRecording,
-        onToggleRecord: widget.onToggleRecord,
-        onFinalizeEngine: widget.onClearBuffer,
-        onAutoScrollChanged: (scrolling) {
-          _isAutoScrolling.value = scrolling;
-        },
-      ),
-    );
-  }
-}
-
-/// Floating tactical button occupying the exact spot where the Mushaf page number sits.
-/// - In idle state: displays speed label (e.g. 1.0x) with scroll chevron; tap starts scroll, hold sets speed.
-/// - During auto-scroll: transforms smoothly into a Pause button; tap stops auto-scroll.
-class _AutoScrollFloatingButton extends StatefulWidget {
-  final bool isAutoScrolling;
-  final ThemeColors c;
-  final AppState app;
-  final VoidCallback onTap;
-  final VoidCallback onLongPress;
-
-  const _AutoScrollFloatingButton({
-    required this.isAutoScrolling,
-    required this.c,
-    required this.app,
-    required this.onTap,
-    required this.onLongPress,
-  });
-
-  @override
-  State<_AutoScrollFloatingButton> createState() =>
-      _AutoScrollFloatingButtonState();
-}
-
-class _AutoScrollFloatingButtonState extends State<_AutoScrollFloatingButton> {
-  bool _isDown = false;
-
-  @override
-  Widget build(BuildContext context) {
-    final isDark = widget.app.isDarkMode;
-    final isScroll = widget.isAutoScrolling;
-
-    // Matches the styling and color semantics of the mic bar action buttons
-    final Color accent = widget.c.primary;
-    final Color bgColor = isScroll
-        ? accent.withValues(alpha: isDark ? 0.22 : 0.14)
-        : (isDark
-            ? Colors.white.withValues(alpha: 0.055)
-            : Colors.black.withValues(alpha: 0.035));
-
-    final Color borderColor = isScroll
-        ? accent.withValues(alpha: isDark ? 0.60 : 0.45)
-        : (isDark
-            ? Colors.white.withValues(alpha: 0.09)
-            : Colors.black.withValues(alpha: 0.07));
-
-    final Color iconColor = isScroll
-        ? (isDark ? AppDesign.gold200 : accent)
-        : (isDark ? AppDesign.gold100 : AppDesign.ink);
-
-    return GestureDetector(
-      onTapDown: (_) => setState(() => _isDown = true),
-      onTapUp: (_) => setState(() => _isDown = false),
-      onTapCancel: () => setState(() => _isDown = false),
-      onTap: () {
-        widget.onTap();
-      },
-      onLongPress: () {
-        widget.onLongPress();
-      },
-      behavior: HitTestBehavior.opaque,
-      child: Container(
-        width: 56,
-        height: 56,
-        color: Colors.transparent,
-        alignment: Alignment.center,
-        child: AnimatedScale(
-          scale: _isDown ? 0.90 : 1.0,
-          duration: const Duration(milliseconds: 100),
-          curve: Curves.easeOutCubic,
-          child: AnimatedContainer(
-            duration: AppDesign.base,
-            curve: AppDesign.ease,
-            width: 34,
-            height: 34,
-            decoration: BoxDecoration(
-              color: bgColor,
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(
-                color: borderColor,
-                width: isScroll ? 1.2 : 1.0,
-              ),
-              boxShadow: isScroll
-                  ? AppDesign.glow(accent, alpha: isDark ? 0.26 : 0.16, blur: 14)
-                  : null,
-            ),
-            alignment: Alignment.center,
-            child: Icon(
-              isScroll
-                  ? Icons.pause_rounded
-                  : Icons.keyboard_double_arrow_down_rounded,
-              size: 16.5,
-              color: iconColor,
-            ),
-          ),
-        ),
-      ),
+  Widget _buildVerseContent(AppState app) {
+    return MushafView(
+      key: const ValueKey('mushaf_view_main'),
+      controller: widget.controller,
+      isRecording: widget.isRecording,
+      showBottomPageNumber: true,
     );
   }
 }

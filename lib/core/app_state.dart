@@ -322,97 +322,7 @@ class AppState extends ChangeNotifier {
   }
 
   // ── Mushaf Layout ──────────────────────────────────────────────────────────
-  bool isMushafMode = true;
-  final ValueNotifier<bool> mushafModeNotifier = ValueNotifier<bool>(true);
   final ValueNotifier<int> currentMushafPage = ValueNotifier<int>(1);
-
-  void toggleMushafMode() async {
-    isMushafMode = !isMushafMode;
-    mushafModeNotifier.value = isMushafMode;
-    notifyListeners();
-    final prefs = await _getPrefs();
-    await prefs.setBool('mushafMode', isMushafMode);
-  }
-
-  void setMushafMode(bool value) async {
-    if (isMushafMode != value) {
-      isMushafMode = value;
-      mushafModeNotifier.value = isMushafMode;
-      notifyListeners();
-      final prefs = await _getPrefs();
-      await prefs.setBool('mushafMode', isMushafMode);
-    }
-  }
-
-  // ── Auto Scroll ──
-  static const List<double> autoScrollMultipliers = [
-    0.25,
-    0.5,
-    1.0,
-    1.5,
-    3.0,
-    4.5,
-    6.0
-  ];
-  static const List<String> speedLabels = [
-    '0.25x',
-    '0.5x',
-    '1.0x',
-    '1.5x',
-    '2.0x',
-    '2.5x',
-    '3.0x'
-  ];
-  int autoScrollSpeed = 2; // 2 = 1.0x (index in new array)
-  bool hasChosenAutoScrollSpeed = false;
-
-  void setAutoScrollSpeed(int speed) async {
-    autoScrollSpeed = speed;
-    notifyListeners();
-    final prefs = await _getPrefs();
-    await prefs.setInt('autoScrollSpeed', autoScrollSpeed);
-  }
-
-  void setHasChosenAutoScrollSpeed(bool chosen) async {
-    hasChosenAutoScrollSpeed = chosen;
-    final prefs = await _getPrefs();
-    await prefs.setBool('has_chosen_speed', chosen);
-  }
-
-  void cycleAutoScrollSpeed() {
-    final next = (autoScrollSpeed + 1) % autoScrollMultipliers.length;
-    setAutoScrollSpeed(next);
-  }
-
-  // ── Font Size ──
-  final ValueNotifier<double> fontSizeNotifier = ValueNotifier<double>(28.0);
-  double get fontSize => fontSizeNotifier.value;
-  set fontSize(double size) => fontSizeNotifier.value = size;
-
-  Timer? _fontSizeDebounceTimer;
-
-  void setFontSize(double size, {bool persistImmediately = false}) {
-    if (fontSizeNotifier.value != size) {
-      fontSizeNotifier.value = size;
-      notifyListeners();
-    }
-    if (persistImmediately) {
-      _fontSizeDebounceTimer?.cancel();
-      _saveFontSize(size);
-    } else {
-      _fontSizeDebounceTimer?.cancel();
-      _fontSizeDebounceTimer = Timer(const Duration(milliseconds: 300), () {
-        _saveFontSize(size);
-      });
-    }
-  }
-
-  Future<void> _saveFontSize(double size) async {
-    try {
-      final prefs = await _getPrefs();
-      await prefs.setDouble('fontSize', size);
-    } catch (_) {}
-  }
 
   Future<void> saveMushafPage(int page) async {
     if (!QuranMetadata.isValidPage(page)) return;
@@ -628,35 +538,35 @@ class AppState extends ChangeNotifier {
   // soft linen borders. Gold is the fingerprint: every action reads gold.
   // ──────────────────────────────────────────────────────────────────────────
   static const ThemeColors _whiteColors = ThemeColors(
-    bg: Color(0xFFF5EFE3), // Warm ivory paper (capped luminance: no glare)
-    surface: Color(0xFFFEFBF4), // Off-white card: never pure #FFFFFF
-    surfaceHigh: Color(0xFFEFE7D6), // Warm elevation layer 1
-    surfaceVariant: Color(0xFFE6DBC4), // Warm elevation layer 2
-    glassSurface: Color(0xF2F5EFE3), // Frosted ivory overlay
-    border: Color(0xFFE2D3B8), // Linen border
-    cardBorder: Color(0xFFE2D3B8),
-    primary: Color(0xFF8B5D0A), // Antique gold ink (4.8:1 on ivory)
+    bg: Color(0xFFF7F6F3), // Neutral paper
+    surface: Color(0xFFFFFFFF), // Pure white card
+    surfaceHigh: Color(0xFFF2F1ED), // Elevation layer 1
+    surfaceVariant: Color(0xFFE9E8E3), // Elevation layer 2
+    glassSurface: Color(0xF2F7F6F3), // Frosted paper overlay
+    border: Color(0xFFE3E2DD), // Neutral hairline
+    cardBorder: Color(0xFFE7E6E1),
+    primary: Color(0xFF8A6A14), // Gold ink (5.1:1 on white)
     onPrimary: Color(0xFFFFFDF6), // Ivory ink
-    secondary: Color(0xFFA87A20), // Burnished brass
-    gold: Color(0xFFB0811A), // Herat gold, desaturated
+    secondary: Color(0xFFA98A22), // Burnished brass
+    gold: Color(0xFFB08D1F), // Brass accent
     green: Color(0xFF2C6E49), // Semantic "correct" (calm forest, not neon)
     red: Color(0xFFB23A2E), // Terracotta crimson
-    muted: Color(0xFF736957), // Warm stone muted
-    currentWord: Color(0xFF9C6E14), // Active word
-    wordHighlight: Color(0xFFA97C1E), // Active word highlight
-    text: Color(0xFF2A2318), // Espresso ink: 12:1, softer than black
-    textSecondary: Color(0xFF57503F), // Warm slate
-    tashkeel: Color(0xFF8A7F6C), // Muted diacritics
+    muted: Color(0xFF6E6C66), // Neutral muted
+    currentWord: Color(0xFF9A7A16), // Active word
+    wordHighlight: Color(0xFFA9851C), // Active word highlight
+    text: Color(0xFF1A1814), // Near-black ink
+    textSecondary: Color(0xFF55534B), // Neutral slate
+    tashkeel: Color(0xFF8B887F), // Muted diacritics
     tajweed: const TajweedPalette(
       madd: Color(0xFFD14361),
       iqlab: Color(0xFFC97A12),
       waqf: Color(0xFF2C8A57),
       tanwin: Color(0xFF8B4FBF),
       harakah: Color(0xFF2F6FC4),
-      dabt: Color(0xFFA87A20),
+      dabt: Color(0xFFA98A22),
     ),
-    ayahOutline: Color(0x33B0811A), // Gold outline
-    ambientGlow: Color(0x1FB0811A), // Ambient gold glow
+    ayahOutline: Color(0x33B08D1F), // Gold outline
+    ambientGlow: Color(0x14B08D1F), // Ambient gold glow
     success: Color(0xFF2C7A46),
     warning: Color(0xFF8C6010),
     error: Color(0xFFB23A2E),
@@ -672,34 +582,34 @@ class AppState extends ChangeNotifier {
   // luminous gold accent so actions, highlights and lines all read gold.
   // ──────────────────────────────────────────────────────────────────────────
   static const ThemeColors _blackColors = ThemeColors(
-    bg: Color(0xFF0C0A07), // Warm obsidian, lifted off absolute black
-    surface: Color(0xFF15120C), // Deep espresso surface
-    surfaceHigh: Color(0xFF1D1810), // Elevation layer 1
-    surfaceVariant: Color(0xFF272015), // Elevation layer 2
-    glassSurface: Color(0xE60E0B07), // Glassmorphism
-    border: Color(0xFF332A1B), // Warm hairline
-    cardBorder: Color(0xFF332A1B),
-    primary: Color(0xFFE3BC6B), // Luminous gold, softened
+    bg: Color(0xFF0A0A0B), // Neutral near-black
+    surface: Color(0xFF121213), // Card surface
+    surfaceHigh: Color(0xFF1A1A1C), // Elevation layer 1
+    surfaceVariant: Color(0xFF232326), // Elevation layer 2
+    glassSurface: Color(0xE6121213), // Glassmorphism
+    border: Color(0xFF2B2B2F), // Neutral hairline
+    cardBorder: Color(0xFF2B2B2F),
+    primary: Color(0xFFE9C97E), // Luminous gold, softened
     onPrimary: Color(0xFF2A1D08), // Dark ink on gold
-    secondary: Color(0xFFD3A24B), // Amber brass
-    gold: Color(0xFFEBD2A2), // Pale gold
+    secondary: Color(0xFFD8B468), // Amber brass
+    gold: Color(0xFFEBD3AE), // Pale gold
     green: Color(0xFF6FC79C), // Semantic "correct" (soft mint, no halation)
     red: Color(0xFFE98F86), // Soft terracotta
-    muted: Color(0xFF93866E), // Warm stone
-    currentWord: Color(0xFFE3BC6B),
-    wordHighlight: Color(0xFFE3BC6B),
-    text: Color(0xFFE9DFCC), // Moonlit parchment, below max white
-    textSecondary: Color(0xFFB0A188),
-    tashkeel: Color(0xFF97896F),
+    muted: Color(0xFF93918A), // Neutral stone
+    currentWord: Color(0xFFE9C97E),
+    wordHighlight: Color(0xFFE9C97E),
+    text: Color(0xFFECEBE7), // Off-white ink, below max white
+    textSecondary: Color(0xFFAAA9A3),
+    tashkeel: Color(0xFF8E8D87),
     tajweed: const TajweedPalette(
       madd: Color(0xFFF2909F),
       iqlab: Color(0xFFEFC06B),
       waqf: Color(0xFF6FC79C),
       tanwin: Color(0xFFC4A0EE),
       harakah: Color(0xFF8FBEF5),
-      dabt: Color(0xFFE3BC6B),
+      dabt: Color(0xFFE9C97E),
     ),
-    ayahOutline: Color(0x40E3BC6B),
+    ayahOutline: Color(0x40E9C97E),
     ambientGlow: Color(0x26E3BC6B),
     success: Color(0xFF6FC79C),
     warning: Color(0xFFEFC06B),
@@ -757,14 +667,6 @@ class AppState extends ChangeNotifier {
       final savedPage = prefs.getInt('last_mushaf_page');
       if (savedPage != null && QuranMetadata.isValidPage(savedPage)) {
         currentMushafPage.value = savedPage;
-      }
-
-      isMushafMode = prefs.getBool('mushafMode') ?? true;
-      mushafModeNotifier.value = isMushafMode;
-      autoScrollSpeed = prefs.getInt('autoScrollSpeed') ?? 2;
-      hasChosenAutoScrollSpeed = prefs.getBool('has_chosen_speed') ?? false;
-      if (prefs.containsKey('fontSize')) {
-        fontSizeNotifier.value = prefs.getDouble('fontSize') ?? 28.0;
       }
 
       if (prefs.getBool('tajweed_has_custom_config') == true) {
@@ -911,7 +813,7 @@ class ThemeColors {
 
 /// Unified Quran Highlight Palette.
 /// Centralizes all recitation highlight and cursor shades, borders, and opacities
-/// ensuring identical visual fidelity across Mushaf Vector Canvas and Verse List Row viewports.
+/// for the Mushaf vector canvas.
 class QuranHighlightPalette {
   final Color greenBand;
   final Color yellowBand;
@@ -1100,7 +1002,6 @@ abstract final class QuranMetadata {
 
 /// Dedicated high-performance typography formatter for Eastern Arabic numbers and Quran text.
 abstract final class QuranTypography {
-  static const String quranWordsFont = 'HafsSmart';
   static const String uiFontFamily = 'cairo';
   static const List<String> _easternDigits = [
     '٠',
