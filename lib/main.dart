@@ -516,7 +516,11 @@ class _OrchestratorState extends State<_Orchestrator> {
       if (!_repo.isLoaded) {
         unawaited(_repo.loadAsset());
       }
-      unawaited(_syncEngineWithController(surah: initialSurah));
+      unawaited(
+        _syncEngineWithController(surah: initialSurah).whenComplete(
+          _warmUpCachedEngine,
+        ),
+      );
 
       if (mounted) setState(() => _isInit = false);
 
@@ -539,21 +543,17 @@ class _OrchestratorState extends State<_Orchestrator> {
     return accepted;
   }
 
-  Future<bool> _ensureEngineReady() async {
-    bool startedDownloadProgress = false;
-    void handleDownloadProgress(int done, int total) {
-      if (done <= 0 && total <= 0) return;
-      if (!startedDownloadProgress && done > 0) {
-        startedDownloadProgress = true;
-        AppState.instance.startModelDownload();
+  Future<void> _warmUpCachedEngine() async {
+    if (!mounted || _engine.isInitialized) return;
+    try {
+      if (await _engine.isModelCached()) {
+        await _engine.initialize();
       }
-      AppState.instance.updateModelDownloadProgress(
-        isDownloading: true,
-        progress: total > 0 ? (done / total).clamp(0.0, 1.0) : null,
-        loadedBytes: done,
-        totalBytes: total,
-      );
-    }
+    } catch (_) {}
+  }
+
+  Future<bool> _ensureEngineReady() async {
+    final progressTracker = ModelDownloadProgressTracker();
 
     if (!_engine.isInitialized) {
       if (mounted) {
@@ -565,10 +565,10 @@ class _OrchestratorState extends State<_Orchestrator> {
           final accepted = await _confirmPrimaryModelDownload();
           if (!accepted) return false;
         }
-        await _engine.initialize(onDownloadProgress: handleDownloadProgress);
-        AppState.instance.resetModelDownload();
+        await _engine.initialize(
+          onDownloadProgress: progressTracker.onProgress,
+        );
       } on TajweedError catch (e, stack) {
-        AppState.instance.resetModelDownload();
         if (e.code == TajweedErrorCode.cancelled) {
           return false;
         }
@@ -583,10 +583,10 @@ class _OrchestratorState extends State<_Orchestrator> {
         return false;
       } catch (e, stack) {
         _log('SDK', '❌ Engine initialization failed: $e\n$stack');
-        AppState.instance.resetModelDownload();
         AppState.instance.showEngineSetupErrorBanner();
         return false;
       } finally {
+        AppState.instance.resetModelDownload();
         if (mounted) {
           setState(() => _isEngineLoading = false);
         }

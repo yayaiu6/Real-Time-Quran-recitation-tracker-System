@@ -46,6 +46,37 @@ class ModelDownloadProgress {
   int get percent => progress != null ? (progress! * 100).clamp(0, 100).toInt() : 0;
 }
 
+/// Filters raw SDK `onProgress(done, total)` callbacks so cached `prefetch`
+/// completions (`done >= total` without an active transfer) and post-download
+/// model initialization never surface a false `100%` downloading state.
+class ModelDownloadProgressTracker {
+  final void Function(ModelDownloadProgress progress) _emit;
+  bool _hasActiveTransfer = false;
+
+  ModelDownloadProgressTracker({
+    void Function(ModelDownloadProgress progress)? onUpdate,
+  }) : _emit = onUpdate ??
+            ((progress) => AppState.instance.modelDownloadNotifier.value = progress);
+
+  void onProgress(int done, int total) {
+    if (total > 0 && done >= total) {
+      if (_hasActiveTransfer) {
+        _hasActiveTransfer = false;
+        _emit(const ModelDownloadProgress());
+      }
+      return;
+    }
+    if (done <= 0) return;
+    _hasActiveTransfer = true;
+    _emit(ModelDownloadProgress(
+      isDownloading: true,
+      progress: total > 0 ? (done / total).clamp(0.0, 1.0) : null,
+      loadedBytes: done,
+      totalBytes: total,
+    ));
+  }
+}
+
 /// Data payload for modern floating slide-up banners across the app.
 class AppBannerInfo {
   final String id;
@@ -87,24 +118,6 @@ class AppState extends ChangeNotifier {
   /// Quran Lab SDK model download/load progress notifier.
   final ValueNotifier<ModelDownloadProgress> modelDownloadNotifier =
       ValueNotifier<ModelDownloadProgress>(const ModelDownloadProgress());
-
-  void updateModelDownloadProgress({
-    required bool isDownloading,
-    double? progress,
-    int loadedBytes = 0,
-    int totalBytes = 0,
-  }) {
-    if (!isDownloading) {
-      modelDownloadNotifier.value = const ModelDownloadProgress();
-      return;
-    }
-    modelDownloadNotifier.value = ModelDownloadProgress(
-      isDownloading: true,
-      progress: progress,
-      loadedBytes: loadedBytes,
-      totalBytes: totalBytes,
-    );
-  }
 
   void showSdkErrorBanner(TajweedError error) {
     final String arMsg;
@@ -201,12 +214,6 @@ class AppState extends ChangeNotifier {
       isWarning: true,
       customDuration: Duration(milliseconds: 3600),
     ));
-  }
-
-  void startModelDownload() {
-    modelDownloadNotifier.value = const ModelDownloadProgress(
-      isDownloading: true,
-    );
   }
 
   void resetModelDownload() {

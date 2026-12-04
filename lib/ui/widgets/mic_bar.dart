@@ -347,7 +347,7 @@ class BottomActionBar extends StatelessWidget {
                                       AppDesign.ink.withValues(alpha: 0.18),
                                 ),
                               ),
-                              if (hasProgress)
+                              if (hasProgress && dl.progress != null)
                                 Text(
                                   pctText,
                                   style: const TextStyle(
