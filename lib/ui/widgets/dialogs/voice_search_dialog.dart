@@ -47,7 +47,7 @@ class VoiceSearchDialog extends StatefulWidget {
     showDialog(
       context: context,
       barrierDismissible: false,
-      barrierColor: Colors.black.withValues(alpha: 0.55),
+      barrierColor: DialogTokens.barrierColor,
       builder: (_) => VoiceSearchDialog(
         onStop: onStop,
         isLoading: isLoading,
@@ -100,14 +100,15 @@ class _VoiceSearchDialogState extends State<VoiceSearchDialog>
       widget.searchResultNotifier?.value?.candidates.length ?? 2,
     );
 
-    _countdownCtrl = AnimationController(
-      vsync: this,
-      duration: Duration(seconds: _activeGraceSeconds),
-    )..addStatusListener((status) {
-        if (status == AnimationStatus.completed) {
-          _autoNavigateToTopMatch();
-        }
-      });
+    _countdownCtrl =
+        AnimationController(
+          vsync: this,
+          duration: Duration(seconds: _activeGraceSeconds),
+        )..addStatusListener((status) {
+          if (status == AnimationStatus.completed) {
+            _autoNavigateToTopMatch();
+          }
+        });
 
     _currentResult = widget.searchResultNotifier?.value;
     widget.searchResultNotifier?.addListener(_onSearchResultChanged);
@@ -226,58 +227,45 @@ class _VoiceSearchDialogState extends State<VoiceSearchDialog>
 
   @override
   Widget build(BuildContext context) {
-    final app = AppState.instance;
-    final c = app.colors;
-    final isAr = app.isArabic;
-    final size = MediaQuery.sizeOf(context);
-
-    return RepaintBoundary(
-      child: Dialog(
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-        insetPadding: DialogTokens.dialogInsetPadding,
-        child: Container(
-          constraints: BoxConstraints(
-            maxWidth: 480,
-            maxHeight: size.height * 0.82,
-          ),
-          decoration: BoxDecoration(
-            gradient: AppDesign.panel(c),
-            borderRadius: DialogTokens.dialogCorners(isAr),
-            border: Border.fromBorderSide(DialogTokens.borderSide(c)),
-            boxShadow: DialogTokens.dialogShadow(),
-          ),
-          child: Directionality(
-            textDirection: isAr ? TextDirection.rtl : TextDirection.ltr,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 18),
-              child: widget.isLoading != null
-                  ? ValueListenableBuilder<bool>(
-                      valueListenable: widget.isLoading!,
-                      builder: (_, loading, __) => loading
-                          ? _buildLoadingState(c, isAr)
-                          : _buildContent(c, isAr),
-                    )
-                  : _buildContent(c, isAr),
-            ),
-          ),
-        ),
+    return AppFloatingModal(
+      maxWidth: 480,
+      maxHeightFactor: 0.82,
+      showCloseButton: false,
+      builder: (context, c, isAr) => Padding(
+        padding: const EdgeInsets.fromLTRB(18, 4, 18, 18),
+        child: widget.isLoading != null
+            ? ValueListenableBuilder<bool>(
+                valueListenable: widget.isLoading!,
+                builder: (_, loading, __) => loading
+                    ? _buildLoadingState(c, isAr)
+                    : _buildContent(c, isAr),
+              )
+            : _buildContent(c, isAr),
       ),
     );
   }
 
   Widget _buildLoadingState(ThemeColors c, bool isAr) {
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 28),
+      padding: const EdgeInsets.symmetric(vertical: 26),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          SizedBox(
-            width: 38,
-            height: 38,
-            child: CircularProgressIndicator(
-              strokeWidth: 2.5,
-              valueColor: AlwaysStoppedAnimation<Color>(c.primary),
+          Container(
+            width: 62,
+            height: 62,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: c.primary.withValues(alpha: 0.09),
+            ),
+            alignment: Alignment.center,
+            child: SizedBox(
+              width: 34,
+              height: 34,
+              child: CircularProgressIndicator(
+                strokeWidth: 2.6,
+                valueColor: AlwaysStoppedAnimation<Color>(c.primary),
+              ),
             ),
           ),
           const SizedBox(height: 20),
@@ -287,9 +275,11 @@ class _VoiceSearchDialogState extends State<VoiceSearchDialog>
                 : 'Preparing voice search index...',
             textAlign: TextAlign.center,
             style: TextStyle(
-              color: c.text,
+              fontFamily: 'cairo',
               fontSize: 16,
+              height: 1.4,
               fontWeight: FontWeight.w600,
+              color: c.text,
             ),
           ),
         ],
@@ -335,6 +325,11 @@ class _VoiceSearchDialogState extends State<VoiceSearchDialog>
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
+        AppSectionLabel(
+          isAr ? 'البحث الصوتي' : 'VOICE SEARCH',
+          margin: const EdgeInsets.only(bottom: 14),
+        ),
+
         // Primary prompt at top
         Text(
           isAr
@@ -344,10 +339,11 @@ class _VoiceSearchDialogState extends State<VoiceSearchDialog>
           style: TextStyle(
             color: c.text,
             fontSize: isAr ? 19 : 17,
-            fontWeight: FontWeight.bold,
+            height: 1.35,
+            fontWeight: FontWeight.w800,
           ),
         ),
-        const SizedBox(height: 22),
+        const SizedBox(height: 20),
 
         // Pulsing Microphone with rigid 104x104 bounding box (Transform.scale avoids markNeedsLayout)
         RepaintBoundary(
@@ -363,48 +359,47 @@ class _VoiceSearchDialogState extends State<VoiceSearchDialog>
                     alignment: Alignment.center,
                     children: [
                       Transform.scale(
-                        scale: 1.0 + (val * 0.14),
+                        scale: 1.0 + (val * 0.16),
                         child: Container(
                           width: 88,
                           height: 88,
                           decoration: BoxDecoration(
                             shape: BoxShape.circle,
-                            color:
-                                c.primary.withValues(alpha: 0.06 * (1.0 - val)),
+                            color: c.primary.withValues(
+                              alpha: 0.08 * (1.0 - val),
+                            ),
                           ),
                         ),
                       ),
                       Transform.scale(
                         scale: 1.0 + (val * 0.08),
                         child: Container(
-                          width: 76,
-                          height: 76,
+                          width: 74,
+                          height: 74,
                           decoration: BoxDecoration(
                             shape: BoxShape.circle,
-                            color: c.primary.withValues(alpha: 0.12),
+                            color: c.primary.withValues(
+                              alpha: 0.14 * (1.0 - val),
+                            ),
                           ),
                         ),
                       ),
                       Container(
-                        width: 66,
-                        height: 66,
+                        width: 64,
+                        height: 64,
                         decoration: BoxDecoration(
                           shape: BoxShape.circle,
-                          gradient: AppDesign.goldGradient,
-                          border: Border.all(
-                            color: Colors.white.withValues(alpha: 0.35),
-                            width: 1.5,
-                          ),
-                          boxShadow: AppDesign.glow(
-                            c.primary,
-                            alpha: 0.35,
-                            blur: 22,
+                          color: c.primary,
+                          boxShadow: AppDesign.lift(
+                            blur: 20,
+                            y: 8,
+                            alpha: 0.22,
                           ),
                         ),
                         child: const Icon(
                           Icons.mic_rounded,
-                          color: AppDesign.ink,
-                          size: 29,
+                          color: Colors.white,
+                          size: 30,
                         ),
                       ),
                     ],
@@ -414,7 +409,7 @@ class _VoiceSearchDialogState extends State<VoiceSearchDialog>
             ),
           ),
         ),
-        const SizedBox(height: 18),
+        const SizedBox(height: 16),
 
         // Animated soundwave bars with rigid fixed height (prevents dialog waving)
         _buildWaveBars(count: 7, baseHeight: 8, maxHeight: 26, c: c),
@@ -422,11 +417,10 @@ class _VoiceSearchDialogState extends State<VoiceSearchDialog>
 
         // Status badge
         Container(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
           decoration: BoxDecoration(
             color: c.primary.withValues(alpha: 0.08),
-            borderRadius: BorderRadius.circular(AppDesign.rSm),
-            border: Border.all(color: c.primary.withValues(alpha: 0.20)),
+            borderRadius: BorderRadius.circular(AppDesign.rPill),
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
@@ -434,8 +428,10 @@ class _VoiceSearchDialogState extends State<VoiceSearchDialog>
               Container(
                 width: 7,
                 height: 7,
-                decoration:
-                    BoxDecoration(color: c.primary, shape: BoxShape.circle),
+                decoration: BoxDecoration(
+                  color: c.primary,
+                  shape: BoxShape.circle,
+                ),
               ),
               const SizedBox(width: 8),
               Text(
@@ -443,7 +439,7 @@ class _VoiceSearchDialogState extends State<VoiceSearchDialog>
                 style: TextStyle(
                   color: c.primary,
                   fontSize: 12,
-                  fontWeight: FontWeight.w600,
+                  fontWeight: FontWeight.w700,
                 ),
               ),
             ],
@@ -460,9 +456,10 @@ class _VoiceSearchDialogState extends State<VoiceSearchDialog>
           child: Text(
             isAr ? 'الآيات المتطابقة' : 'Matching Ayahs',
             style: TextStyle(
-              color: c.primary,
-              fontSize: 13.5,
-              fontWeight: FontWeight.bold,
+              fontFamily: 'cairo',
+              fontSize: 14.5,
+              fontWeight: FontWeight.w700,
+              color: c.text,
             ),
           ),
         ),
@@ -502,33 +499,29 @@ class _VoiceSearchDialogState extends State<VoiceSearchDialog>
   }
 
   Widget _buildCountdownGraceBanner(ThemeColors c, bool isAr) {
+    final Color actionColor = _isCountdownPaused ? c.green : c.red;
+
     return Container(
       decoration: BoxDecoration(
-        color: _isCountdownPaused
-            ? c.surfaceHigh.withValues(alpha: 0.5)
-            : c.primary.withValues(alpha: 0.08),
-        borderRadius: BorderRadius.circular(4),
-        border: Border.all(
-          color: _isCountdownPaused
-              ? c.border.withValues(alpha: 0.25)
-              : c.primary.withValues(alpha: 0.18),
-        ),
+        color: c.surfaceHigh.withValues(alpha: 0.45),
+        borderRadius: BorderRadius.circular(AppDesign.rLg),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3.5),
+            padding: const EdgeInsets.fromLTRB(10, 8, 8, 8),
             child: Row(
               children: [
-                Icon(
-                  _isCountdownPaused
-                      ? Icons.pause_circle_outline_rounded
+                AppIconBadge(
+                  icon: _isCountdownPaused
+                      ? Icons.pause_rounded
                       : Icons.timer_outlined,
-                  size: 14,
-                  color: _isCountdownPaused ? c.muted : c.primary,
+                  size: 26,
+                  radius: 8,
+                  tint: _isCountdownPaused ? c.muted : c.primary,
                 ),
-                const SizedBox(width: 6),
+                const SizedBox(width: 9),
                 Expanded(
                   child: AnimatedBuilder(
                     animation: _countdownCtrl,
@@ -554,7 +547,7 @@ class _VoiceSearchDialogState extends State<VoiceSearchDialog>
                         style: TextStyle(
                           color: c.primary,
                           fontSize: 11,
-                          fontWeight: FontWeight.w600,
+                          fontWeight: FontWeight.w700,
                         ),
                       );
                     },
@@ -562,22 +555,15 @@ class _VoiceSearchDialogState extends State<VoiceSearchDialog>
                 ),
                 const SizedBox(width: 8),
                 Material(
-                  color: Colors.transparent,
+                  color: actionColor.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(AppDesign.rPill),
+                  clipBehavior: Clip.antiAlias,
                   child: InkWell(
                     onTap: _togglePauseCountdown,
-                    borderRadius: BorderRadius.circular(4),
-                    child: Container(
+                    child: Padding(
                       padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 4,
-                      ),
-                      decoration: BoxDecoration(
-                        color: _isCountdownPaused ? c.green : c.red,
-                        borderRadius: BorderRadius.circular(4),
-                        border: Border.all(
-                          color: Colors.white.withValues(alpha: 0.18),
-                          width: 0.9,
-                        ),
+                        horizontal: 11,
+                        vertical: 7,
                       ),
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
@@ -587,19 +573,18 @@ class _VoiceSearchDialogState extends State<VoiceSearchDialog>
                                 ? Icons.play_arrow_rounded
                                 : Icons.pause_rounded,
                             size: 14,
-                            color: Colors.white,
+                            color: actionColor,
                           ),
-                          const SizedBox(width: 3.5),
+                          const SizedBox(width: 4),
                           Text(
                             _isCountdownPaused
                                 ? (isAr ? 'استئناف' : 'Resume')
                                 : (isAr ? 'إيقاف' : 'Hold'),
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontFamily: 'cairo',
-                              color: Colors.white,
-                              fontSize: 11.5,
-                              fontWeight: FontWeight.w800,
-                              letterSpacing: 0.2,
+                              color: actionColor,
+                              fontSize: 11.3,
+                              fontWeight: FontWeight.w700,
                             ),
                           ),
                         ],
@@ -610,24 +595,15 @@ class _VoiceSearchDialogState extends State<VoiceSearchDialog>
               ],
             ),
           ),
-          AnimatedBuilder(
-            animation: _countdownCtrl,
-            builder: (_, __) {
-              return ClipRRect(
-                borderRadius:
-                    const BorderRadius.vertical(bottom: Radius.circular(4)),
-                child: LinearProgressIndicator(
-                  value: (1.0 - _countdownCtrl.value).clamp(0.0, 1.0),
-                  minHeight: 2,
-                  backgroundColor: _isCountdownPaused
-                      ? c.border.withValues(alpha: 0.15)
-                      : c.primary.withValues(alpha: 0.12),
-                  valueColor: AlwaysStoppedAnimation<Color>(
-                    _isCountdownPaused ? c.muted : c.primary,
-                  ),
-                ),
-              );
-            },
+          Padding(
+            padding: const EdgeInsets.fromLTRB(10, 0, 10, 9),
+            child: AnimatedBuilder(
+              animation: _countdownCtrl,
+              builder: (_, __) => AppGoldProgress(
+                value: (1.0 - _countdownCtrl.value).clamp(0.0, 1.0),
+                height: 4,
+              ),
+            ),
           ),
         ],
       ),
@@ -673,22 +649,16 @@ class _VoiceSearchDialogState extends State<VoiceSearchDialog>
       color: Colors.transparent,
       child: InkWell(
         onTap: () => _selectCandidate(match.surah, match.ayah),
-        borderRadius: BorderRadius.circular(4),
+        borderRadius: BorderRadius.circular(AppDesign.rMd),
         hoverColor: c.primary.withValues(alpha: 0.08),
         splashColor: c.primary.withValues(alpha: 0.15),
         child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+          padding: const EdgeInsets.fromLTRB(14, 11, 14, 12),
           decoration: BoxDecoration(
             color: isTop
-                ? c.surfaceHigh.withValues(alpha: 0.6)
-                : c.bg.withValues(alpha: 0.45),
-            borderRadius: BorderRadius.circular(4),
-            border: Border.all(
-              color: isTop
-                  ? c.primary.withValues(alpha: 0.38)
-                  : c.border.withValues(alpha: 0.25),
-              width: isTop ? 1.5 : 1,
-            ),
+                ? c.primary.withValues(alpha: 0.08)
+                : c.surfaceHigh.withValues(alpha: 0.42),
+            borderRadius: BorderRadius.circular(AppDesign.rLg),
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -699,21 +669,20 @@ class _VoiceSearchDialogState extends State<VoiceSearchDialog>
                   children: [
                     Container(
                       padding: const EdgeInsets.symmetric(
-                          horizontal: 6, vertical: 1.5),
+                        horizontal: 9,
+                        vertical: 4,
+                      ),
                       decoration: BoxDecoration(
-                        color: c.primary.withValues(alpha: 0.12),
-                        borderRadius: BorderRadius.circular(2),
-                        border: Border.all(
-                          color: c.primary.withValues(alpha: 0.22),
-                          width: 0.8,
-                        ),
+                        color: c.primary.withValues(alpha: 0.10),
+                        borderRadius: BorderRadius.circular(AppDesign.rPill),
                       ),
                       child: Text(
                         isAr ? 'آية ${match.ayah}' : 'Ayah ${match.ayah}',
                         style: TextStyle(
                           fontFamily: 'cairo',
-                          fontSize: 9.5,
-                          fontWeight: FontWeight.bold,
+                          fontSize: 10,
+                          height: 1.0,
+                          fontWeight: FontWeight.w700,
                           color: c.primary,
                         ),
                       ),
@@ -721,11 +690,12 @@ class _VoiceSearchDialogState extends State<VoiceSearchDialog>
                     const Spacer(),
                     Text(
                       surahTitle,
+                      textDirection: TextDirection.rtl,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         fontFamily: 'cairo',
-                        fontWeight: FontWeight.bold,
-                        fontSize: isAr ? 13.5 : 12,
+                        fontWeight: FontWeight.w800,
+                        fontSize: isAr ? 14 : 12.5,
                         color: c.primary,
                       ),
                     ),
@@ -734,7 +704,7 @@ class _VoiceSearchDialogState extends State<VoiceSearchDialog>
               ),
               if (match.textPhoneme != null &&
                   match.textPhoneme!.isNotEmpty) ...[
-                const SizedBox(height: 6),
+                const SizedBox(height: 7),
                 Text(
                   match.textPhoneme!,
                   maxLines: 2,
@@ -743,9 +713,9 @@ class _VoiceSearchDialogState extends State<VoiceSearchDialog>
                   textAlign: TextAlign.right,
                   style: TextStyle(
                     fontFamily: 'cairo',
-                    fontSize: 13.5,
-                    height: 1.5,
-                    color: c.text.withValues(alpha: 0.75),
+                    fontSize: 14,
+                    height: 1.6,
+                    color: c.text.withValues(alpha: 0.80),
                   ),
                 ),
               ],
@@ -787,10 +757,11 @@ class _VoiceWaveBarsPainter extends CustomPainter {
     const rrectRadius = Radius.circular(2);
 
     for (int i = 0; i < count; i++) {
-      final double h = (baseHeight +
-              (maxHeight - baseHeight) *
-                  math.sin((animationValue * math.pi) + (i * 0.7)).abs())
-          .clamp(baseHeight, maxHeight);
+      final double h =
+          (baseHeight +
+                  (maxHeight - baseHeight) *
+                      math.sin((animationValue * math.pi) + (i * 0.7)).abs())
+              .clamp(baseHeight, maxHeight);
 
       final rect = RRect.fromRectAndRadius(
         Rect.fromLTWH(startX, centerY - (h / 2), barWidth, h),

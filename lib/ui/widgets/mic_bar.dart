@@ -6,6 +6,11 @@ import '../theme/app_theme.dart';
 
 enum MicBarMode { recording, normal }
 
+/// Clean Material 3 bottom action bar.
+///
+/// A single white surface with a soft shadow: filled record key on the right,
+/// quiet icon actions, and a tonal surah selector. No borders, frames or
+/// decorative metal plates.
 class BottomActionBar extends StatelessWidget {
   final bool isRecording;
   final bool isLoadingEngine;
@@ -36,29 +41,7 @@ class BottomActionBar extends StatelessWidget {
     required this.onSurahTap,
   });
 
-  MicBarMode get mode =>
-      isRecording ? MicBarMode.recording : MicBarMode.normal;
-
-  static Color _btnBg({bool isActive = false}) {
-    final c = AppState.instance.colors;
-    return isActive
-        ? c.primary.withValues(alpha: 0.14)
-        : (Colors.black.withValues(alpha: 0.055));
-  }
-
-  static Color _btnBorder({bool isActive = false}) {
-    final c = AppState.instance.colors;
-    return isActive
-        ? c.primary.withValues(alpha: 0.45)
-        : (Colors.black.withValues(alpha: 0.10));
-  }
-
-  static Color _btnFg({bool isActive = false}) {
-    final c = AppState.instance.colors;
-    return isActive
-        ? (c.primary)
-        : (AppDesign.ink);
-  }
+  MicBarMode get mode => isRecording ? MicBarMode.recording : MicBarMode.normal;
 
   @override
   Widget build(BuildContext context) {
@@ -67,358 +50,87 @@ class BottomActionBar extends StatelessWidget {
 
     return SafeArea(
       top: false,
-      child: RepaintBoundary(
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            final double maxW = constraints.maxWidth;
-            final bool isNarrow = maxW < 360.0;
-
-            final double dockHeight = isNarrow ? 46.0 : 50.0;
-            const double hPad = 6.0;
-            const double borderW = 1.0;
-            const double rightTuck = 4.0;
-            final double btnHeight = isNarrow ? 36.0 : 38.0;
-
-            const double protrusion = 4.5;
-            final double recHeight = dockHeight + (protrusion * 2.0);
-            final double micWidth = isNarrow ? 58.0 : 64.0;
-
-            final double stdBtnWidth = isNarrow ? 38.0 : 42.0;
-            final double gap = isNarrow ? 5.0 : 6.0;
-
-            final double normalWidth =
-                math.max(0.0, math.min(maxW - 20.0, 480.0));
-            final double recordingWidth = hPad +
-                borderW +
-                micWidth +
-                gap +
-                stdBtnWidth +
-                gap +
-                stdBtnWidth +
-                1.0;
-
-            final double targetWidth = switch (mode) {
-              MicBarMode.recording => recordingWidth,
-              MicBarMode.normal => normalWidth,
-            };
-
-            final double rightMargin =
-                math.max(10.0, (maxW - normalWidth) / 2.0);
-
-            final double minNormalActionWidth =
-                stdBtnWidth * 2 + gap * 2 + 68.0;
-
-            return Padding(
-              padding: EdgeInsets.only(
-                bottom: 10.0 - protrusion,
-                right: rightMargin,
-                left: 8.0,
-              ),
-              child: Align(
-                alignment: Alignment.bottomRight,
-                child: SizedBox(
-                  width: targetWidth,
-                  height: recHeight,
-                  child: Stack(
-                    clipBehavior: Clip.none,
-                    alignment: Alignment.centerRight,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 520),
+            child: RepaintBoundary(
+              child: Container(
+                height: 68,
+                padding: const EdgeInsets.all(6),
+                decoration: BoxDecoration(
+                  color: c.surface,
+                  borderRadius: BorderRadius.circular(AppDesign.rXl),
+                  boxShadow: AppDesign.lift(blur: 24, y: 8, alpha: 0.12),
+                ),
+                child: Directionality(
+                  textDirection: TextDirection.rtl,
+                  child: Row(
                     children: [
-                      // 1. Action keys — no dock/chassis panel behind them, so
-                      // they sit directly on the page surface.
-                      AnimatedContainer(
-                        duration: const Duration(milliseconds: 200),
-                        curve: Curves.easeOutCubic,
-                        width: targetWidth,
-                        height: dockHeight,
-                        margin: const EdgeInsets.only(right: rightTuck),
-                        padding: const EdgeInsets.only(left: hPad),
-                        child: Directionality(
-                          textDirection: TextDirection.rtl,
-                          child: Row(
-                            children: [
-                              SizedBox(
-                                width: micWidth - rightTuck - borderW,
-                              ),
-                              SizedBox(
-                                width: gap,
-                              ),
-                              Expanded(
-                                child: AnimatedSwitcher(
-                                  duration: const Duration(milliseconds: 160),
-                                  switchInCurve: Curves.easeOutCubic,
-                                  switchOutCurve: Curves.easeInCubic,
-                                  layoutBuilder:
-                                      (currentChild, previousChildren) {
-                                    return Stack(
-                                      clipBehavior: Clip.hardEdge,
-                                      alignment: Alignment.centerRight,
-                                      children: [
-                                        ...previousChildren.map(
-                                          (w) => IgnorePointer(child: w),
-                                        ),
-                                        if (currentChild != null) currentChild,
-                                      ],
-                                    );
-                                  },
-                                  child: switch (mode) {
-                                    // CASE 1: SOLO RECORDING
-                                    MicBarMode.recording =>
-                                      SingleChildScrollView(
-                                        key: const ValueKey('mode_recording'),
-                                        scrollDirection: Axis.horizontal,
-                                        physics:
-                                            const NeverScrollableScrollPhysics(),
-                                        child: Row(
-                                          mainAxisSize: MainAxisSize.min,
-                                          children: [
-                                            _buildActionButton(
-                                              child: Icon(
-                                                isBlur
-                                                    ? Icons
-                                                        .visibility_off_rounded
-                                                    : Icons.visibility_rounded,
-                                                size: 18.5,
-                                                color: _btnFg(
-                                                  isActive: isBlur,
-                                                ),
-                                              ),
-                                              tooltip: isAr
-                                                  ? 'إخفاء الآيات'
-                                                  : 'Hide Verses',
-                                              isActive: isBlur,
-                                              width: stdBtnWidth,
-                                              height: btnHeight,
-                                              dockHeight: dockHeight,
-                                              onTap: onToggleBlur,
-                                            ),
-                                            SizedBox(width: gap),
-                                            _buildActionButton(
-                                              child: Icon(
-                                                isTajweed
-                                                    ? Icons
-                                                        .record_voice_over_rounded
-                                                    : Icons
-                                                        .record_voice_over_outlined,
-                                                size: 18.5,
-                                                color: _btnFg(
-                                                  isActive: isTajweed,
-                                                ),
-                                              ),
-                                              tooltip: isAr
-                                                  ? 'أحكام التجويد'
-                                                  : 'Tajweed Rules',
-                                              isActive: isTajweed,
-                                              width: stdBtnWidth,
-                                              height: btnHeight,
-                                              dockHeight: dockHeight,
-                                              onTap: onToggleTajweed,
-                                            ),
-                                          ],
-                                        ),
-                                      ),
-
-                                    // CASE 2: NORMAL READING
-                                    MicBarMode.normal =>
-                                      _NonOverflowingActionRow(
-                                        key: const ValueKey('mode_normal'),
-                                        minWidth: minNormalActionWidth,
-                                        child: Row(
-                                          children: [
-                                            _buildActionButton(
-                                              child: Icon(
-                                                Icons.graphic_eq_rounded,
-                                                size: 18.5,
-                                                color: _btnFg(
-                                                  isActive: isVoiceSearching,
-                                                ),
-                                              ),
-                                              tooltip: isAr
-                                                  ? 'بحث صوتي في القرآن'
-                                                  : 'Voice Search',
-                                              isActive: isVoiceSearching,
-                                              width: stdBtnWidth,
-                                              height: btnHeight,
-                                              dockHeight: dockHeight,
-                                              onTap: onVoiceSearchToggle,
-                                            ),
-                                            SizedBox(width: gap),
-                                            Expanded(
-                                              child: _buildSurahPill(
-                                                isAr: isAr,
-                                                isNarrow: isNarrow,
-                                                height: btnHeight,
-                                                dockHeight: dockHeight,
-                                              ),
-                                            ),
-
-                                          ],
-                                        ),
-                                      ),
-                                  },
+                      _buildMicButton(),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: AnimatedSwitcher(
+                          duration: const Duration(milliseconds: 180),
+                          switchInCurve: Curves.easeOutCubic,
+                          switchOutCurve: Curves.easeInCubic,
+                          child: switch (mode) {
+                            MicBarMode.recording => Row(
+                              key: const ValueKey('mode_recording'),
+                              children: [
+                                _buildActionButton(
+                                  icon: isBlur
+                                      ? Icons.visibility_off_rounded
+                                      : Icons.visibility_rounded,
+                                  tooltip: isAr
+                                      ? 'إخفاء الآيات'
+                                      : 'Hide Verses',
+                                  isActive: isBlur,
+                                  onTap: onToggleBlur,
                                 ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-
-                      // 2. Protruding Hero Record Key (Flush with right edge)
-                      Positioned(
-                        top: 0.0,
-                        bottom: 0.0,
-                        right: 0.0,
-                        child: Stack(
-                          clipBehavior: Clip.none,
-                          alignment: Alignment.center,
-                          children: [
-                            _buildMicButton(
-                              width: micWidth,
-                              height: recHeight,
+                                const SizedBox(width: 4),
+                                _buildActionButton(
+                                  icon: isTajweed
+                                      ? Icons.record_voice_over_rounded
+                                      : Icons.record_voice_over_outlined,
+                                  tooltip: isAr
+                                      ? 'أحكام التجويد'
+                                      : 'Tajweed Rules',
+                                  isActive: isTajweed,
+                                  onTap: onToggleTajweed,
+                                ),
+                                const Spacer(),
+                              ],
                             ),
-                          ],
+                            MicBarMode.normal => Row(
+                              key: const ValueKey('mode_normal'),
+                              children: [
+                                Expanded(
+                                  child: _buildSurahSelector(
+                                    isAr: isAr,
+                                    isNarrow:
+                                        MediaQuery.sizeOf(context).width < 360,
+                                  ),
+                                ),
+                                const SizedBox(width: 4),
+                                _buildActionButton(
+                                  icon: Icons.graphic_eq_rounded,
+                                  tooltip: isAr
+                                      ? 'بحث صوتي في القرآن'
+                                      : 'Voice Search',
+                                  isActive: isVoiceSearching,
+                                  onTap: onVoiceSearchToggle,
+                                ),
+                              ],
+                            ),
+                          },
                         ),
                       ),
                     ],
                   ),
                 ),
               ),
-            );
-          },
-        ),
-      ),
-    );
-  }
-
-  Widget _buildMicButton({
-    required double width,
-    required double height,
-    }) {
-    // Solid brass key while idle, deep crimson while recording: one committed
-    // colour per state instead of a gradient chip.
-    final Color fill = isRecording
-        ? const Color(0xFFC2334D)
-        : (AppDesign.gold500);
-    final Color edge = isRecording
-        ? Colors.white.withValues(alpha: 0.22)
-        : (AppDesign.gold800.withValues(alpha: 0.35));
-
-    return _TapScale(
-      onTap: onMic,
-      child: Container(
-        width: width,
-        height: height,
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(8),
-          color: fill,
-          border: Border.all(color: edge, width: 1.2),
-        ),
-        alignment: Alignment.center,
-        child: isLoadingEngine
-            ? ValueListenableBuilder<ModelDownloadProgress>(
-                valueListenable: AppState.instance.modelDownloadNotifier,
-                builder: (context, dl, _) {
-                  final bool hasProgress =
-                      dl.isDownloading && dl.loadedBytes > 0;
-                  final double? progressVal = hasProgress ? dl.progress : null;
-                  final String pctText = '${dl.percent}%';
-                  final String mbText = dl.totalBytes > 0
-                      ? '${dl.loadedMB.toInt()}/${dl.totalMB.toInt()} MB'
-                      : '${dl.loadedMB.toInt()} MB';
-
-                  return FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 2.0),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Stack(
-                            alignment: Alignment.center,
-                            children: [
-                              SizedBox(
-                                width: 21,
-                                height: 21,
-                                child: CircularProgressIndicator(
-                                  value: progressVal,
-                                  strokeWidth: 2.1,
-                                  color: AppDesign.ink,
-                                  backgroundColor:
-                                      AppDesign.ink.withValues(alpha: 0.18),
-                                ),
-                              ),
-                              if (hasProgress && dl.progress != null)
-                                Text(
-                                  pctText,
-                                  style: const TextStyle(
-                                    color: AppDesign.ink,
-                                    fontSize: 7.5,
-                                    fontWeight: FontWeight.w900,
-                                    letterSpacing: -0.5,
-                                  ),
-                                ),
-                            ],
-                          ),
-                          if (hasProgress) ...[
-                            const SizedBox(height: 2),
-                            Text(
-                              mbText,
-                              style: const TextStyle(
-                                color: AppDesign.ink,
-                                fontSize: 8.0,
-                                fontWeight: FontWeight.w700,
-                                letterSpacing: -0.2,
-                              ),
-                            ),
-                          ],
-                        ],
-                      ),
-                    ),
-                  );
-                },
-              )
-            : (isRecording
-                ? const _AudioWaveform()
-                : const Icon(
-                    Icons.mic_rounded,
-                    color: AppDesign.ink,
-                    size: 25.5,
-                  )),
-      ),
-    );
-  }
-
-  Widget _buildActionButton({
-    required Widget child,
-    required String tooltip,
-    required bool isActive,
-    double? width,
-    required double height,
-    required double dockHeight,
-    required VoidCallback onTap,
-  }) {
-    return Tooltip(
-      message: tooltip,
-      waitDuration: const Duration(milliseconds: 350),
-      child: _TapScale(
-        onTap: onTap,
-        child: SizedBox(
-          width: width,
-          height: dockHeight,
-          child: Center(
-            child: Container(
-              width: width ?? double.infinity,
-              height: height,
-              decoration: BoxDecoration(
-                color: _btnBg(isActive: isActive),
-                borderRadius: BorderRadius.circular(6),
-                border: Border.all(
-                  color: _btnBorder(isActive: isActive),
-                  width: isActive ? 1.2 : 1.0,
-                ),
-              ),
-              alignment: Alignment.center,
-              child: child,
             ),
           ),
         ),
@@ -426,52 +138,169 @@ class BottomActionBar extends StatelessWidget {
     );
   }
 
-  Widget _buildSurahPill({
-    required bool isAr,
-    required bool isNarrow,
-    required double height,
-    required double dockHeight,
-  }) {
-    final Color fgColor = _btnFg();
+  Widget _buildMicButton() {
+    final bool isRecordingNow = isRecording;
+    final Color background = isRecordingNow ? c.error : c.primary;
 
     return _TapScale(
-      onTap: onSurahTap,
-      child: SizedBox(
-        height: dockHeight,
+      onTap: onMic,
+      child: AnimatedContainer(
+        duration: AppDesign.base,
+        curve: AppDesign.ease,
+        width: 56,
+        height: 56,
+        decoration: BoxDecoration(
+          color: background,
+          borderRadius: BorderRadius.circular(18),
+          boxShadow: isRecordingNow
+              ? [
+                  BoxShadow(
+                    color: c.error.withValues(alpha: 0.28),
+                    blurRadius: 18,
+                    offset: const Offset(0, 6),
+                  ),
+                ]
+              : null,
+        ),
         child: Center(
-          child: Container(
-            height: height,
-            padding: EdgeInsets.symmetric(horizontal: isNarrow ? 8.0 : 11.0),
-            decoration: BoxDecoration(
-              color: _btnBg(),
-              borderRadius: BorderRadius.circular(5),
-              border: Border.all(color: _btnBorder(), width: 1.0),
+          child: isLoadingEngine
+              ? ValueListenableBuilder<ModelDownloadProgress>(
+                  valueListenable: AppState.instance.modelDownloadNotifier,
+                  builder: (context, dl, _) {
+                    final bool hasProgress =
+                        dl.isDownloading && dl.loadedBytes > 0;
+                    final double? progressVal = hasProgress
+                        ? dl.progress
+                        : null;
+                    final String pctText = '${dl.percent}%';
+                    final String mbText = dl.totalBytes > 0
+                        ? '${dl.loadedMB.toInt()}/${dl.totalMB.toInt()} MB'
+                        : '${dl.loadedMB.toInt()} MB';
+
+                    return FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 3),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Stack(
+                              alignment: Alignment.center,
+                              children: [
+                                SizedBox(
+                                  width: 22,
+                                  height: 22,
+                                  child: CircularProgressIndicator(
+                                    value: progressVal,
+                                    strokeWidth: 2.2,
+                                    color: Colors.white,
+                                    backgroundColor: Colors.white.withValues(
+                                      alpha: 0.24,
+                                    ),
+                                  ),
+                                ),
+                                if (hasProgress && dl.progress != null)
+                                  Text(
+                                    pctText,
+                                    style: const TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 7.5,
+                                      fontWeight: FontWeight.w700,
+                                      letterSpacing: -0.5,
+                                    ),
+                                  ),
+                              ],
+                            ),
+                            if (hasProgress) ...[
+                              const SizedBox(height: 2),
+                              Text(
+                                mbText,
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 8,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                    );
+                  },
+                )
+              : isRecordingNow
+              ? const _AudioWaveform()
+              : const Icon(Icons.mic_rounded, color: Colors.white, size: 26),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildActionButton({
+    required IconData icon,
+    required String tooltip,
+    required bool isActive,
+    required VoidCallback onTap,
+  }) {
+    return Tooltip(
+      message: tooltip,
+      waitDuration: const Duration(milliseconds: 350),
+      child: Material(
+        color: isActive
+            ? c.primary.withValues(alpha: 0.12)
+            : Colors.transparent,
+        borderRadius: BorderRadius.circular(AppDesign.rMd),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: SizedBox(
+            width: 44,
+            height: 44,
+            child: Icon(
+              icon,
+              size: 21,
+              color: isActive ? c.primary : c.textSecondary,
             ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildSurahSelector({required bool isAr, required bool isNarrow}) {
+    return Material(
+      color: c.surfaceHigh.withValues(alpha: 0.62),
+      borderRadius: BorderRadius.circular(AppDesign.rMd),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onSurahTap,
+        child: SizedBox(
+          height: 48,
+          child: Padding(
+            padding: EdgeInsets.symmetric(horizontal: isNarrow ? 10 : 13),
             child: Row(
               children: [
-                _EmptyMushafIcon(
-                  size: isNarrow ? 16.5 : 17.5,
-                  color: fgColor,
-                ),
-                SizedBox(width: isNarrow ? 5.0 : 7.0),
+                _EmptyMushafIcon(size: isNarrow ? 17 : 18, color: c.primary),
+                SizedBox(width: isNarrow ? 7 : 9),
                 Expanded(
                   child: Text(
                     surahName,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    textAlign: TextAlign.center,
+                    textAlign: TextAlign.start,
                     style: TextStyle(
                       fontFamily: 'cairo',
-                      color: fgColor,
-                      fontSize: isNarrow ? 12.5 : (isAr ? 13.5 : 13.0),
-                      fontWeight: FontWeight.w700,
+                      color: c.text,
+                      fontSize: isNarrow ? 12.5 : (isAr ? 13.5 : 13),
+                      fontWeight: FontWeight.w600,
                     ),
                   ),
                 ),
+                const SizedBox(width: 6),
                 Icon(
                   Icons.keyboard_arrow_down_rounded,
-                  color: AppDesign.gold600,
-                  size: isNarrow ? 15.0 : 16.5,
+                  color: c.textSecondary,
+                  size: 20,
                 ),
               ],
             ),
@@ -483,43 +312,142 @@ class BottomActionBar extends StatelessWidget {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Prevents RenderFlex Overflow During Collapse / Decollapse Width Transitions
+// Smooth 4-bar recording waveform.
 // ─────────────────────────────────────────────────────────────────────────────
-class _NonOverflowingActionRow extends StatelessWidget {
-  final double minWidth;
-  final Widget child;
+class _AudioWaveform extends StatefulWidget {
+  const _AudioWaveform();
 
-  const _NonOverflowingActionRow({
-    super.key,
-    required this.minWidth,
-    required this.child,
-  });
+  @override
+  State<_AudioWaveform> createState() => _AudioWaveformState();
+}
+
+class _AudioWaveformState extends State<_AudioWaveform>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _ctrl;
+  bool _isCurrentRoute = true;
+  Animation<double>? _secondaryAnimation;
+
+  @override
+  void initState() {
+    super.initState();
+    _ctrl = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 1600),
+    );
+    if (!AppModalRouteObserver.instance.isModalOpen) {
+      _ctrl.repeat();
+    }
+    AppModalRouteObserver.instance.activeModalsNotifier.addListener(
+      _onModalStateChanged,
+    );
+  }
+
+  void _onModalStateChanged() {
+    if (!mounted) return;
+    _syncAnimationState();
+  }
+
+  void _syncAnimationState() {
+    final bool isModalOpen = AppModalRouteObserver.instance.isModalOpen;
+    final bool isCovered =
+        !_isCurrentRoute ||
+        isModalOpen ||
+        (_secondaryAnimation != null && !_secondaryAnimation!.isDismissed);
+
+    if (isCovered) {
+      if (_ctrl.isAnimating) _ctrl.stop();
+    } else {
+      if (!_ctrl.isAnimating) _ctrl.repeat();
+    }
+  }
+
+  void _onSecondaryStatus(AnimationStatus status) {
+    if (!mounted) return;
+    _syncAnimationState();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final route = ModalRoute.of(context);
+    final isCurrent = route?.isCurrent ?? true;
+    _isCurrentRoute = isCurrent;
+
+    final newSecondary = route?.secondaryAnimation;
+    if (newSecondary != _secondaryAnimation) {
+      _secondaryAnimation?.removeStatusListener(_onSecondaryStatus);
+      _secondaryAnimation = newSecondary;
+      _secondaryAnimation?.addStatusListener(_onSecondaryStatus);
+    }
+
+    _syncAnimationState();
+  }
+
+  @override
+  void dispose() {
+    AppModalRouteObserver.instance.activeModalsNotifier.removeListener(
+      _onModalStateChanged,
+    );
+    _secondaryAnimation?.removeStatusListener(_onSecondaryStatus);
+    _secondaryAnimation = null;
+    _ctrl.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        if (constraints.maxWidth >= minWidth) {
-          return child;
-        }
-        return ClipRect(
-          child: OverflowBox(
-            minWidth: minWidth,
-            maxWidth: minWidth,
-            alignment: Alignment.centerRight,
-            child: SizedBox(
-              width: minWidth,
-              child: child,
-            ),
-          ),
-        );
-      },
+    return RepaintBoundary(
+      child: SizedBox(
+        width: 22,
+        height: 18,
+        child: AnimatedBuilder(
+          animation: _ctrl,
+          builder: (context, _) =>
+              CustomPaint(painter: _WaveformPainter(_ctrl.value)),
+        ),
+      ),
     );
   }
 }
 
+class _WaveformPainter extends CustomPainter {
+  final double progress;
+  _WaveformPainter(this.progress);
+
+  static final Paint _paint = Paint()..color = Colors.white;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final double t = progress * 2.0 * math.pi;
+    const double barW = 2.6;
+    const double gap = 2.6;
+    double x = (size.width - (4 * barW + 3 * gap)) / 2.0;
+    final double cy = size.height / 2.0;
+
+    void drawBar(double h) {
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(
+          Rect.fromLTWH(x, cy - h / 2.0, barW, h),
+          const Radius.circular(2),
+        ),
+        _paint,
+      );
+      x += barW + gap;
+    }
+
+    drawBar(6.0 + 3.0 * math.sin(t));
+    drawBar(10.0 + 4.5 * math.sin(t + 1.4));
+    drawBar(9.5 + 4.0 * math.sin(t + 2.8));
+    drawBar(6.5 + 3.0 * math.sin(t + 4.2));
+  }
+
+  @override
+  bool shouldRepaint(covariant _WaveformPainter old) =>
+      old.progress != progress;
+}
+
 // ─────────────────────────────────────────────────────────────────────────────
-// Empty Open Mushaf Vector Icon (No inner lines)
+// Open Mushaf icon
 // ─────────────────────────────────────────────────────────────────────────────
 class _EmptyMushafIcon extends StatelessWidget {
   final double size;
@@ -581,148 +509,13 @@ class _EmptyMushafPainter extends CustomPainter {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Smooth 4-Bar Audio Waveform
-// ─────────────────────────────────────────────────────────────────────────────
-class _AudioWaveform extends StatefulWidget {
-  const _AudioWaveform();
-
-  @override
-  State<_AudioWaveform> createState() => _AudioWaveformState();
-}
-
-class _AudioWaveformState extends State<_AudioWaveform>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _ctrl;
-  bool _isCurrentRoute = true;
-  Animation<double>? _secondaryAnimation;
-
-  @override
-  void initState() {
-    super.initState();
-    _ctrl = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 1600),
-    );
-    if (!AppModalRouteObserver.instance.isModalOpen) {
-      _ctrl.repeat();
-    }
-    AppModalRouteObserver.instance.activeModalsNotifier
-        .addListener(_onModalStateChanged);
-  }
-
-  void _onModalStateChanged() {
-    if (!mounted) return;
-    _syncAnimationState();
-  }
-
-  void _syncAnimationState() {
-    final bool isModalOpen = AppModalRouteObserver.instance.isModalOpen;
-    final bool isCovered = !_isCurrentRoute ||
-        isModalOpen ||
-        (_secondaryAnimation != null && !_secondaryAnimation!.isDismissed);
-
-    if (isCovered) {
-      if (_ctrl.isAnimating) _ctrl.stop();
-    } else {
-      if (!_ctrl.isAnimating) _ctrl.repeat();
-    }
-  }
-
-  void _onSecondaryStatus(AnimationStatus status) {
-    if (!mounted) return;
-    _syncAnimationState();
-  }
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    final route = ModalRoute.of(context);
-    final isCurrent = route?.isCurrent ?? true;
-    _isCurrentRoute = isCurrent;
-
-    final newSecondary = route?.secondaryAnimation;
-    if (newSecondary != _secondaryAnimation) {
-      _secondaryAnimation?.removeStatusListener(_onSecondaryStatus);
-      _secondaryAnimation = newSecondary;
-      _secondaryAnimation?.addStatusListener(_onSecondaryStatus);
-    }
-
-    _syncAnimationState();
-  }
-
-  @override
-  void dispose() {
-    AppModalRouteObserver.instance.activeModalsNotifier
-        .removeListener(_onModalStateChanged);
-    _secondaryAnimation?.removeStatusListener(_onSecondaryStatus);
-    _secondaryAnimation = null;
-    _ctrl.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return RepaintBoundary(
-      child: SizedBox(
-        width: 22,
-        height: 18,
-        child: AnimatedBuilder(
-          animation: _ctrl,
-          builder: (context, _) =>
-              CustomPaint(painter: _WaveformPainter(_ctrl.value)),
-        ),
-      ),
-    );
-  }
-}
-
-class _WaveformPainter extends CustomPainter {
-  final double progress;
-  _WaveformPainter(this.progress);
-
-  static final Paint _paint = Paint()..color = Colors.white;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final double t = progress * 2.0 * math.pi;
-    const double barW = 2.6;
-    const double gap = 2.6;
-    double x = (size.width - (4 * barW + 3 * gap)) / 2.0;
-    final double cy = size.height / 2.0;
-
-    void drawBar(double h) {
-      canvas.drawRRect(
-        RRect.fromRectAndRadius(
-          Rect.fromLTWH(x, cy - h / 2.0, barW, h),
-          const Radius.circular(2),
-        ),
-        _paint,
-      );
-      x += barW + gap;
-    }
-
-    drawBar(6.0 + 3.0 * math.sin(t));
-    drawBar(10.0 + 4.5 * math.sin(t + 1.4));
-    drawBar(9.5 + 4.0 * math.sin(t + 2.8));
-    drawBar(6.5 + 3.0 * math.sin(t + 4.2));
-  }
-
-  @override
-  bool shouldRepaint(covariant _WaveformPainter old) =>
-      old.progress != progress;
-}
-
-// ─────────────────────────────────────────────────────────────────────────────
-// Ultra-Fast Forgiving Touch Handler (Zero GestureArena Delay, Zero setState)
+// Forgiving press feedback for the record key.
 // ─────────────────────────────────────────────────────────────────────────────
 class _TapScale extends StatefulWidget {
   final Widget child;
   final VoidCallback onTap;
 
-  const _TapScale({
-    required this.child,
-    required this.onTap,
-  });
+  const _TapScale({required this.child, required this.onTap});
 
   @override
   State<_TapScale> createState() => _TapScaleState();
@@ -750,7 +543,6 @@ class _TapScaleState extends State<_TapScale> {
         final bool wasDown = _down.value;
         _down.value = false;
         if (wasDown && _downPos != null) {
-          // 36px forgiving radius so natural thumb roll or light tap never cancels
           if ((event.position - _downPos!).distance <= 36.0) {
             widget.onTap();
           }
@@ -764,14 +556,10 @@ class _TapScaleState extends State<_TapScale> {
       child: ValueListenableBuilder<bool>(
         valueListenable: _down,
         builder: (context, isDown, child) {
-          // Press in fast, settle out with a light overshoot so the hero key
-          // feels physical instead of snapping back flat.
           return AnimatedScale(
-            scale: isDown ? 0.94 : 1.0,
-            duration: isDown
-                ? const Duration(milliseconds: 70)
-                : const Duration(milliseconds: 320),
-            curve: isDown ? Curves.easeOut : Curves.easeOutBack,
+            scale: isDown ? 0.95 : 1.0,
+            duration: const Duration(milliseconds: 120),
+            curve: Curves.easeOut,
             child: child,
           );
         },

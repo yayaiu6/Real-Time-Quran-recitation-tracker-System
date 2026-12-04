@@ -54,7 +54,6 @@ class PermissionDialog extends StatelessWidget {
         icon: Icons.mic_off_rounded,
         color: c.red,
         iconSize: 28,
-        padding: 14,
       ),
       title: title,
       subtitle: message,
@@ -71,10 +70,7 @@ class PermissionDialog extends StatelessWidget {
               spacing: 6,
               runSpacing: 6,
               children: [
-                AppChip(
-                  isAr ? 'ميكروفون' : 'Mic',
-                  icon: Icons.mic_rounded,
-                ),
+                AppChip(isAr ? 'ميكروفون' : 'Mic', icon: Icons.mic_rounded),
                 AppChip(
                   isAr ? 'بدون تسجيل' : 'No record',
                   icon: Icons.block_rounded,
@@ -116,72 +112,57 @@ class PermissionDialog extends StatelessWidget {
   }
 }
 
-/// Numbered instruction card: gold index discs, ink copy, fading hairlines.
+/// Numbered instruction list inside a quiet tonal container.
 class _StepCard extends StatelessWidget {
   final List<String> steps;
   final ThemeColors c;
 
-  const _StepCard({
-    required this.steps,
-    required this.c,
-  });
+  const _StepCard({required this.steps, required this.c});
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      width: double.infinity,
-      decoration: BoxDecoration(
-        gradient: AppDesign.panel(c),
-        borderRadius: BorderRadius.circular(6),
-        border: Border.all(
-          color: c.primary.withValues(alpha: 0.15),
-          width: 1,
-        ),
-      ),
+    return _InnerCard(
+      c: c,
       child: Column(
         children: [
-          for (var i = 0; i < steps.length; i++) ...[
-            if (i > 0) const Padding(
-              padding: EdgeInsets.symmetric(horizontal: 14),
-              child: AppHairline(opacity: 0.24),
-            ),
+          for (var i = 0; i < steps.length; i++)
             Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+              padding: EdgeInsets.only(
+                left: 14,
+                right: 14,
+                top: i == 0 ? 12 : 6,
+                bottom: i == steps.length - 1 ? 12 : 6,
+              ),
               child: Row(
                 children: [
                   Container(
-                    width: 22,
-                    height: 22,
+                    width: 26,
+                    height: 26,
                     decoration: BoxDecoration(
-                      gradient: AppDesign.goldGradient,
                       shape: BoxShape.circle,
-                      border: Border.all(
-                        color: Colors.white.withValues(alpha: 0.35),
-                        width: 0.8,
-                      ),
-                      boxShadow: AppDesign.glow(c.primary, alpha: 0.22, blur: 8),
+                      color: c.primary.withValues(alpha: 0.10),
                     ),
                     alignment: Alignment.center,
                     child: Text(
                       '${i + 1}',
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontFamily: 'cairo',
-                        fontSize: 11,
+                        fontSize: 11.5,
                         height: 1.0,
-                        fontWeight: FontWeight.w900,
-                        color: AppDesign.ink,
+                        fontWeight: FontWeight.w700,
+                        color: c.primary,
                       ),
                     ),
                   ),
-                  const SizedBox(width: 11),
+                  const SizedBox(width: 12),
                   Expanded(
                     child: Text(
                       steps[i],
                       style: TextStyle(
                         fontFamily: 'cairo',
-                        fontSize: 12.8,
-                        height: 1.35,
-                        fontWeight: FontWeight.w600,
+                        fontSize: 13,
+                        height: 1.4,
+                        fontWeight: FontWeight.w500,
                         color: c.textSecondary,
                       ),
                     ),
@@ -189,9 +170,28 @@ class _StepCard extends StatelessWidget {
                 ],
               ),
             ),
-          ],
         ],
       ),
+    );
+  }
+}
+
+/// Shared quiet tonal container for inner dialog content blocks.
+class _InnerCard extends StatelessWidget {
+  final ThemeColors c;
+  final Widget child;
+
+  const _InnerCard({required this.c, required this.child});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      decoration: BoxDecoration(
+        color: c.surfaceHigh.withValues(alpha: 0.45),
+        borderRadius: BorderRadius.circular(AppDesign.rLg),
+      ),
+      child: child,
     );
   }
 }
@@ -224,16 +224,8 @@ class ModelDownloadDialog extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Container(
-              width: double.infinity,
-              decoration: BoxDecoration(
-                gradient: AppDesign.panel(c),
-                borderRadius: BorderRadius.circular(6),
-                border: Border.all(
-                  color: c.primary.withValues(alpha: 0.15),
-                  width: 1,
-                ),
-              ),
+            _InnerCard(
+              c: c,
               child: Column(
                 children: [
                   _SpecRow(
@@ -242,19 +234,11 @@ class ModelDownloadDialog extends StatelessWidget {
                     value: '~50 MB',
                     c: c,
                   ),
-                  const Padding(
-                    padding: EdgeInsets.symmetric(horizontal: 14),
-                    child: AppHairline(opacity: 0.24),
-                  ),
                   _SpecRow(
                     icon: Icons.memory_rounded,
                     label: isAr ? 'معالجة' : 'Process',
                     value: isAr ? 'على الجهاز' : 'On-device',
                     c: c,
-                  ),
-                  const Padding(
-                    padding: EdgeInsets.symmetric(horizontal: 14),
-                    child: AppHairline(opacity: 0.24),
                   ),
                   _SpecRow(
                     icon: Icons.wifi_off_rounded,
@@ -272,7 +256,10 @@ class ModelDownloadDialog extends StatelessWidget {
               runSpacing: 6,
               children: [
                 AppChip(isAr ? 'مرة' : 'Once', icon: Icons.history_rounded),
-                AppChip(isAr ? 'خصوصية' : 'Private', icon: Icons.shield_rounded),
+                AppChip(
+                  isAr ? 'خصوصية' : 'Private',
+                  icon: Icons.shield_rounded,
+                ),
                 AppChip(isAr ? 'سريع' : 'Fast', icon: Icons.bolt_rounded),
               ],
             ),
@@ -310,29 +297,36 @@ class _SpecRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 11),
       child: Row(
         children: [
-          AppIconBadge(icon: icon, size: 30, radius: 6),
-          const SizedBox(width: 11),
+          AppIconBadge(icon: icon, size: 33, radius: 10),
+          const SizedBox(width: 12),
           Expanded(
             child: Text(
               label,
               style: TextStyle(
                 fontFamily: 'cairo',
-                fontSize: 12.6,
+                fontSize: 12.8,
                 fontWeight: FontWeight.w600,
                 color: c.textSecondary,
               ),
             ),
           ),
-          Text(
-            value,
-            style: TextStyle(
-              fontFamily: 'cairo',
-              fontSize: 12.6,
-              fontWeight: FontWeight.w800,
-              color: c.primary,
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+            decoration: BoxDecoration(
+              color: c.primary.withValues(alpha: 0.08),
+              borderRadius: BorderRadius.circular(AppDesign.rPill),
+            ),
+            child: Text(
+              value,
+              style: TextStyle(
+                fontFamily: 'cairo',
+                fontSize: 11.5,
+                fontWeight: FontWeight.w700,
+                color: c.primary,
+              ),
             ),
           ),
         ],

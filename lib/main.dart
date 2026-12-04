@@ -89,92 +89,135 @@ class QuranApp extends StatelessWidget {
   Widget build(BuildContext context) {
     final ThemeColors c = AppState.instance.colors;
     return MaterialApp(
-          navigatorKey: QuranApp.navigatorKey,
-          debugShowCheckedModeBanner: false,
-          navigatorObservers: [AppModalRouteObserver.instance],
-          title: 'Quran Tarteel - ترتيل القران',
-          theme: ThemeData(
-            useMaterial3: true,
-            brightness: Brightness.light,
-            scaffoldBackgroundColor: c.bg,
-            colorScheme: ColorScheme(
-              brightness: Brightness.light,
-              primary: c.primary,
-              onPrimary: c.onPrimary,
-              secondary: c.secondary,
-              onSecondary: Colors.white,
-              error: c.error,
-              onError: Colors.white,
-              surface: c.surface,
-              onSurface: c.text,
-              surfaceContainerHighest: c.surfaceHigh,
-              outline: c.border,
-            ),
-            cardTheme: CardThemeData(
-              color: c.surface,
-              elevation: 0,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(10),
-                side: BorderSide(color: c.border, width: 1),
-              ),
-            ),
-            dialogTheme: DialogThemeData(
-              backgroundColor: c.surface,
-              elevation: 0,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(12),
-                side: BorderSide(color: c.border, width: 1),
-              ),
-            ),
-            bottomSheetTheme: const BottomSheetThemeData(
-              backgroundColor: Colors.transparent,
-              modalBackgroundColor: Colors.transparent,
-              surfaceTintColor: Colors.transparent,
-              elevation: 0,
-            ),
-            dividerTheme: DividerThemeData(
-              color: c.border,
-              thickness: 0.7,
-              space: 1,
-            ),
-            textSelectionTheme: TextSelectionThemeData(
-              cursorColor: c.primary,
-              selectionColor: c.primary.withValues(alpha: 0.20),
-              selectionHandleColor: c.primary,
-            ),
-            splashFactory: InkRipple.splashFactory,
-            fontFamily: 'cairo',
+      navigatorKey: QuranApp.navigatorKey,
+      debugShowCheckedModeBanner: false,
+      navigatorObservers: [AppModalRouteObserver.instance],
+      title: 'Quran Tarteel - ترتيل القران',
+      theme: ThemeData(
+        useMaterial3: true,
+        brightness: Brightness.light,
+        scaffoldBackgroundColor: c.bg,
+        colorScheme: ColorScheme(
+          brightness: Brightness.light,
+          primary: c.primary,
+          onPrimary: c.onPrimary,
+          secondary: c.secondary,
+          onSecondary: Colors.white,
+          error: c.error,
+          onError: Colors.white,
+          surface: c.surface,
+          onSurface: c.text,
+          surfaceContainerHighest: c.surfaceHigh,
+          outline: c.border,
+        ),
+        cardTheme: CardThemeData(
+          color: c.surface,
+          surfaceTintColor: Colors.transparent,
+          elevation: 0,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(AppDesign.rLg),
           ),
-          builder: (context, child) {
-            Widget appWidget = child ?? const SizedBox.shrink();
-            if (kIsWeb) {
-              final media = MediaQuery.of(context);
-              final isWide = media.size.width > 480;
-              final constrainedWidth = isWide ? 480.0 : media.size.width;
+        ),
+        dialogTheme: DialogThemeData(
+          backgroundColor: c.surface,
+          surfaceTintColor: Colors.transparent,
+          elevation: 0,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(AppDesign.rSheet),
+          ),
+        ),
+        bottomSheetTheme: const BottomSheetThemeData(
+          backgroundColor: Colors.transparent,
+          modalBackgroundColor: Colors.transparent,
+          surfaceTintColor: Colors.transparent,
+          elevation: 0,
+        ),
+        dividerTheme: DividerThemeData(
+          color: c.border,
+          thickness: 0.7,
+          space: 1,
+        ),
+        progressIndicatorTheme: ProgressIndicatorThemeData(
+          color: c.gold,
+          linearTrackColor: c.border.withValues(alpha: 0.55),
+          circularTrackColor: c.border.withValues(alpha: 0.40),
+        ),
+        snackBarTheme: SnackBarThemeData(
+          behavior: SnackBarBehavior.floating,
+          backgroundColor: AppDesign.ink,
+          contentTextStyle: const TextStyle(
+            fontFamily: 'cairo',
+            color: AppDesign.cream,
+            fontSize: 13,
+            fontWeight: FontWeight.w600,
+          ),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(AppDesign.rMd),
+          ),
+        ),
+        textSelectionTheme: TextSelectionThemeData(
+          cursorColor: c.primary,
+          selectionColor: c.primary.withValues(alpha: 0.20),
+          selectionHandleColor: c.primary,
+        ),
+        splashFactory: InkRipple.splashFactory,
+        fontFamily: 'cairo',
+      ),
+      builder: (context, child) {
+        Widget appWidget = child ?? const SizedBox.shrink();
+        if (kIsWeb) {
+          final media = MediaQuery.of(context);
+          final isWide = media.size.width > 480;
+          final double framePadding = isWide ? 16.0 : 0.0;
+          final double availableWidth = media.size.width - framePadding * 2;
+          final double constrainedWidth = availableWidth > 480
+              ? 480.0
+              : availableWidth;
+          final double constrainedHeight = media.size.height - framePadding * 2;
 
-              appWidget = Scaffold(
-                backgroundColor: const Color(0xFFEDECE8),
-                body: Center(
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 480),
-                    child: Container(
-                      clipBehavior: Clip.antiAlias,
-                      decoration: BoxDecoration(color: c.bg),
-                      child: MediaQuery(
-                        data: media.copyWith(
-                          size: Size(constrainedWidth, media.size.height),
-                        ),
-                        child: appWidget,
+          appWidget = Container(
+            decoration: const BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [Color(0xFFF4F2ED), Color(0xFFE8E5DE)],
+              ),
+            ),
+            child: Center(
+              child: Padding(
+                padding: EdgeInsets.symmetric(
+                  vertical: framePadding,
+                  horizontal: framePadding,
+                ),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 480),
+                  child: Container(
+                    clipBehavior: Clip.antiAlias,
+                    decoration: BoxDecoration(
+                      color: c.bg,
+                      borderRadius: BorderRadius.circular(
+                        isWide ? AppDesign.rLg : 0,
                       ),
+                      boxShadow: isWide
+                          ? AppDesign.lift(blur: 40, y: 14, alpha: 0.14)
+                          : null,
+                    ),
+                    child: MediaQuery(
+                      data: media.copyWith(
+                        size: Size(constrainedWidth, constrainedHeight),
+                      ),
+                      child: appWidget,
                     ),
                   ),
                 ),
-              );
-            }
-            return appWidget;
-          },
-          home: const _Orchestrator(),
-        );
+              ),
+            ),
+          );
+        }
+        return appWidget;
+      },
+      home: const _Orchestrator(),
+    );
   }
 }
 
@@ -517,9 +560,9 @@ class _OrchestratorState extends State<_Orchestrator> {
         unawaited(_repo.loadAsset());
       }
       unawaited(
-        _syncEngineWithController(surah: initialSurah).whenComplete(
-          _warmUpCachedEngine,
-        ),
+        _syncEngineWithController(
+          surah: initialSurah,
+        ).whenComplete(_warmUpCachedEngine),
       );
 
       if (mounted) setState(() => _isInit = false);
@@ -707,8 +750,9 @@ class _OrchestratorState extends State<_Orchestrator> {
               ? _ctrl!.targetSurah
               : AppState.instance.lastSurah;
 
-          int selectedSurah =
-              QuranMetadata.isValidSurah(activeSurah) ? activeSurah : 1;
+          int selectedSurah = QuranMetadata.isValidSurah(activeSurah)
+              ? activeSurah
+              : 1;
           int selectedAyah;
 
           if (activeAyah == null ||
@@ -921,61 +965,68 @@ class _OrchestratorState extends State<_Orchestrator> {
     }
     return Scaffold(
       backgroundColor: c.bg,
-      body: Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            const Spacer(flex: 3),
+      body: AppBackdrop(
+        child: Center(
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              const Spacer(flex: 3),
 
-            // ── Decorative top line ──
-            const AppHairline(width: 64, height: 1.5, opacity: 0.6),
-            const SizedBox(height: 24),
+              // ── Quiet app mark ──
+              Container(
+                width: 76,
+                height: 76,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: c.primary.withValues(alpha: 0.10),
+                ),
+                alignment: Alignment.center,
+                child: Icon(
+                  Icons.menu_book_rounded,
+                  size: 34,
+                  color: c.primary,
+                ),
+              ),
 
-            // ── Quran Ayah ──
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: FittedBox(
-                fit: BoxFit.scaleDown,
-                child: Text(
-                  'وَلَقَدْ يَسَّرْنَا الْقُرْآنَ لِلذِّكْرِ فَهَلْ مِن مُّدَّكِرٍ',
-                  style: TextStyle(
-                    color: c.text.withValues(alpha: 0.7),
-                    fontSize: 24,
+              const SizedBox(height: 26),
+
+              // ── Quran Ayah ──
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 28),
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    'وَلَقَدْ يَسَّرْنَا الْقُرْآنَ لِلذِّكْرِ فَهَلْ مِن مُّدَّكِرٍ',
+                    style: TextStyle(
+                      color: c.text.withValues(alpha: 0.82),
+                      fontSize: 23,
+                      height: 1.7,
+                    ),
+                    textAlign: TextAlign.center,
+                    textDirection: TextDirection.rtl,
                   ),
-                  textAlign: TextAlign.center,
-                  textDirection: TextDirection.rtl,
                 ),
               ),
-            ),
 
-            const SizedBox(height: 24),
+              const Spacer(flex: 2),
 
-            // ── Decorative bottom line ──
-            const AppHairline(width: 64, height: 1.5, opacity: 0.6),
-
-            const Spacer(flex: 2),
-
-            // ── Loading indicator ──
-            SizedBox(
-              width: 22,
-              height: 22,
-              child: CircularProgressIndicator(
-                strokeWidth: 1.5,
-                valueColor: AlwaysStoppedAnimation(
-                  c.gold.withValues(alpha: 0.5),
+              // ── Loading indicator ──
+              SizedBox(
+                width: 22,
+                height: 22,
+                child: CircularProgressIndicator(
+                  strokeWidth: 2,
+                  valueColor: AlwaysStoppedAnimation(c.primary),
                 ),
               ),
-            ),
-            const SizedBox(height: 12),
-            Text(
-              _initStatus,
-              style: TextStyle(
-                color: c.muted.withValues(alpha: 0.5),
-                fontSize: 12,
+              const SizedBox(height: 14),
+              Text(
+                _initStatus,
+                style: TextStyle(color: c.textSecondary, fontSize: 12.5),
               ),
-            ),
-            const Spacer(flex: 1),
-          ],
+              const Spacer(flex: 1),
+            ],
+          ),
         ),
       ),
     );

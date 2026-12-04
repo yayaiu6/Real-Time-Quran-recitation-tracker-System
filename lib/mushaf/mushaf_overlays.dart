@@ -13,9 +13,6 @@ class MushafOverlays {
   MushafOverlays._();
 
   static final Paint _headerFillPaint = Paint()..style = PaintingStyle.fill;
-  static final Paint _headerBorderPaint = Paint()
-    ..style = PaintingStyle.stroke
-    ..strokeWidth = 0.8;
 
   static final Paint _highlightFillPaint = Paint()..style = PaintingStyle.fill;
   static final Paint _wordFillPaint = Paint()
@@ -49,8 +46,7 @@ class MushafOverlays {
   static final Expando<_PageWordLayoutCache> _pageWordCaches =
       Expando<_PageWordLayoutCache>();
 
-  static _PageWordLayoutCache _getLayoutCache(
-      QvpPage page, QvpLayout? layout) {
+  static _PageWordLayoutCache _getLayoutCache(QvpPage page, QvpLayout? layout) {
     final l = layout ?? page.currentLayout ?? page.readLayout();
     final cached = _pageWordCaches[page];
     if (cached == null || cached.layout != l) {
@@ -103,9 +99,13 @@ class MushafOverlays {
 
     final double contentW = l.contentW;
 
-    _headerFillPaint.color = colors.surfaceHigh;
+    final Color paper = colors.surfaceHigh;
+    final Color band = Color.alphaBlend(
+      colors.gold.withValues(alpha: 0.07),
+      paper,
+    );
 
-    _headerBorderPaint.color = colors.gold.withValues(alpha: 0.30);
+    _headerFillPaint.color = band;
 
     for (final h in headers) {
       final double top = h.y1 > h.y0 ? h.y0 : (h.titleY0 - 6.0);
@@ -116,11 +116,10 @@ class MushafOverlays {
       final double right = (h.x1 > h.x0 && h.x1 <= contentW) ? h.x1 : contentW;
 
       final rect = Rect.fromLTRB(left, top, right, bottom);
-      canvas.drawRect(rect, _headerFillPaint);
-      canvas.drawLine(
-          Offset(left, top), Offset(right, top), _headerBorderPaint);
-      canvas.drawLine(
-          Offset(left, bottom), Offset(right, bottom), _headerBorderPaint);
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(rect, const Radius.circular(4)),
+        _headerFillPaint,
+      );
     }
   }
 
@@ -150,9 +149,7 @@ class MushafOverlays {
     final activeWords = wordsByAyah[(activeSurah, activeAyah)];
     if (activeWords == null || activeWords.isEmpty) return;
 
-    final palette = QuranHighlightPalette.fromTheme(
-      colors: app.colors,
-    );
+    final palette = QuranHighlightPalette.fromTheme(colors: app.colors);
 
     // 2. Resolve Active / Waited Lead Word on this page with zero FFI calls.
     int? activeWordPageIdx;
@@ -316,11 +313,11 @@ class MushafOverlays {
     final double ox = l.offsetX;
     final double oy = l.offsetY;
 
-    final palette = QuranHighlightPalette.fromTheme(
-      colors: c,
+    final palette = QuranHighlightPalette.fromTheme(colors: c);
+    final Color activeAyahBg = Color.alphaBlend(
+      palette.activeAyahBand,
+      c.surface,
     );
-    final Color activeAyahBg =
-        Color.alphaBlend(palette.activeAyahBand, c.surface);
     final Color defaultBg = c.surface;
     _wordEraserStrokePaint.strokeWidth = 0.65 / ls;
 
@@ -339,8 +336,11 @@ class MushafOverlays {
       for (final w in ayahWords) {
         if (w.nPaths <= 0) continue;
 
-        final int? status =
-            controller.getWordStatus(w.ayah, w.word - 1, surah: w.surah);
+        final int? status = controller.getWordStatus(
+          w.ayah,
+          w.word - 1,
+          surah: w.surah,
+        );
 
         // ONLY word text is colored when FALSE / RIGHT (evaluated words):
         final Color? color = QuranHighlightPalette.inkForStatus(status, c);
@@ -558,8 +558,10 @@ class _PageWordLayoutCache {
     required this.placementOfPath,
   });
 
-  factory _PageWordLayoutCache.fromPage(QvpPage page,
-      [QvpLayout? currentLayout]) {
+  factory _PageWordLayoutCache.fromPage(
+    QvpPage page, [
+    QvpLayout? currentLayout,
+  ]) {
     final wordsByAyah = <(int, int), List<QvpWordInfo>>{};
     final maxWordPerAyah = <(int, int), int>{};
     for (final w in page.words) {
@@ -642,8 +644,10 @@ class _PageWordLayoutCache {
       if (lineX1 <= lineX0 || lineY1 <= lineY0) continue;
 
       final outerRect = Rect.fromLTRB(lineX0, lineY0, lineX1, lineY1);
-      final outerRRect =
-          RRect.fromRectAndRadius(outerRect, MushafOverlays._highlightCornerRadius);
+      final outerRRect = RRect.fromRectAndRadius(
+        outerRect,
+        MushafOverlays._highlightCornerRadius,
+      );
 
       final rects = <({QvpWordInfo word, Rect rect})>[];
       for (var i = 0; i < k; i++) {
@@ -661,17 +665,13 @@ class _PageWordLayoutCache {
         final double minX = math.min(left, right);
         final double maxX = math.max(left, right);
         if (maxX > minX) {
-          rects.add((
-            word: w,
-            rect: Rect.fromLTRB(minX, lineY0, maxX, lineY1),
-          ));
+          rects.add((word: w, rect: Rect.fromLTRB(minX, lineY0, maxX, lineY1)));
         }
       }
 
-      list.add(_LineHighlightGeometry(
-        outerRRect: outerRRect,
-        wordRects: rects,
-      ));
+      list.add(
+        _LineHighlightGeometry(outerRRect: outerRRect, wordRects: rects),
+      );
     }
 
     return _lineGeometriesCache[ayahKey] = list;

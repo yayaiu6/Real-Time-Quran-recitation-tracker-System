@@ -218,27 +218,27 @@ class _TrackingScreenState extends State<TrackingScreen>
       isRecording: widget.isRecording,
       onToggleRecord: widget.onToggleRecord,
       onPick: (n, {ayah}) async {
-          if (widget.isRecording) {
-            widget.onToggleRecord();
-          }
-          if (Navigator.of(context).canPop()) {
-            Navigator.pop(context);
-          }
-          if (!mounted) return;
+        if (widget.isRecording) {
+          widget.onToggleRecord();
+        }
+        if (Navigator.of(context).canPop()) {
+          Navigator.pop(context);
+        }
+        if (!mounted) return;
 
-          final targetAyah = ayah ?? 1;
-          widget.controller.setCoordinate(
-            n,
-            targetAyah,
-            preserveOtherSurahStates: true,
-            clearTargetSurah: false,
-          );
-          MushafProvider.instance.syncPositionAndPage(n, targetAyah);
+        final targetAyah = ayah ?? 1;
+        widget.controller.setCoordinate(
+          n,
+          targetAyah,
+          preserveOtherSurahStates: true,
+          clearTargetSurah: false,
+        );
+        MushafProvider.instance.syncPositionAndPage(n, targetAyah);
 
-          setState(() {
-            _lastAyah = null;
-          });
-        },
+        setState(() {
+          _lastAyah = null;
+        });
+      },
     );
   }
 
@@ -260,9 +260,12 @@ class _TrackingScreenState extends State<TrackingScreen>
             body: Stack(
               fit: StackFit.expand,
               children: [
-                _buildVerseContent(app),
+                // Calm reading ground behind the mushaf page.
+                const Positioned.fill(child: AppBackdrop()),
 
-                // Bottom Action Bar (Unified Glassmorphic Command Dock)
+                _buildVerseContent(),
+
+                // Bottom action bar: record key, surah selector and quiet tools.
                 Positioned(
                   left: 0,
                   right: 0,
@@ -271,8 +274,10 @@ class _TrackingScreenState extends State<TrackingScreen>
                     animation: _bottomBarListenable,
                     builder: (context, _) {
                       final effectiveSurah = _effectiveSurah;
-                      final surahName =
-                          _getSurahName(effectiveSurah, app.isArabic);
+                      final surahName = _getSurahName(
+                        effectiveSurah,
+                        app.isArabic,
+                      );
 
                       return BottomActionBar(
                         key: const ValueKey('unified_dock_bar'),
@@ -334,7 +339,11 @@ class _TrackingScreenState extends State<TrackingScreen>
   // Modern Floating Slide-Up Banner (Slides UP from bottom toolbar for all notices)
   // ──────────────────────────────────────────────────────────────────────────
   Widget _buildModernBottomBanner(
-      ThemeColors c, AppState app, double bottom, AppBannerInfo? activeBanner) {
+    ThemeColors c,
+    AppState app,
+    double bottom,
+    AppBannerInfo? activeBanner,
+  ) {
     final bool isAr = app.isArabic;
     final bool isVisible = activeBanner != null;
 
@@ -355,8 +364,6 @@ class _TrackingScreenState extends State<TrackingScreen>
       accentColor = c.primary;
     }
 
-    final Color iconColor =
-        accentColor;
     final String message = isAr ? banner.messageAr : banner.messageEn;
 
     return AnimatedPositioned(
@@ -377,56 +384,60 @@ class _TrackingScreenState extends State<TrackingScreen>
                   app.dismissBanner();
                 },
                 child: Container(
-                  constraints: const BoxConstraints(maxWidth: 460),
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                  constraints: const BoxConstraints(maxWidth: 470),
                   decoration: BoxDecoration(
                     color: c.surface,
-                    borderRadius: BorderRadius.circular(AppDesign.rMd),
-                    border: Border.all(
-                      color: accentColor.withValues(alpha: 0.30),
-                      width: 1.1,
-                    ),
+                    borderRadius: BorderRadius.circular(AppDesign.rLg),
+                    boxShadow: AppDesign.lift(blur: 24, y: 8, alpha: 0.14),
                   ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Container(
-                        width: 28,
-                        height: 28,
-                        decoration: BoxDecoration(
-                          color:
-                              accentColor.withValues(alpha: 0.12),
-                          borderRadius: BorderRadius.circular(4),
-                          border: Border.all(
-                            color: accentColor.withValues(
-                                alpha: 0.32),
-                            width: 0.8,
+                  child: Padding(
+                    padding: const EdgeInsetsDirectional.fromSTEB(
+                      12,
+                      10,
+                      10,
+                      10,
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Container(
+                          width: 36,
+                          height: 36,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: accentColor.withValues(alpha: 0.10),
+                          ),
+                          alignment: Alignment.center,
+                          child: Icon(
+                            banner.icon,
+                            color: accentColor,
+                            size: 18,
                           ),
                         ),
-                        alignment: Alignment.center,
-                        child: Icon(
-                          banner.icon,
-                          color: iconColor,
-                          size: 16,
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      Flexible(
-                        child: Text(
-                          message,
-                          style: TextStyle(
-                            color: c.text,
-                            height: 1.35,
-                            fontWeight: FontWeight.w600,
-                            fontSize: 12.5,
+                        const SizedBox(width: 12),
+                        Flexible(
+                          child: Text(
+                            message,
+                            style: TextStyle(
+                              color: c.text,
+                              height: 1.4,
+                              fontWeight: FontWeight.w500,
+                              fontSize: 13,
+                            ),
+                            textAlign: isAr ? TextAlign.right : TextAlign.left,
+                            textDirection: isAr
+                                ? TextDirection.rtl
+                                : TextDirection.ltr,
                           ),
-                          textAlign: isAr ? TextAlign.right : TextAlign.left,
-                          textDirection:
-                              isAr ? TextDirection.rtl : TextDirection.ltr,
                         ),
-                      ),
-                    ],
+                        const SizedBox(width: 10),
+                        Icon(
+                          Icons.close_rounded,
+                          size: 18,
+                          color: c.textSecondary,
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ),
@@ -437,7 +448,7 @@ class _TrackingScreenState extends State<TrackingScreen>
     );
   }
 
-  Widget _buildVerseContent(AppState app) {
+  Widget _buildVerseContent() {
     return MushafView(
       key: const ValueKey('mushaf_view_main'),
       controller: widget.controller,

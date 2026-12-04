@@ -53,64 +53,42 @@ class SurahListTile extends StatelessWidget {
         onTap: () {
           onTap();
         },
-        child: Container(
+        child: AnimatedContainer(
+          duration: AppDesign.fast,
+          curve: AppDesign.ease,
           height: 64.0,
-          padding: const EdgeInsets.symmetric(horizontal: 12.0),
+          padding: const EdgeInsets.symmetric(horizontal: 10.0),
           decoration: BoxDecoration(
             color: isSelected
-                ? c.primary.withValues(alpha: 0.10)
-                : (Colors.black.withValues(alpha: 0.025)),
-
-            borderRadius: const BorderRadius.all(
-              Radius.circular(6),
-            ),
-            border: Border.all(
-              color: isSelected
-                  ? c.primary.withValues(alpha: 0.38)
-                  : (Colors.black.withValues(alpha: 0.06)),
-              width: isSelected ? 1.1 : 0.8,
-            ),
-            boxShadow: isSelected
-                ? AppDesign.glow(c.primary, alpha: 0.08, blur: 14)
-                : null,
+                ? c.primary.withValues(alpha: 0.09)
+                : Colors.transparent,
+            borderRadius: BorderRadius.circular(AppDesign.rLg),
           ),
           child: Row(
             children: [
-              Container(
+              AnimatedContainer(
+                duration: AppDesign.fast,
                 width: 38.0,
                 height: 38.0,
                 decoration: BoxDecoration(
-                  gradient: isSelected ? AppDesign.goldGradient : null,
                   color: isSelected
-                      ? null
-                      : (Colors.white),
-                  borderRadius: const BorderRadius.all(Radius.circular(4)),
-                  border: isSelected
-                      ? Border.all(
-                          color: Colors.white.withValues(alpha: 0.32),
-                          width: 0.9,
-                        )
-                      : Border.all(
-                          color: Colors.black.withValues(alpha: 0.08),
-                          width: 0.8,
-                        ),
-                  boxShadow: isSelected
-                      ? AppDesign.glow(c.primary, alpha: 0.25, blur: 10)
-                      : null,
+                      ? c.primary
+                      : c.primary.withValues(alpha: 0.08),
+                  borderRadius: BorderRadius.circular(12),
                 ),
                 alignment: Alignment.center,
                 child: isSelected
                     ? const Icon(
                         Icons.check_rounded,
-                        color: AppDesign.ink,
+                        color: Colors.white,
                         size: 20.0,
                       )
                     : Text(
                         isAr ? arabicDigits : '$surahNumber',
                         style: TextStyle(
-                          color: AppDesign.ink,
-                          fontSize: isAr ? 15.5 : 13.5,
-                          fontWeight: FontWeight.w700,
+                          color: c.text,
+                          fontSize: isAr ? 15.0 : 13.5,
+                          fontWeight: FontWeight.w800,
                           height: 1.0,
                         ),
                       ),
@@ -129,7 +107,9 @@ class SurahListTile extends StatelessWidget {
                       style: TextStyle(
                         color: isSelected ? c.primary : c.text,
                         fontSize: 16.0,
-                        fontWeight: isSelected ? FontWeight.w700 : FontWeight.w600,
+                        fontWeight: isSelected
+                            ? FontWeight.w800
+                            : FontWeight.w600,
                         height: 1.25,
                       ),
                     ),
@@ -140,7 +120,7 @@ class SurahListTile extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         color: c.textSecondary,
-                        fontSize: 12.0,
+                        fontSize: 11.5,
                         fontWeight: FontWeight.w500,
                         height: 1.15,
                       ),
@@ -192,12 +172,17 @@ class _SurahPickerSheetState extends State<SurahPickerSheet> {
     growable: false,
   );
 
-  static final List<int> _allIndices =
-      List<int>.generate(114, (i) => i, growable: false);
+  static final List<int> _allIndices = List<int>.generate(
+    114,
+    (i) => i,
+    growable: false,
+  );
 
   static final List<String> _arabicDigits = List<String>.generate(
-      114, (i) => QuranTypography.toArabicDigits(i + 1),
-      growable: false);
+    114,
+    (i) => QuranTypography.toArabicDigits(i + 1),
+    growable: false,
+  );
 
   static List<String>? _cachedNormalizedAr;
   static List<String>? _cachedLowerEn;
@@ -212,8 +197,9 @@ class _SurahPickerSheetState extends State<SurahPickerSheet> {
     super.initState();
     _surahs = _allSurahs;
     final int targetIdx = (widget.current - 1).clamp(0, 113);
-    final double initialOffset =
-        (targetIdx > 0 ? (targetIdx - 1) * _itemExtent : 0.0);
+    final double initialOffset = (targetIdx > 0
+        ? (targetIdx - 1) * _itemExtent
+        : 0.0);
     _scrollCtrl = ScrollController(initialScrollOffset: initialOffset);
   }
 
@@ -289,73 +275,75 @@ class _SurahPickerSheetState extends State<SurahPickerSheet> {
     }
 
     return AppFloatingModal(
-      maxHeightFactor: 0.72,
+      maxHeightFactor: 0.78,
       isFixed: true,
-      showCloseButton: false,
       headerBuilder: (context, c, isAr) => Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const SizedBox(height: 4),
           Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
+            padding: const EdgeInsets.only(top: 2, right: 2, left: 2),
             child: Row(
               children: [
-                Expanded(
-                  child: Container(
-                    height: 46,
-                    decoration: BoxDecoration(
-                      color: Colors.black.withValues(alpha: 0.04),
-                      borderRadius: BorderRadius.circular(6),
-                      border: Border.all(
-                        color: c.primary.withValues(alpha: 0.13),
-                        width: 0.9,
-                      ),
-                    ),
-                    child: TextField(
-                      controller: _searchCtrl,
-                      onChanged: (v) => setState(() => _query = v),
-                      style: TextStyle(
-                        color: c.text,
-                        fontSize: 14.5,
-                        fontWeight: FontWeight.w500,
-                      ),
-                      decoration: InputDecoration(
-                        hintText: isAr
-                            ? 'ابحث باسم السورة أو رقمها...'
-                            : 'Search by name or number...',
-                        hintStyle: TextStyle(
-                          color: c.textSecondary,
-                          fontSize: 13,
-                        ),
-                        prefixIcon: Icon(
-                          Icons.search_rounded,
-                          color: c.primary,
-                          size: 20,
-                        ),
-                        suffixIcon: _query.isNotEmpty
-                            ? IconButton(
-                                icon: const Icon(Icons.close_rounded, size: 18),
-                                color: c.textSecondary,
-                                onPressed: () {
-                                  _searchCtrl.clear();
-                                  setState(() => _query = '');
-                                },
-                              )
-                            : null,
-                        border: InputBorder.none,
-                        contentPadding: const EdgeInsets.symmetric(
-                          horizontal: 14,
-                          vertical: 12,
-                        ),
-                      ),
-                    ),
+                Text(
+                  isAr ? 'فهرس السور' : 'Surah Index',
+                  style: TextStyle(
+                    fontFamily: 'cairo',
+                    fontSize: 18,
+                    fontWeight: FontWeight.w700,
+                    color: c.text,
                   ),
                 ),
+                const Spacer(),
+                AppChip('114', icon: Icons.menu_book_rounded, dense: true),
               ],
             ),
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 10),
+          Container(
+            height: 48,
+            decoration: BoxDecoration(
+              color: c.surfaceHigh.withValues(alpha: 0.50),
+              borderRadius: BorderRadius.circular(AppDesign.rMd),
+            ),
+            child: TextField(
+              controller: _searchCtrl,
+              onChanged: (v) => setState(() => _query = v),
+              textAlignVertical: TextAlignVertical.center,
+              style: TextStyle(
+                color: c.text,
+                fontSize: 14.5,
+                fontWeight: FontWeight.w500,
+              ),
+              decoration: InputDecoration(
+                hintText: isAr
+                    ? 'ابحث باسم السورة أو رقمها...'
+                    : 'Search by name or number...',
+                hintStyle: TextStyle(color: c.textSecondary, fontSize: 13),
+                prefixIcon: Icon(
+                  Icons.search_rounded,
+                  color: c.primary,
+                  size: 20,
+                ),
+                suffixIcon: _query.isNotEmpty
+                    ? IconButton(
+                        icon: const Icon(Icons.close_rounded, size: 17),
+                        color: c.textSecondary,
+                        onPressed: () {
+                          _searchCtrl.clear();
+                          setState(() => _query = '');
+                        },
+                      )
+                    : null,
+                border: InputBorder.none,
+                contentPadding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 12,
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: 6),
         ],
       ),
       builder: (context, c, isAr) => items.isEmpty
@@ -363,12 +351,21 @@ class _SurahPickerSheetState extends State<SurahPickerSheet> {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Icon(
-                    Icons.search_off_rounded,
-                    size: 40,
-                    color: c.textSecondary.withValues(alpha: 0.5),
+                  Container(
+                    width: 62,
+                    height: 62,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: c.primary.withValues(alpha: 0.09),
+                    ),
+                    alignment: Alignment.center,
+                    child: Icon(
+                      Icons.search_off_rounded,
+                      size: 26,
+                      color: c.primary,
+                    ),
                   ),
-                  const SizedBox(height: 8),
+                  const SizedBox(height: 14),
                   Text(
                     isAr ? 'لم يتم العثور على سور' : 'No Surahs found',
                     style: TextStyle(
@@ -383,7 +380,7 @@ class _SurahPickerSheetState extends State<SurahPickerSheet> {
           : ListView.builder(
               controller: _scrollCtrl,
               physics: const BouncingScrollPhysics(),
-              padding: const EdgeInsets.only(bottom: 24, top: 4),
+              padding: const EdgeInsets.only(bottom: 24, top: 6),
               itemCount: items.length,
               itemExtent: _itemExtent,
               addRepaintBoundaries: true,
