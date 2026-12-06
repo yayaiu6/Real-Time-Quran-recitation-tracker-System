@@ -12,8 +12,7 @@ import 'tajweed_rules_dialog.dart';
 import 'dialog_base.dart';
 
 export 'app_alert_dialogs.dart' show PermissionReason;
-export 'package:quran_tarteel/quran_tarteel.dart'
-    show VoiceSearchResult;
+export 'package:quran_tarteel/quran_tarteel.dart' show VoiceSearchResult;
 export 'tajweed_rules_dialog.dart' show TajweedRulesDialog;
 export 'dialog_base.dart';
 
@@ -159,7 +158,8 @@ abstract final class QuranInteractionService {
       wordIndex,
       surah: surah,
     );
-    final errors = overrideErrors ??
+    final errors =
+        overrideErrors ??
         (isYellow
             ? controller.getWordErrors(ayah, wordIndex, surah: surah)
             : null);
@@ -210,7 +210,8 @@ abstract final class QuranInteractionService {
     bool isBlurEffective = false,
   }) {
     if (wordIndex < 0) return colors.text;
-    final int s = surah ??
+    final int s =
+        surah ??
         (controller.targetSurah != 0
             ? controller.targetSurah
             : AppState.instance.lastSurah);

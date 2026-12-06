@@ -1,8 +1,10 @@
-import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:quran_tarteel/quran_tarteel.dart';
 
+import 'page_anchor.dart';
+
+export 'page_anchor.dart';
 export 'tarteel_engine.dart';
 
 /// Unified ASR + word-scoring + voice-search contract implemented by
@@ -14,10 +16,15 @@ abstract class RecitationEngine {
   Stream<({String text, bool isFinal})> get onTranscript;
   Stream<WordMatchedEvent> get onWordEvaluated;
   Stream<AutoReanchorEvent> get onAutoReanchored;
+  Stream<({int surah, int ayah, int wordInAyah})> get onPageAnchored;
   Stream<bool> get onSearchLoadingChanged;
   Stream<VoiceSearchResult?> get onSearchResult;
   Stream<Object> get onEngineError;
   VoiceSearchResult? get currentSearchResult;
+
+  bool get isPageAnchorArmed;
+  void armPageAnchor(PageAnchorReference reference);
+  void cancelPageAnchor();
 
   Future<bool> isModelCached();
 

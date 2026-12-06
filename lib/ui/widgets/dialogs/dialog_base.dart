@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../../core/app_state.dart';
+import '../common/app_controls.dart';
 import '../../theme/app_theme.dart';
 
 // ──────────────────────────────────────────────────────────────────────────────
@@ -8,12 +9,12 @@ import '../../theme/app_theme.dart';
 
 /// Shared geometry and scrim values for every modal surface.
 abstract final class DialogTokens {
-  static const double dialogRadius = 28.0;
-  static const double sheetRadius = 28.0;
-  static const double cardRadius = 16.0;
+  static const double dialogRadius = AppRadius.sheet;
+  static const double sheetRadius = AppRadius.sheet;
+  static const double cardRadius = AppRadius.lg;
   static const double buttonRadius = AppDesign.rPill;
 
-  static const double defaultDialogMaxWidth = 420.0;
+  static const double defaultDialogMaxWidth = AppSize.dialogMaxWidth;
   static const double defaultSheetMaxHeightFactor = 0.85;
   static const EdgeInsets dialogInsetPadding = EdgeInsets.symmetric(
     horizontal: 20,
@@ -40,7 +41,7 @@ abstract final class DialogTokens {
 // ──────────────────────────────────────────────────────────────────────────────
 
 /// Quiet circular close control used by every modal.
-class AppCloseIconButton extends StatelessWidget {
+class AppCloseIconButton extends StatefulWidget {
   final VoidCallback? onPressed;
   final String? tooltip;
   final double size;
@@ -49,28 +50,56 @@ class AppCloseIconButton extends StatelessWidget {
     super.key,
     this.onPressed,
     this.tooltip,
-    this.size = 40,
+    this.size = AppSize.touchTarget,
   });
+
+  @override
+  State<AppCloseIconButton> createState() => _AppCloseIconButtonState();
+}
+
+class _AppCloseIconButtonState extends State<AppCloseIconButton> {
+  final FocusNode _focus = FocusNode();
+
+  @override
+  void dispose() {
+    _focus.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
     final app = AppState.instance;
     final c = app.colors;
-    final isAr = app.isArabic;
+    final bool isAr = app.isArabic;
+    final String label = widget.tooltip ?? (isAr ? 'إغلاق' : 'Close');
 
     return Tooltip(
-      message: tooltip ?? (isAr ? 'إغلاق' : 'Close'),
-      child: Material(
-        color: Colors.transparent,
-        shape: const CircleBorder(),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: onPressed ?? () => Navigator.of(context).maybePop(),
-          customBorder: const CircleBorder(),
-          child: SizedBox(
-            width: size,
-            height: size,
-            child: Icon(Icons.close_rounded, size: 22, color: c.textSecondary),
+      message: label,
+      excludeFromSemantics: true,
+      child: Semantics(
+        button: true,
+        label: label,
+        child: AppFocusRing(
+          focusNode: _focus,
+          radius: AppRadius.pill,
+          child: Material(
+            color: Colors.transparent,
+            shape: const CircleBorder(),
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
+              focusNode: _focus,
+              onTap: widget.onPressed ?? () => Navigator.of(context).maybePop(),
+              customBorder: const CircleBorder(),
+              child: SizedBox(
+                width: widget.size,
+                height: widget.size,
+                child: Icon(
+                  Icons.close_rounded,
+                  size: AppSize.iconLg,
+                  color: c.textSecondary,
+                ),
+              ),
+            ),
           ),
         ),
       ),
@@ -88,7 +117,7 @@ class AppDialogHeroIcon extends StatelessWidget {
     super.key,
     required this.icon,
     this.color,
-    this.iconSize = 30,
+    this.iconSize = AppSize.iconXl,
   });
 
   @override
@@ -101,7 +130,7 @@ class AppDialogHeroIcon extends StatelessWidget {
       height: 72,
       decoration: BoxDecoration(
         shape: BoxShape.circle,
-        color: tint.withValues(alpha: 0.10),
+        color: tint.withValues(alpha: AppStateLayer.container),
       ),
       alignment: Alignment.center,
       child: Icon(icon, color: tint, size: iconSize),
@@ -132,19 +161,17 @@ class AppDialogInfoBanner extends StatelessWidget {
     final Widget label = Text(
       text,
       textAlign: textAlign,
-      style: TextStyle(
-        color: app.colors.textSecondary,
-        fontSize: 13,
-        fontWeight: FontWeight.w500,
-        height: 1.45,
-      ),
+      style: AppType.bodySmall.copyWith(color: app.colors.textSecondary),
     );
 
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpace.sm,
+        vertical: AppSpace.sm,
+      ),
       decoration: BoxDecoration(
-        color: accent.withValues(alpha: 0.07),
+        color: accent.withValues(alpha: AppStateLayer.container),
         borderRadius: BorderRadius.circular(AppDesign.rMd),
       ),
       child: icon == null
@@ -152,8 +179,8 @@ class AppDialogInfoBanner extends StatelessWidget {
           : Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Icon(icon, size: 18, color: accent),
-                const SizedBox(width: 10),
+                Icon(icon, size: AppSize.iconRow, color: accent),
+                const SizedBox(width: AppSpace.xs),
                 Expanded(child: label),
               ],
             ),
@@ -212,15 +239,11 @@ class AppDialogActionButtons extends StatelessWidget {
             minimumSize: const Size(0, 48),
             padding: const EdgeInsets.symmetric(horizontal: 16),
             shape: const StadiumBorder(),
-            textStyle: const TextStyle(
-              fontFamily: 'cairo',
-              fontSize: 14,
-              fontWeight: FontWeight.w700,
-            ),
+            textStyle: AppType.buttonFor(AppState.instance.isArabic),
           ),
           child: Text(secondary!.label),
         ),
-        const SizedBox(width: 6),
+        const SizedBox(width: AppSpace.xxs),
         primaryButton,
       ],
     );
@@ -247,12 +270,12 @@ class AppDialogEntrance extends StatelessWidget {
 
     return TweenAnimationBuilder<double>(
       tween: Tween<double>(begin: 0.0, end: 1.0),
-      duration: reduceMotion
-          ? Duration.zero
-          : const Duration(milliseconds: 240),
-      curve: Curves.easeOutCubic,
+      duration: reduceMotion ? Duration.zero : AppMotion.base,
+      // Decelerates longer than easeOutCubic, so the panel settles rather
+      // than stopping.
+      curve: AppMotion.emphasized,
       builder: (context, t, child) {
-        final double eased = Curves.easeOutCubic.transform(t);
+        final double eased = AppMotion.emphasized.transform(t);
         return Opacity(
           opacity: t.clamp(0.0, 1.0),
           child: Transform.translate(
@@ -304,7 +327,6 @@ class _AppModalPanel extends StatelessWidget {
 class AppDialog extends StatelessWidget {
   final Widget? heroIcon;
   final String? title;
-  final double? titleFontSize;
   final TextStyle? titleStyle;
   final String? subtitle;
   final Widget? banner;
@@ -323,7 +345,6 @@ class AppDialog extends StatelessWidget {
     super.key,
     this.heroIcon,
     this.title,
-    this.titleFontSize,
     this.titleStyle,
     this.subtitle,
     this.banner,
@@ -366,19 +387,19 @@ class AppDialog extends StatelessWidget {
                       child: title == null
                           ? const SizedBox.shrink()
                           : Padding(
-                              padding: const EdgeInsets.only(top: 6),
-                              child: Text(
-                                title!,
-                                textAlign: TextAlign.start,
-                                style:
-                                    titleStyle ??
-                                    TextStyle(
-                                      fontFamily: 'cairo',
-                                      fontSize: titleFontSize ?? 21,
-                                      fontWeight: FontWeight.w700,
-                                      color: c.text,
-                                      height: isAr ? 1.35 : 1.25,
-                                    ),
+                              padding: const EdgeInsets.only(top: AppSpace.xxs),
+                              child: Semantics(
+                                header: true,
+                                child: Text(
+                                  title!,
+                                  textAlign: TextAlign.start,
+                                  style:
+                                      titleStyle ??
+                                      AppType.title.copyWith(
+                                        color: c.text,
+                                        height: isAr ? 1.35 : 1.25,
+                                      ),
+                                ),
                               ),
                             ),
                     ),
@@ -395,9 +416,8 @@ class AppDialog extends StatelessWidget {
                 Text(
                   subtitle!,
                   textAlign: TextAlign.start,
-                  style: TextStyle(
+                  style: AppType.body.copyWith(
                     color: c.textSecondary,
-                    fontSize: 14.5,
                     height: 1.55,
                   ),
                 ),
@@ -411,10 +431,7 @@ class AppDialog extends StatelessWidget {
               if (effectiveContent != null) ...[
                 if (scrollable)
                   Flexible(
-                    child: SingleChildScrollView(
-                      physics: const BouncingScrollPhysics(),
-                      child: effectiveContent,
-                    ),
+                    child: SingleChildScrollView(child: effectiveContent),
                   )
                 else
                   effectiveContent,
@@ -536,9 +553,9 @@ class AppFloatingModal extends StatelessWidget {
                       if (effectiveHeader != null || showCloseButton)
                         Padding(
                           padding: const EdgeInsetsDirectional.fromSTEB(
-                            24,
-                            18,
-                            16,
+                            AppSpace.xl,
+                            AppSpace.md,
+                            AppSpace.md,
                             0,
                           ),
                           child: Row(
@@ -555,7 +572,8 @@ class AppFloatingModal extends StatelessWidget {
                             ],
                           ),
                         ),
-                      if (effectiveHeader != null) const SizedBox(height: 14),
+                      if (effectiveHeader != null)
+                        const SizedBox(height: AppSpace.sm),
                       if (isFixed)
                         Expanded(
                           child: Padding(

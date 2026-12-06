@@ -266,6 +266,7 @@ class _OrchestratorState extends State<_Orchestrator> {
   StreamSubscription<VoiceSearchResult?>? _voiceSearchResultSub;
   StreamSubscription<WordMatchedEvent>? _wordEvalSub;
   StreamSubscription<AutoReanchorEvent>? _reanchorSub;
+  StreamSubscription<({int surah, int ayah, int wordInAyah})>? _pageAnchorSub;
   StreamSubscription<Object>? _engineErrorSub;
 
   HighlightingController? _ctrl;
@@ -326,6 +327,10 @@ class _OrchestratorState extends State<_Orchestrator> {
     });
     _wordEvalSub = _engine.onWordEvaluated.listen(_onAsrWordEvaluated);
     _reanchorSub = _engine.onAutoReanchored.listen(_onAsrAutoReanchored);
+    _pageAnchorSub = _engine.onPageAnchored.listen(_onPageAnchored);
+    AppState.instance.currentMushafPage.addListener(
+      _onPageChangedWhileRecording,
+    );
     AppState.instance.tajweedConfigNotifier.addListener(
       _onTajweedConfigChanged,
     );
@@ -494,6 +499,141 @@ class _OrchestratorState extends State<_Orchestrator> {
     );
   }
 
+  void _onPageAnchored(({int surah, int ayah, int wordInAyah}) e) {
+    if (!mounted || _ctrl == null || !_isRecording) return;
+    if (e.surah <= 0 || e.ayah <= 0) return;
+    _ctrl!.setCoordinate(
+      e.surah,
+      e.ayah,
+      leadWord: e.wordInAyah,
+      preserveOtherSurahStates: true,
+      clearTargetSurah: false,
+      notifyCoordinator: false,
+    );
+    MushafProvider.instance.syncPositionAndPage(
+      e.surah,
+      e.ayah,
+      preferredPage: AppState.instance.currentMushafPage.value,
+    );
+    _ctrl!.clearHighlightsForwardFrom(e.surah, e.ayah);
+    _log(
+      'PAGE_ANCHOR',
+      'Anchored on page ${AppState.instance.currentMushafPage.value} '
+          '-> ${e.surah}:${e.ayah} word ${e.wordInAyah}',
+    );
+  }
+
+  Future<void> _onPageChangedWhileRecording() async {
+    if (!mounted || !_isRecording || !_engine.isPageAnchorArmed) return;
+    final int page = AppState.instance.currentMushafPage.value;
+    final ref = await _buildPageAnchorReference(page);
+    if (!mounted ||
+        !_isRecording ||
+        !_engine.isPageAnchorArmed ||
+        AppState.instance.currentMushafPage.value != page) {
+      return;
+    }
+    if (ref != null && !ref.isEmpty) {
+      _engine.resetBuffer();
+      _armPageAnchor(ref);
+    }
+  }
+
+  void _armPageAnchor(PageAnchorReference ref, {int? fallbackSurah}) {
+    final int? targetSurah =
+        MushafProvider.instance.getDominantSurahOnPage(ref.pageNumber) ??
+        fallbackSurah;
+    if (targetSurah != null && _ctrl != null) {
+      _ctrl!.setCoordinate(
+        targetSurah,
+        null,
+        preserveOtherSurahStates: true,
+        clearTargetSurah: false,
+        notifyCoordinator: false,
+      );
+    }
+    _engine.armPageAnchor(ref);
+    _log(
+      'PAGE_ANCHOR',
+      'Armed one-shot page anchor for page ${ref.pageNumber} '
+          '(${ref.wordCount} words)',
+    );
+  }
+
+  void _startTargetTracking({
+    required int surah,
+    required int ayah,
+    required int page,
+  }) {
+    _engine.cancelPageAnchor();
+    _ctrl!.setCoordinate(
+      surah,
+      ayah,
+      preserveOtherSurahStates: true,
+      clearTargetSurah: false,
+      notifyCoordinator: false,
+    );
+    MushafProvider.instance.syncPositionAndPage(
+      surah,
+      ayah,
+      preferredPage: page,
+    );
+
+    // Only clear highlighting when the reciter presses the record button:
+    // The current verse and any verse coming after it clears its coloring/highlighting
+    // so it can be recolored by the new record. Verses before are strictly preserved.
+    _ctrl!.clearHighlightsForwardFrom(surah, ayah);
+
+    _engine.setTarget(surah: surah, ayah: ayah);
+  }
+
+  Future<PageAnchorReference?> _buildPageAnchorReference(int pageNumber) async {
+    if (!_repo.isLoaded || !QuranMetadata.isValidPage(pageNumber)) {
+      return null;
+    }
+    final coords = <({int surah, int ayah, int wordInAyah})>[];
+    final cached = MushafProvider.instance.getCachedPage(pageNumber);
+    final page =
+        (cached != null && !cached.isDisposed && cached.words.isNotEmpty)
+        ? cached
+        : await MushafProvider.instance.getPage(pageNumber);
+
+    if (page != null && !page.isDisposed && page.words.isNotEmpty) {
+      ({int surah, int ayah, int wordInAyah})? prev;
+      for (final w in page.words) {
+        if (w.surah <= 0 || w.ayah <= 0 || w.word <= 0) continue;
+        final coord = (surah: w.surah, ayah: w.ayah, wordInAyah: w.word - 1);
+        if (coord == prev) continue;
+        prev = coord;
+        coords.add(coord);
+      }
+    } else if (MushafProvider.instance.isReady) {
+      final range = MushafProvider.instance.atlas.pageRange(pageNumber);
+      if (range != null) {
+        int s = range.first.$1;
+        int a = range.first.$2;
+        while (s < range.last.$1 ||
+            (s == range.last.$1 && a <= range.last.$2)) {
+          final wc = _repo.getAyahWordCount(s, a);
+          for (int w = 0; w < wc; w++) {
+            coords.add((surah: s, ayah: a, wordInAyah: w));
+          }
+          final next = QuranMetadata.getNextAyah(s, a);
+          if (next == null) break;
+          s = next.$1;
+          a = next.$2;
+        }
+      }
+    }
+
+    if (coords.isEmpty) return null;
+    return PageAnchorReference.fromWordCoords(
+      pageNumber: pageNumber,
+      words: coords,
+      repository: _repo,
+    );
+  }
+
   void _advanceToNextSurah(int nextSurah) {
     if (!mounted || _ctrl == null || !_isRecording) return;
     if (!QuranMetadata.isValidSurah(nextSurah)) return;
@@ -518,6 +658,9 @@ class _OrchestratorState extends State<_Orchestrator> {
 
   @override
   void dispose() {
+    AppState.instance.currentMushafPage.removeListener(
+      _onPageChangedWhileRecording,
+    );
     AppState.instance.tajweedConfigNotifier.removeListener(
       _onTajweedConfigChanged,
     );
@@ -526,6 +669,7 @@ class _OrchestratorState extends State<_Orchestrator> {
     _voiceSearchResultSub?.cancel();
     _wordEvalSub?.cancel();
     _reanchorSub?.cancel();
+    _pageAnchorSub?.cancel();
     _engineErrorSub?.cancel();
     _voiceSearchLoadingNotifier.dispose();
     _voiceSearchResultNotifier.dispose();
@@ -671,6 +815,7 @@ class _OrchestratorState extends State<_Orchestrator> {
       return;
     }
     _isVoiceSearchPaused = false;
+    _engine.cancelPageAnchor();
     unawaited(_audio.stop().catchError((_) {}));
     if (wasVoiceSearching) {
       _engine.clearSearch();
@@ -693,6 +838,7 @@ class _OrchestratorState extends State<_Orchestrator> {
       );
     } catch (e) {
       _log('AUDIO', '❌ ERROR: $e');
+      _engine.cancelPageAnchor();
       if (mounted) {
         setState(() => _isRecording = false);
         AppState.instance.showMicErrorBanner();
@@ -723,6 +869,7 @@ class _OrchestratorState extends State<_Orchestrator> {
       if (_isRecording) {
         _lastAdvancedSurah = null;
         await _audio.stop();
+        _engine.cancelPageAnchor();
         _engine.flushThenReset();
         if (mounted) {
           setState(() {
@@ -750,56 +897,72 @@ class _OrchestratorState extends State<_Orchestrator> {
               ? _ctrl!.targetSurah
               : AppState.instance.lastSurah;
 
-          int selectedSurah = QuranMetadata.isValidSurah(activeSurah)
+          final int selectedSurah = QuranMetadata.isValidSurah(activeSurah)
               ? activeSurah
               : 1;
-          int selectedAyah;
-
-          if (activeAyah == null ||
-              !MushafProvider.instance.isAyahOnPage(
+          final bool hasSelectedAyahOnPage =
+              activeAyah != null &&
+              MushafProvider.instance.isAyahOnPage(
                 pageNumber: currentPage,
                 surah: selectedSurah,
                 ayah: activeAyah,
-              )) {
-            final firstOnPage = MushafProvider.instance.getFirstAyahOnPage(
-              currentPage,
-            );
-            if (firstOnPage != null) {
-              selectedSurah = firstOnPage.$1;
-              selectedAyah = firstOnPage.$2;
-            } else {
-              selectedAyah = 1;
-            }
-          } else {
-            selectedAyah = activeAyah;
-          }
-
-          _ctrl!.setCoordinate(
-            selectedSurah,
-            selectedAyah,
-            preserveOtherSurahStates: true,
-            clearTargetSurah: false,
-            notifyCoordinator: false,
-          );
-          MushafProvider.instance.syncPositionAndPage(
-            selectedSurah,
-            selectedAyah,
-            preferredPage: currentPage,
-          );
-
-          // Only clear highlighting when the reciter presses the record button:
-          // The current verse and any verse coming after it clears its coloring/highlighting
-          // so it can be recolored by the new record. Verses before are strictly preserved.
-          _ctrl!.clearHighlightsForwardFrom(selectedSurah, selectedAyah);
+              );
 
           _lastAdvancedSurah = null;
-          _engine.setTarget(surah: selectedSurah, ayah: selectedAyah);
+
+          if (hasSelectedAyahOnPage) {
+            _startTargetTracking(
+              surah: selectedSurah,
+              ayah: activeAyah,
+              page: currentPage,
+            );
+          } else {
+            var targetPage = currentPage;
+            var pageAnchorRef = await _buildPageAnchorReference(targetPage);
+            if (!mounted || _ctrl == null) return;
+            final int latestPage = AppState.instance.currentMushafPage.value;
+            if (latestPage != targetPage) {
+              targetPage = latestPage;
+              pageAnchorRef = await _buildPageAnchorReference(targetPage);
+              if (!mounted || _ctrl == null) return;
+            }
+            final int? latestAyah = _ctrl!.activeAyah.value;
+            final int latestSurah = _ctrl!.targetSurah != 0
+                ? _ctrl!.targetSurah
+                : selectedSurah;
+            if (latestAyah != null &&
+                MushafProvider.instance.isAyahOnPage(
+                  pageNumber: targetPage,
+                  surah: latestSurah,
+                  ayah: latestAyah,
+                )) {
+              _startTargetTracking(
+                surah: latestSurah,
+                ayah: latestAyah,
+                page: targetPage,
+              );
+            } else if (pageAnchorRef != null && !pageAnchorRef.isEmpty) {
+              _armPageAnchor(pageAnchorRef, fallbackSurah: latestSurah);
+            } else {
+              // Defensive fallback if page metadata is unavailable.
+              final firstOnPage = MushafProvider.instance.getFirstAyahOnPage(
+                targetPage,
+              );
+              _startTargetTracking(
+                surah: firstOnPage?.$1 ?? latestSurah,
+                ayah: firstOnPage?.$2 ?? 1,
+                page: targetPage,
+              );
+            }
+          }
+
           if (mounted) setState(() => _isRecording = true);
           await _startAudioRecordingStream();
         }
       }
     } catch (e) {
       _log('RECORD', '❌ ERROR: $e');
+      _engine.cancelPageAnchor();
       if (mounted) {
         setState(() {
           _isRecording = false;

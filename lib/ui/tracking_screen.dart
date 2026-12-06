@@ -9,6 +9,7 @@ import 'widgets/dialogs/dialog_service.dart';
 import '../core/app_state.dart';
 import 'theme/app_theme.dart';
 import 'widgets/mic_bar.dart';
+import 'widgets/reader_banner.dart';
 import '../mushaf/mushaf_view.dart';
 
 /// Main interactive screen for real-time recitation tracking and reading.
@@ -265,7 +266,7 @@ class _TrackingScreenState extends State<TrackingScreen>
 
                 _buildVerseContent(),
 
-                // Bottom action bar: record key, surah selector and quiet tools.
+                // Bottom action bar: record key, navigation and quiet tools.
                 Positioned(
                   left: 0,
                   right: 0,
@@ -314,11 +315,19 @@ class _TrackingScreenState extends State<TrackingScreen>
                   ),
                 ),
 
-                // Modern Floating Slide-Up Banner (Scoped listener prevents full screen rebuilds)
+                // Floating notice banner. Scoped listener: only the banner
+                // rebuilds when a notice appears or expires.
                 ValueListenableBuilder<AppBannerInfo?>(
                   valueListenable: app.bannerNotifier,
-                  builder: (context, activeBanner, _) =>
-                      _buildModernBottomBanner(c, app, bottom, activeBanner),
+                  builder: (context, activeBanner, _) {
+                    if (activeBanner != null) _lastBanner = activeBanner;
+                    return ReaderBanner(
+                      activeBanner: activeBanner,
+                      lastBanner: _lastBanner,
+                      bottomSafeInset: bottom,
+                      onDismiss: app.dismissBanner,
+                    );
+                  },
                 ),
               ],
             ),
@@ -333,119 +342,6 @@ class _TrackingScreenState extends State<TrackingScreen>
       return QuranMetadata.getSurahNameArabic(surahNum);
     }
     return QuranMetadata.getSurahNameEnglish(surahNum);
-  }
-
-  // ──────────────────────────────────────────────────────────────────────────
-  // Modern Floating Slide-Up Banner (Slides UP from bottom toolbar for all notices)
-  // ──────────────────────────────────────────────────────────────────────────
-  Widget _buildModernBottomBanner(
-    ThemeColors c,
-    AppState app,
-    double bottom,
-    AppBannerInfo? activeBanner,
-  ) {
-    final bool isAr = app.isArabic;
-    final bool isVisible = activeBanner != null;
-
-    if (activeBanner != null) {
-      _lastBanner = activeBanner;
-    }
-    final banner = activeBanner ?? _lastBanner;
-    if (banner == null) {
-      return const SizedBox.shrink();
-    }
-
-    final Color accentColor;
-    if (banner.customColor != null) {
-      accentColor = banner.customColor!(c);
-    } else if (banner.isWarning) {
-      accentColor = c.warning;
-    } else {
-      accentColor = c.primary;
-    }
-
-    final String message = isAr ? banner.messageAr : banner.messageEn;
-
-    return AnimatedPositioned(
-      duration: const Duration(milliseconds: 280),
-      curve: Curves.easeOutCubic,
-      bottom: isVisible ? (bottom + 78) : (bottom + 16),
-      left: 16,
-      right: 16,
-      child: IgnorePointer(
-        ignoring: !isVisible,
-        child: AnimatedOpacity(
-          duration: const Duration(milliseconds: 240),
-          opacity: isVisible ? 1.0 : 0.0,
-          child: RepaintBoundary(
-            child: Center(
-              child: GestureDetector(
-                onTap: () {
-                  app.dismissBanner();
-                },
-                child: Container(
-                  constraints: const BoxConstraints(maxWidth: 470),
-                  decoration: BoxDecoration(
-                    color: c.surface,
-                    borderRadius: BorderRadius.circular(AppDesign.rLg),
-                    boxShadow: AppDesign.lift(blur: 24, y: 8, alpha: 0.14),
-                  ),
-                  child: Padding(
-                    padding: const EdgeInsetsDirectional.fromSTEB(
-                      12,
-                      10,
-                      10,
-                      10,
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Container(
-                          width: 36,
-                          height: 36,
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            color: accentColor.withValues(alpha: 0.10),
-                          ),
-                          alignment: Alignment.center,
-                          child: Icon(
-                            banner.icon,
-                            color: accentColor,
-                            size: 18,
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                        Flexible(
-                          child: Text(
-                            message,
-                            style: TextStyle(
-                              color: c.text,
-                              height: 1.4,
-                              fontWeight: FontWeight.w500,
-                              fontSize: 13,
-                            ),
-                            textAlign: isAr ? TextAlign.right : TextAlign.left,
-                            textDirection: isAr
-                                ? TextDirection.rtl
-                                : TextDirection.ltr,
-                          ),
-                        ),
-                        const SizedBox(width: 10),
-                        Icon(
-                          Icons.close_rounded,
-                          size: 18,
-                          color: c.textSecondary,
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
   }
 
   Widget _buildVerseContent() {

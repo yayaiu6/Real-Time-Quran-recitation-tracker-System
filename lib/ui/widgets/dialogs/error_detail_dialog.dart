@@ -66,7 +66,7 @@ class ErrorDetailDialog extends StatelessWidget {
       headerBuilder: (context, c, isAr) => Directionality(
         textDirection: TextDirection.rtl,
         child: Padding(
-          padding: const EdgeInsets.only(bottom: 10),
+          padding: const EdgeInsets.only(bottom: AppSpace.sm),
           child: Container(
             width: double.infinity,
             padding: const EdgeInsets.fromLTRB(16, 12, 12, 12),
@@ -85,18 +85,18 @@ class ErrorDetailDialog extends StatelessWidget {
                     ),
                   ),
                 ),
-                const SizedBox(width: 10),
+                const SizedBox(width: AppSpace.xs),
                 Container(
                   width: 32,
                   height: 32,
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
-                    color: c.primary.withValues(alpha: 0.10),
+                    color: c.primary.withValues(alpha: AppStateLayer.container),
                   ),
                   alignment: Alignment.center,
                   child: Icon(
                     Icons.record_voice_over_rounded,
-                    size: 16,
+                    size: AppSize.iconSm,
                     color: c.primary,
                   ),
                 ),
@@ -111,7 +111,11 @@ class ErrorDetailDialog extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: _buildErrorCardsLayout(c, isAr),
+          children: _buildErrorCardsLayout(
+            c,
+            isAr,
+            isNarrow: MediaQuery.sizeOf(context).width < 380,
+          ),
         ),
       ),
     );
@@ -145,11 +149,8 @@ class ErrorDetailDialog extends StatelessWidget {
       word,
       textDirection: TextDirection.rtl,
       overflow: TextOverflow.ellipsis,
-      style: TextStyle(
-        fontFamily: 'cairo',
-        fontSize: 28,
+      style: AppType.display.copyWith(
         color: c.text,
-        height: 1.25,
         fontWeight: FontWeight.bold,
       ),
     );
@@ -158,9 +159,21 @@ class ErrorDetailDialog extends StatelessWidget {
   // ──────────────────────────────────────────────────────────────────────────
   // Layout Logic: 2 cards side-by-side; if 3, 2 beside and 1 down
   // ──────────────────────────────────────────────────────────────────────────
-  List<Widget> _buildErrorCardsLayout(ThemeColors c, bool isAr) {
-    if (errors.length == 1) {
-      return [_buildErrorCard(errors[0], c, isAr, isCompact: false)];
+  List<Widget> _buildErrorCardsLayout(
+    ThemeColors c,
+    bool isAr, {
+    required bool isNarrow,
+  }) {
+    // Narrow phones get full-width cards. Two columns there would push the
+    // card labels and durations down to a size that is hard to read.
+    if (errors.length == 1 || isNarrow) {
+      return [
+        for (final e in errors)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: _buildErrorCard(e, c, isAr, isCompact: false),
+          ),
+      ];
     }
 
     final List<Widget> rows = [];
@@ -341,18 +354,19 @@ class ErrorDetailDialog extends StatelessWidget {
               horizontal: isCompact ? 10 : 15,
               vertical: isCompact ? 9 : 12,
             ),
-            color: accent.withValues(alpha: 0.09),
+            color: accent.withValues(alpha: AppStateLayer.container),
             child: Text(
               title,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                color: accent,
-                fontWeight: FontWeight.w700,
-                fontSize: isCompact ? 13 : 15.5,
-                letterSpacing: isAr ? 0.0 : -0.2,
-                height: isAr ? 1.3 : 1.2,
-              ),
+              style: (isCompact ? AppType.bodySmall : AppType.subtitle)
+                  .copyWith(
+                    color: accent,
+                    fontWeight: FontWeight.w700,
+                    // Tracking is Latin-only: Arabic loses its joins.
+                    letterSpacing: isAr ? 0.0 : -0.2,
+                    height: isAr ? 1.3 : 1.2,
+                  ),
             ),
           ),
 
@@ -410,7 +424,7 @@ class ErrorDetailDialog extends StatelessWidget {
                       vertical: isCompact ? 7 : 11,
                     ),
                     decoration: BoxDecoration(
-                      color: accent.withValues(alpha: 0.08),
+                      color: accent.withValues(alpha: AppStateLayer.container),
                       borderRadius: BorderRadius.circular(AppDesign.rMd),
                     ),
                     child: Row(
@@ -427,12 +441,13 @@ class ErrorDetailDialog extends StatelessWidget {
                             advice,
                             maxLines: isCompact ? 3 : null,
                             overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              color: c.text,
-                              fontSize: isCompact ? 11 : 13.5,
-                              fontWeight: FontWeight.w600,
-                              height: 1.4,
-                            ),
+                            style:
+                                (isCompact ? AppType.micro : AppType.dockTitle)
+                                    .copyWith(
+                                      color: c.text,
+                                      fontWeight: FontWeight.w600,
+                                      height: 1.4,
+                                    ),
                           ),
                         ),
                       ],
@@ -510,11 +525,11 @@ class ErrorDetailDialog extends StatelessWidget {
                       child: Text(
                         isAr ? 'المدة:' : 'Duration:',
                         overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          color: c.textSecondary,
-                          fontSize: isCompact ? 9.5 : 12.5,
-                          fontWeight: FontWeight.w600,
-                        ),
+                        style: (isCompact ? AppType.micro : AppType.bodySmall)
+                            .copyWith(
+                              color: c.textSecondary,
+                              fontWeight: FontWeight.w600,
+                            ),
                       ),
                     ),
                   ],
@@ -527,14 +542,13 @@ class ErrorDetailDialog extends StatelessWidget {
                   vertical: isCompact ? 2.5 : 3.5,
                 ),
                 decoration: BoxDecoration(
-                  color: statusColor.withValues(alpha: 0.11),
+                  color: statusColor.withValues(alpha: AppStateLayer.selected),
                   borderRadius: BorderRadius.circular(AppDesign.rPill),
                 ),
                 child: Text(
                   statusLabel,
-                  style: TextStyle(
+                  style: AppType.micro.copyWith(
                     color: statusColor,
-                    fontSize: isCompact ? 8.5 : 11.5,
                     fontWeight: FontWeight.w800,
                   ),
                 ),
@@ -550,10 +564,10 @@ class ErrorDetailDialog extends StatelessWidget {
                 child: Text(
                   '${actual.toStringAsFixed(2)}s',
                   overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
+                  style: (isCompact ? AppType.micro : AppType.button).copyWith(
                     color: statusColor,
-                    fontSize: isCompact ? 11.5 : 15,
                     fontWeight: FontWeight.bold,
+                    fontFeatures: const [FontFeature.tabularFigures()],
                   ),
                 ),
               ),
@@ -561,11 +575,12 @@ class ErrorDetailDialog extends StatelessWidget {
                 child: Text(
                   ' / ${expected.toStringAsFixed(2)}s',
                   overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: c.muted,
-                    fontSize: isCompact ? 10 : 13.5,
-                    fontWeight: FontWeight.w500,
-                  ),
+                  style: (isCompact ? AppType.micro : AppType.dockTitle)
+                      .copyWith(
+                        color: c.muted,
+                        fontWeight: FontWeight.w500,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
                 ),
               ),
             ],
@@ -605,9 +620,8 @@ class ErrorDetailDialog extends StatelessWidget {
                 ? (isAr ? 'زيادة: لا تبالغ ↓' : 'Overheld: Avoid excess ↓')
                 : (isAr ? 'المدة صحيحة ✓' : 'Duration is valid ✓'),
             overflow: TextOverflow.ellipsis,
-            style: TextStyle(
+            style: (isCompact ? AppType.micro : AppType.caption).copyWith(
               color: statusColor,
-              fontSize: isCompact ? 9.5 : 12,
               fontWeight: FontWeight.w600,
             ),
           ),
@@ -633,7 +647,7 @@ class ErrorDetailDialog extends StatelessWidget {
         horizontal: isCompact ? 8 : 16,
       ),
       decoration: BoxDecoration(
-        color: accent.withValues(alpha: 0.08),
+        color: accent.withValues(alpha: AppStateLayer.container),
         borderRadius: BorderRadius.circular(AppDesign.rMd),
       ),
       alignment: Alignment.center,
@@ -648,9 +662,8 @@ class ErrorDetailDialog extends StatelessWidget {
               fit: BoxFit.scaleDown,
               child: Text(
                 isAr ? 'حرف بدون مد (التمطيط)' : 'Unruled Letter (Overheld)',
-                style: TextStyle(
+                style: (isCompact ? AppType.micro : AppType.bodySmall).copyWith(
                   color: accent,
-                  fontSize: isCompact ? 11 : 13,
                   fontWeight: FontWeight.w600,
                 ),
               ),
@@ -662,9 +675,8 @@ class ErrorDetailDialog extends StatelessWidget {
                 child: Text(
                   expected,
                   textDirection: TextDirection.rtl,
-                  style: TextStyle(
+                  style: (isCompact ? AppType.title : AppType.metric).copyWith(
                     color: c.text,
-                    fontSize: isCompact ? 21 : 26,
                     fontWeight: FontWeight.bold,
                     height: 1.15,
                   ),
@@ -709,7 +721,7 @@ class ErrorDetailDialog extends StatelessWidget {
           horizontal: isCompact ? 3 : 12,
         ),
         decoration: BoxDecoration(
-          color: errorRed.withValues(alpha: 0.08),
+          color: errorRed.withValues(alpha: AppStateLayer.container),
           borderRadius: BorderRadius.circular(AppDesign.rMd),
         ),
         child: Column(
@@ -718,9 +730,8 @@ class ErrorDetailDialog extends StatelessWidget {
               fit: BoxFit.scaleDown,
               child: Text(
                 isAr ? 'نطقك' : 'Yours',
-                style: TextStyle(
+                style: (isCompact ? AppType.micro : AppType.caption).copyWith(
                   color: errorRed,
-                  fontSize: isCompact ? 10 : 12,
                   fontWeight: FontWeight.w700,
                 ),
               ),
@@ -731,9 +742,8 @@ class ErrorDetailDialog extends StatelessWidget {
               child: Text(
                 displayPredicted,
                 textDirection: TextDirection.rtl,
-                style: TextStyle(
+                style: (isCompact ? AppType.subtitle : AppType.title).copyWith(
                   color: c.text,
-                  fontSize: isCompact ? 16 : 22,
                   fontWeight: FontWeight.bold,
                   height: 1.2,
                 ),
@@ -754,7 +764,7 @@ class ErrorDetailDialog extends StatelessWidget {
         height: isCompact ? 22 : 32,
         decoration: BoxDecoration(
           shape: BoxShape.circle,
-          color: c.primary.withValues(alpha: 0.09),
+          color: c.primary.withValues(alpha: AppStateLayer.container),
         ),
         alignment: Alignment.center,
         child: Icon(
@@ -772,7 +782,7 @@ class ErrorDetailDialog extends StatelessWidget {
           horizontal: isCompact ? 3 : 12,
         ),
         decoration: BoxDecoration(
-          color: correctGreen.withValues(alpha: 0.08),
+          color: correctGreen.withValues(alpha: AppStateLayer.container),
           borderRadius: BorderRadius.circular(AppDesign.rMd),
         ),
         child: Column(
@@ -781,9 +791,8 @@ class ErrorDetailDialog extends StatelessWidget {
               fit: BoxFit.scaleDown,
               child: Text(
                 isAr ? 'الصواب' : 'Correct',
-                style: TextStyle(
+                style: (isCompact ? AppType.micro : AppType.caption).copyWith(
                   color: correctGreen,
-                  fontSize: isCompact ? 10 : 12,
                   fontWeight: FontWeight.w700,
                 ),
               ),
@@ -794,9 +803,8 @@ class ErrorDetailDialog extends StatelessWidget {
               child: Text(
                 expected,
                 textDirection: TextDirection.rtl,
-                style: TextStyle(
+                style: (isCompact ? AppType.subtitle : AppType.title).copyWith(
                   color: c.text,
-                  fontSize: isCompact ? 16 : 22,
                   fontWeight: FontWeight.bold,
                   height: 1.2,
                 ),

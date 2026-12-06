@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:quran_tarteel/quran_tarteel.dart'
     show AyahSearchMatch, VoiceSearchResult;
 import '../../../core/app_state.dart';
@@ -94,7 +95,7 @@ class _VoiceSearchDialogState extends State<VoiceSearchDialog>
     _pulseCtrl = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 1400),
-    )..repeat(reverse: true);
+    );
 
     _activeGraceSeconds = _calculateGraceSeconds(
       widget.searchResultNotifier?.value?.candidates.length ?? 2,
@@ -127,6 +128,26 @@ class _VoiceSearchDialogState extends State<VoiceSearchDialog>
         _startCountdown();
       }
     }
+  }
+
+  bool _reduceMotion = false;
+
+  /// Runs the ambient pulse only when it is meaningful: the reader has not
+  /// paused the countdown and the platform is not asking for reduced motion.
+  void _syncPulse() {
+    final bool shouldRun = !_reduceMotion && !_isCountdownPaused;
+    if (shouldRun) {
+      if (!_pulseCtrl.isAnimating) _pulseCtrl.repeat(reverse: true);
+    } else if (_pulseCtrl.isAnimating) {
+      _pulseCtrl.stop();
+    }
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _reduceMotion = AppMotion.reduceMotion(context);
+    _syncPulse();
   }
 
   @override
@@ -179,20 +200,19 @@ class _VoiceSearchDialogState extends State<VoiceSearchDialog>
 
   void _togglePauseCountdown() {
     if (!mounted || _hasSelected) return;
+    bool jumpNow = false;
     setState(() {
       _isCountdownPaused = !_isCountdownPaused;
       if (_isCountdownPaused) {
         _countdownCtrl.stop();
-        _pulseCtrl.stop();
+      } else if (_countdownCtrl.value < 1.0) {
+        _countdownCtrl.forward();
       } else {
-        _pulseCtrl.repeat(reverse: true);
-        if (_countdownCtrl.value < 1.0) {
-          _countdownCtrl.forward();
-        } else {
-          _autoNavigateToTopMatch();
-        }
+        jumpNow = true;
       }
     });
+    _syncPulse();
+    if (jumpNow) _autoNavigateToTopMatch();
     widget.onHoldChanged?.call(_isCountdownPaused);
   }
 
@@ -227,27 +247,38 @@ class _VoiceSearchDialogState extends State<VoiceSearchDialog>
 
   @override
   Widget build(BuildContext context) {
-    return AppFloatingModal(
-      maxWidth: 480,
-      maxHeightFactor: 0.82,
-      showCloseButton: false,
-      builder: (context, c, isAr) => Padding(
-        padding: const EdgeInsets.fromLTRB(18, 4, 18, 18),
-        child: widget.isLoading != null
-            ? ValueListenableBuilder<bool>(
-                valueListenable: widget.isLoading!,
-                builder: (_, loading, __) => loading
-                    ? _buildLoadingState(c, isAr)
-                    : _buildContent(c, isAr),
-              )
-            : _buildContent(c, isAr),
+    // Escape cancels on web and desktop, like every other modal surface. This
+    // dialog is the only one that is not barrier-dismissible, so it has to
+    // handle the key itself.
+    return CallbackShortcuts(
+      bindings: <ShortcutActivator, VoidCallback>{
+        const SingleActivator(LogicalKeyboardKey.escape): _cancelSearch,
+      },
+      child: Focus(
+        autofocus: true,
+        child: AppFloatingModal(
+          maxWidth: 480,
+          maxHeightFactor: 0.82,
+          showCloseButton: false,
+          builder: (context, c, isAr) => Padding(
+            padding: const EdgeInsets.fromLTRB(18, 4, 18, 18),
+            child: widget.isLoading != null
+                ? ValueListenableBuilder<bool>(
+                    valueListenable: widget.isLoading!,
+                    builder: (_, loading, __) => loading
+                        ? _buildLoadingState(c, isAr)
+                        : _buildContent(c, isAr),
+                  )
+                : _buildContent(c, isAr),
+          ),
+        ),
       ),
     );
   }
 
   Widget _buildLoadingState(ThemeColors c, bool isAr) {
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 26),
+      padding: const EdgeInsets.symmetric(vertical: AppSpace.xl),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -256,7 +287,7 @@ class _VoiceSearchDialogState extends State<VoiceSearchDialog>
             height: 62,
             decoration: BoxDecoration(
               shape: BoxShape.circle,
-              color: c.primary.withValues(alpha: 0.09),
+              color: c.primary.withValues(alpha: AppStateLayer.container),
             ),
             alignment: Alignment.center,
             child: SizedBox(
@@ -271,12 +302,10 @@ class _VoiceSearchDialogState extends State<VoiceSearchDialog>
           const SizedBox(height: 20),
           Text(
             isAr
-                ? 'جاري تجهيز البحث الصوتي...'
-                : 'Preparing voice search index...',
+                ? 'Ø¬Ø§Ø±Ù ØªØ¬ÙÙØ² Ø§ÙØ¨Ø­Ø« Ø§ÙØµÙØªÙ…'
+                : 'Preparing voice search index…',
             textAlign: TextAlign.center,
-            style: TextStyle(
-              fontFamily: 'cairo',
-              fontSize: 16,
+            style: AppType.subtitle.copyWith(
               height: 1.4,
               fontWeight: FontWeight.w600,
               color: c.text,
@@ -311,11 +340,11 @@ class _VoiceSearchDialogState extends State<VoiceSearchDialog>
           const SizedBox(height: 8),
         ] else ...[
           _buildCompactHeader(c, isAr),
-          const SizedBox(height: 6),
+          const SizedBox(height: AppSpace.xs),
           _buildCountdownGraceBanner(c, isAr),
-          const SizedBox(height: 6),
+          const SizedBox(height: AppSpace.xs),
           _buildCandidatesList(c, isAr),
-          const SizedBox(height: 6),
+          const SizedBox(height: AppSpace.xs),
         ],
       ],
     );
@@ -327,7 +356,7 @@ class _VoiceSearchDialogState extends State<VoiceSearchDialog>
       children: [
         AppSectionLabel(
           isAr ? 'البحث الصوتي' : 'VOICE SEARCH',
-          margin: const EdgeInsets.only(bottom: 14),
+          margin: const EdgeInsets.only(bottom: AppSpace.md),
         ),
 
         // Primary prompt at top
@@ -336,9 +365,8 @@ class _VoiceSearchDialogState extends State<VoiceSearchDialog>
               ? 'اتلُ أي آية من القرآن العظيم'
               : 'Recite any verse from The Great Quran',
           textAlign: TextAlign.center,
-          style: TextStyle(
+          style: (isAr ? AppType.script : AppType.scriptLatin).copyWith(
             color: c.text,
-            fontSize: isAr ? 19 : 17,
             height: 1.35,
             fontWeight: FontWeight.w800,
           ),
@@ -350,62 +378,29 @@ class _VoiceSearchDialogState extends State<VoiceSearchDialog>
           child: SizedBox(
             width: 104,
             height: 104,
-            child: Center(
-              child: AnimatedBuilder(
-                animation: _pulseCtrl,
-                builder: (_, __) {
-                  final val = _pulseCtrl.value;
-                  return Stack(
-                    alignment: Alignment.center,
-                    children: [
-                      Transform.scale(
-                        scale: 1.0 + (val * 0.16),
-                        child: Container(
-                          width: 88,
-                          height: 88,
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            color: c.primary.withValues(
-                              alpha: 0.08 * (1.0 - val),
-                            ),
-                          ),
-                        ),
-                      ),
-                      Transform.scale(
-                        scale: 1.0 + (val * 0.08),
-                        child: Container(
-                          width: 74,
-                          height: 74,
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            color: c.primary.withValues(
-                              alpha: 0.14 * (1.0 - val),
-                            ),
-                          ),
-                        ),
-                      ),
-                      Container(
-                        width: 64,
-                        height: 64,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          color: c.primary,
-                          boxShadow: AppDesign.lift(
-                            blur: 20,
-                            y: 8,
-                            alpha: 0.22,
-                          ),
-                        ),
-                        child: const Icon(
-                          Icons.mic_rounded,
-                          color: Colors.white,
-                          size: 30,
-                        ),
-                      ),
-                    ],
-                  );
-                },
-              ),
+            child: Stack(
+              alignment: Alignment.center,
+              children: [
+                Positioned.fill(
+                  child: CustomPaint(
+                    painter: _PulseHaloPainter(_pulseCtrl, c.primary),
+                  ),
+                ),
+                Container(
+                  width: 64,
+                  height: 64,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: c.primary,
+                    boxShadow: AppDesign.lift(blur: 20, y: 8, alpha: 0.22),
+                  ),
+                  child: const Icon(
+                    Icons.mic_rounded,
+                    color: Colors.white,
+                    size: AppSize.iconXl,
+                  ),
+                ),
+              ],
             ),
           ),
         ),
@@ -417,9 +412,12 @@ class _VoiceSearchDialogState extends State<VoiceSearchDialog>
 
         // Status badge
         Container(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppSpace.md,
+            vertical: AppSpace.xs,
+          ),
           decoration: BoxDecoration(
-            color: c.primary.withValues(alpha: 0.08),
+            color: c.primary.withValues(alpha: AppStateLayer.container),
             borderRadius: BorderRadius.circular(AppDesign.rPill),
           ),
           child: Row(
@@ -435,10 +433,11 @@ class _VoiceSearchDialogState extends State<VoiceSearchDialog>
               ),
               const SizedBox(width: 8),
               Text(
-                isAr ? 'في انتظار تلاوتك...' : 'Listening to recitation...',
-                style: TextStyle(
+                isAr
+                    ? 'ÙÙ Ø§ÙØªØ¸Ø§Ø± ØªÙØ§ÙØªÙ…'
+                    : 'Listening to recitation…',
+                style: AppType.caption.copyWith(
                   color: c.primary,
-                  fontSize: 12,
                   fontWeight: FontWeight.w700,
                 ),
               ),
@@ -455,9 +454,7 @@ class _VoiceSearchDialogState extends State<VoiceSearchDialog>
         Expanded(
           child: Text(
             isAr ? 'الآيات المتطابقة' : 'Matching Ayahs',
-            style: TextStyle(
-              fontFamily: 'cairo',
-              fontSize: 14.5,
+            style: AppType.body.copyWith(
               fontWeight: FontWeight.w700,
               color: c.text,
             ),
@@ -480,19 +477,14 @@ class _VoiceSearchDialogState extends State<VoiceSearchDialog>
       child: SizedBox(
         width: width,
         height: maxHeight,
-        child: AnimatedBuilder(
-          animation: _pulseCtrl,
-          builder: (_, __) {
-            return CustomPaint(
-              painter: _VoiceWaveBarsPainter(
-                count: count,
-                baseHeight: baseHeight,
-                maxHeight: maxHeight,
-                animationValue: _pulseCtrl.value,
-                color: c.primary.withValues(alpha: 0.7),
-              ),
-            );
-          },
+        child: CustomPaint(
+          painter: _VoiceWaveBarsPainter(
+            count: count,
+            baseHeight: baseHeight,
+            maxHeight: maxHeight,
+            animation: _pulseCtrl,
+            color: c.primary.withValues(alpha: 0.7),
+          ),
         ),
       ),
     );
@@ -517,77 +509,64 @@ class _VoiceSearchDialogState extends State<VoiceSearchDialog>
                   icon: _isCountdownPaused
                       ? Icons.pause_rounded
                       : Icons.timer_outlined,
-                  size: 26,
+                  size: AppSize.iconLg,
                   radius: 8,
                   tint: _isCountdownPaused ? c.muted : c.primary,
                 ),
-                const SizedBox(width: 9),
+                const SizedBox(width: AppSpace.xs),
                 Expanded(
-                  child: AnimatedBuilder(
-                    animation: _countdownCtrl,
-                    builder: (_, __) {
-                      if (_isCountdownPaused) {
-                        return Text(
-                          isAr ? 'موقوف' : 'Paused',
-                          style: TextStyle(
-                            color: c.text.withValues(alpha: 0.85),
-                            fontSize: 11,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        );
-                      }
-                      final int secRemaining =
-                          ((1.0 - _countdownCtrl.value) * _activeGraceSeconds)
-                              .ceil()
-                              .clamp(1, _activeGraceSeconds);
-                      return Text(
-                        isAr
-                            ? 'الانتقال: ${secRemaining}ث'
-                            : 'Jump: ${secRemaining}s',
-                        style: TextStyle(
-                          color: c.primary,
-                          fontSize: 11,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      );
-                    },
+                  child: _CountdownLabel(
+                    controller: _countdownCtrl,
+                    graceSeconds: _activeGraceSeconds,
+                    paused: _isCountdownPaused,
+                    isArabic: isAr,
+                    colors: c,
                   ),
                 ),
                 const SizedBox(width: 8),
-                Material(
-                  color: actionColor.withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(AppDesign.rPill),
-                  clipBehavior: Clip.antiAlias,
-                  child: InkWell(
-                    onTap: _togglePauseCountdown,
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 11,
-                        vertical: 7,
+                Semantics(
+                  button: true,
+                  toggled: _isCountdownPaused,
+                  label: _isCountdownPaused
+                      ? (isAr ? 'استئناف العد التنازلي' : 'Resume countdown')
+                      : (isAr ? 'إيقاف العد التنازلي' : 'Hold countdown'),
+                  child: SizedBox(
+                    height: AppSize.touchTarget,
+                    child: Material(
+                      color: actionColor.withValues(
+                        alpha: AppStateLayer.selected,
                       ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(
-                            _isCountdownPaused
-                                ? Icons.play_arrow_rounded
-                                : Icons.pause_rounded,
-                            size: 14,
-                            color: actionColor,
+                      borderRadius: BorderRadius.circular(AppDesign.rPill),
+                      clipBehavior: Clip.antiAlias,
+                      child: InkWell(
+                        onTap: _togglePauseCountdown,
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: AppSpace.md,
                           ),
-                          const SizedBox(width: 4),
-                          Text(
-                            _isCountdownPaused
-                                ? (isAr ? 'استئناف' : 'Resume')
-                                : (isAr ? 'إيقاف' : 'Hold'),
-                            style: TextStyle(
-                              fontFamily: 'cairo',
-                              color: actionColor,
-                              fontSize: 11.3,
-                              fontWeight: FontWeight.w700,
-                            ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                _isCountdownPaused
+                                    ? Icons.play_arrow_rounded
+                                    : Icons.pause_rounded,
+                                size: AppSize.iconSm,
+                                color: actionColor,
+                              ),
+                              const SizedBox(width: AppSpace.xxs),
+                              Text(
+                                _isCountdownPaused
+                                    ? (isAr ? 'استئناف' : 'Resume')
+                                    : (isAr ? 'إيقاف' : 'Hold'),
+                                style: AppType.caption.copyWith(
+                                  color: actionColor,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ],
                           ),
-                        ],
+                        ),
                       ),
                     ),
                   ),
@@ -597,11 +576,16 @@ class _VoiceSearchDialogState extends State<VoiceSearchDialog>
           ),
           Padding(
             padding: const EdgeInsets.fromLTRB(10, 0, 10, 9),
-            child: AnimatedBuilder(
-              animation: _countdownCtrl,
-              builder: (_, __) => AppGoldProgress(
-                value: (1.0 - _countdownCtrl.value).clamp(0.0, 1.0),
+            child: RepaintBoundary(
+              child: SizedBox(
                 height: 4,
+                child: CustomPaint(
+                  painter: _CountdownTrackPainter(
+                    _countdownCtrl,
+                    colors: c,
+                    isRtl: isAr,
+                  ),
+                ),
               ),
             ),
           ),
@@ -650,13 +634,13 @@ class _VoiceSearchDialogState extends State<VoiceSearchDialog>
       child: InkWell(
         onTap: () => _selectCandidate(match.surah, match.ayah),
         borderRadius: BorderRadius.circular(AppDesign.rMd),
-        hoverColor: c.primary.withValues(alpha: 0.08),
-        splashColor: c.primary.withValues(alpha: 0.15),
+        hoverColor: c.primary.withValues(alpha: AppStateLayer.hover),
+        splashColor: c.primary.withValues(alpha: AppStateLayer.pressed),
         child: Container(
           padding: const EdgeInsets.fromLTRB(14, 11, 14, 12),
           decoration: BoxDecoration(
             color: isTop
-                ? c.primary.withValues(alpha: 0.08)
+                ? c.primary.withValues(alpha: AppStateLayer.container)
                 : c.surfaceHigh.withValues(alpha: 0.42),
             borderRadius: BorderRadius.circular(AppDesign.rLg),
           ),
@@ -669,18 +653,18 @@ class _VoiceSearchDialogState extends State<VoiceSearchDialog>
                   children: [
                     Container(
                       padding: const EdgeInsets.symmetric(
-                        horizontal: 9,
+                        horizontal: AppSpace.xs,
                         vertical: 4,
                       ),
                       decoration: BoxDecoration(
-                        color: c.primary.withValues(alpha: 0.10),
+                        color: c.primary.withValues(
+                          alpha: AppStateLayer.container,
+                        ),
                         borderRadius: BorderRadius.circular(AppDesign.rPill),
                       ),
                       child: Text(
                         isAr ? 'آية ${match.ayah}' : 'Ayah ${match.ayah}',
-                        style: TextStyle(
-                          fontFamily: 'cairo',
-                          fontSize: 10,
+                        style: AppType.micro.copyWith(
                           height: 1.0,
                           fontWeight: FontWeight.w700,
                           color: c.primary,
@@ -692,10 +676,8 @@ class _VoiceSearchDialogState extends State<VoiceSearchDialog>
                       surahTitle,
                       textDirection: TextDirection.rtl,
                       overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontFamily: 'cairo',
+                      style: (isAr ? AppType.body : AppType.bodySmall).copyWith(
                         fontWeight: FontWeight.w800,
-                        fontSize: isAr ? 14 : 12.5,
                         color: c.primary,
                       ),
                     ),
@@ -704,16 +686,14 @@ class _VoiceSearchDialogState extends State<VoiceSearchDialog>
               ),
               if (match.textPhoneme != null &&
                   match.textPhoneme!.isNotEmpty) ...[
-                const SizedBox(height: 7),
+                const SizedBox(height: AppSpace.xs),
                 Text(
                   match.textPhoneme!,
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   textDirection: TextDirection.rtl,
                   textAlign: TextAlign.right,
-                  style: TextStyle(
-                    fontFamily: 'cairo',
-                    fontSize: 14,
+                  style: AppType.body.copyWith(
                     height: 1.6,
                     color: c.text.withValues(alpha: 0.80),
                   ),
@@ -731,16 +711,16 @@ class _VoiceWaveBarsPainter extends CustomPainter {
   final int count;
   final double baseHeight;
   final double maxHeight;
-  final double animationValue;
+  final Animation<double> animation;
   final Color color;
 
   _VoiceWaveBarsPainter({
     required this.count,
     required this.baseHeight,
     required this.maxHeight,
-    required this.animationValue,
+    required this.animation,
     required this.color,
-  });
+  }) : super(repaint: animation);
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -760,7 +740,7 @@ class _VoiceWaveBarsPainter extends CustomPainter {
       final double h =
           (baseHeight +
                   (maxHeight - baseHeight) *
-                      math.sin((animationValue * math.pi) + (i * 0.7)).abs())
+                      math.sin((animation.value * math.pi) + (i * 0.7)).abs())
               .clamp(baseHeight, maxHeight);
 
       final rect = RRect.fromRectAndRadius(
@@ -774,8 +754,148 @@ class _VoiceWaveBarsPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _VoiceWaveBarsPainter oldDelegate) {
-    return oldDelegate.animationValue != animationValue ||
-        oldDelegate.color != color ||
-        oldDelegate.count != count;
+    return oldDelegate.color != color || oldDelegate.count != count;
   }
+}
+
+/// Countdown caption that rebuilds only when the whole second changes.
+class _CountdownLabel extends StatefulWidget {
+  final AnimationController controller;
+  final int graceSeconds;
+  final bool paused;
+  final bool isArabic;
+  final ThemeColors colors;
+
+  const _CountdownLabel({
+    required this.controller,
+    required this.graceSeconds,
+    required this.paused,
+    required this.isArabic,
+    required this.colors,
+  });
+
+  @override
+  State<_CountdownLabel> createState() => _CountdownLabelState();
+}
+
+class _CountdownLabelState extends State<_CountdownLabel> {
+  int _seconds = 1;
+
+  @override
+  void initState() {
+    super.initState();
+    _seconds = _remaining;
+    widget.controller.addListener(_onTick);
+  }
+
+  @override
+  void didUpdateWidget(covariant _CountdownLabel old) {
+    super.didUpdateWidget(old);
+    if (old.controller != widget.controller) {
+      old.controller.removeListener(_onTick);
+      widget.controller.addListener(_onTick);
+    }
+    _seconds = _remaining;
+  }
+
+  @override
+  void dispose() {
+    widget.controller.removeListener(_onTick);
+    super.dispose();
+  }
+
+  int get _remaining => ((1.0 - widget.controller.value) * widget.graceSeconds)
+      .ceil()
+      .clamp(1, widget.graceSeconds);
+
+  /// Fires every frame; only the whole-second change triggers a rebuild.
+  void _onTick() {
+    final int next = _remaining;
+    if (next != _seconds && mounted) setState(() => _seconds = next);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final ThemeColors c = widget.colors;
+    if (widget.paused) {
+      return Text(
+        widget.isArabic ? 'موقوف' : 'Paused',
+        style: AppType.micro.copyWith(color: c.text.withValues(alpha: 0.85)),
+      );
+    }
+    return Text(
+      widget.isArabic ? 'الانتقال: ${_seconds}ث' : 'Jump: ${_seconds}s',
+      // Counts down every second: tabular figures keep the label still.
+      style: AppType.micro.copyWith(
+        color: c.primary,
+        fontWeight: FontWeight.w700,
+        fontFeatures: const [FontFeature.tabularFigures()],
+      ),
+    );
+  }
+}
+
+/// Countdown track drawn straight from the controller, direction-aware.
+class _CountdownTrackPainter extends CustomPainter {
+  final Animation<double> animation;
+  final ThemeColors colors;
+  final bool isRtl;
+
+  _CountdownTrackPainter(
+    this.animation, {
+    required this.colors,
+    required this.isRtl,
+  }) : super(repaint: animation);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final Radius radius = Radius.circular(size.height / 2);
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(Offset.zero & size, radius),
+      Paint()..color = colors.surfaceVariant,
+    );
+
+    final double fraction = (1.0 - animation.value).clamp(0.0, 1.0);
+    if (fraction <= 0) return;
+
+    final double width = size.width * fraction;
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        Rect.fromLTWH(isRtl ? size.width - width : 0, 0, width, size.height),
+        radius,
+      ),
+      Paint()..color = colors.primary,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _CountdownTrackPainter old) =>
+      old.colors != colors || old.isRtl != isRtl;
+}
+
+/// Two breathing halos behind the microphone, painted straight from the
+/// controller so the pulse costs zero widget rebuilds.
+class _PulseHaloPainter extends CustomPainter {
+  final Animation<double> animation;
+  final Color color;
+
+  _PulseHaloPainter(this.animation, this.color) : super(repaint: animation);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final double t = animation.value;
+    final Offset center = size.center(Offset.zero);
+    final Paint paint = Paint()..style = PaintingStyle.fill;
+
+    void halo(double diameter, double growth, double alpha) {
+      paint.color = color.withValues(alpha: alpha * (1.0 - t));
+      canvas.drawCircle(center, (diameter * (1.0 + t * growth)) / 2, paint);
+    }
+
+    halo(88, 0.16, 0.08);
+    halo(74, 0.08, 0.14);
+  }
+
+  @override
+  bool shouldRepaint(covariant _PulseHaloPainter old) => old.color != color;
 }

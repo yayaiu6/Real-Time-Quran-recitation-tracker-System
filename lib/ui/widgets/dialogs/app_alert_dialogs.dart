@@ -58,7 +58,7 @@ class PermissionDialog extends StatelessWidget {
       title: title,
       subtitle: message,
       content: Padding(
-        padding: const EdgeInsets.only(top: 14),
+        padding: const EdgeInsets.only(top: AppSpace.md),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -67,8 +67,8 @@ class PermissionDialog extends StatelessWidget {
             const SizedBox(height: 12),
             Wrap(
               alignment: WrapAlignment.center,
-              spacing: 6,
-              runSpacing: 6,
+              spacing: AppSpace.xxs,
+              runSpacing: AppSpace.xxs,
               children: [
                 AppChip(isAr ? 'ميكروفون' : 'Mic', icon: Icons.mic_rounded),
                 AppChip(
@@ -99,7 +99,8 @@ class PermissionDialog extends StatelessWidget {
               },
             )
           : AppDialogActionItem(
-              label: isAr ? 'حسناً' : 'OK',
+              // "OK" names nothing; say what the button does (praeclarum/ui.md).
+              label: isAr ? 'فهمت' : 'Got it',
               onPressed: () => Navigator.pop(context),
             ),
       secondaryAction: isMobile
@@ -128,10 +129,10 @@ class _StepCard extends StatelessWidget {
           for (var i = 0; i < steps.length; i++)
             Padding(
               padding: EdgeInsets.only(
-                left: 14,
-                right: 14,
-                top: i == 0 ? 12 : 6,
-                bottom: i == steps.length - 1 ? 12 : 6,
+                left: AppSpace.sm,
+                right: AppSpace.sm,
+                top: i == 0 ? AppSpace.sm : AppSpace.xxs,
+                bottom: i == steps.length - 1 ? AppSpace.sm : AppSpace.xxs,
               ),
               child: Row(
                 children: [
@@ -140,14 +141,14 @@ class _StepCard extends StatelessWidget {
                     height: 26,
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
-                      color: c.primary.withValues(alpha: 0.10),
+                      color: c.primary.withValues(
+                        alpha: AppStateLayer.container,
+                      ),
                     ),
                     alignment: Alignment.center,
                     child: Text(
                       '${i + 1}',
-                      style: TextStyle(
-                        fontFamily: 'cairo',
-                        fontSize: 11.5,
+                      style: AppType.micro.copyWith(
                         height: 1.0,
                         fontWeight: FontWeight.w700,
                         color: c.primary,
@@ -158,13 +159,7 @@ class _StepCard extends StatelessWidget {
                   Expanded(
                     child: Text(
                       steps[i],
-                      style: TextStyle(
-                        fontFamily: 'cairo',
-                        fontSize: 13,
-                        height: 1.4,
-                        fontWeight: FontWeight.w500,
-                        color: c.textSecondary,
-                      ),
+                      style: AppType.bodySmall.copyWith(color: c.textSecondary),
                     ),
                   ),
                 ],
@@ -220,7 +215,7 @@ class ModelDownloadDialog extends StatelessWidget {
           ? 'حزمة التعرف الصوتي تعمل على الجهاز لبدء متابعة التلاوة والتجويد.'
           : 'The on-device voice package powers recitation tracking and Tajweed.',
       content: Padding(
-        padding: const EdgeInsets.only(top: 14),
+        padding: const EdgeInsets.only(top: AppSpace.md),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -252,8 +247,8 @@ class ModelDownloadDialog extends StatelessWidget {
             const SizedBox(height: 12),
             Wrap(
               alignment: WrapAlignment.center,
-              spacing: 6,
-              runSpacing: 6,
+              spacing: AppSpace.xxs,
+              runSpacing: AppSpace.xxs,
               children: [
                 AppChip(isAr ? 'مرة' : 'Once', icon: Icons.history_rounded),
                 AppChip(
@@ -297,33 +292,32 @@ class _SpecRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 11),
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpace.sm,
+        vertical: AppSpace.sm,
+      ),
       child: Row(
         children: [
-          AppIconBadge(icon: icon, size: 33, radius: 10),
+          AppIconBadge(icon: icon, size: AppSpace.xxl, radius: AppRadius.sm),
           const SizedBox(width: 12),
           Expanded(
             child: Text(
               label,
-              style: TextStyle(
-                fontFamily: 'cairo',
-                fontSize: 12.8,
-                fontWeight: FontWeight.w600,
-                color: c.textSecondary,
-              ),
+              style: AppType.bodySmall.copyWith(color: c.textSecondary),
             ),
           ),
           Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppSpace.xs,
+              vertical: AppSpace.xxs,
+            ),
             decoration: BoxDecoration(
-              color: c.primary.withValues(alpha: 0.08),
+              color: c.primary.withValues(alpha: AppStateLayer.container),
               borderRadius: BorderRadius.circular(AppDesign.rPill),
             ),
             child: Text(
               value,
-              style: TextStyle(
-                fontFamily: 'cairo',
-                fontSize: 11.5,
+              style: AppType.micro.copyWith(
                 fontWeight: FontWeight.w700,
                 color: c.primary,
               ),

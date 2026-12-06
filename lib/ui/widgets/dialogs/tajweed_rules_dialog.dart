@@ -129,7 +129,6 @@ class _TajweedRulesDialogState extends State<TajweedRulesDialog> {
         maxWidth: 380,
         padding: const EdgeInsets.fromLTRB(18, 14, 18, 16),
         title: isAr ? 'أحكام التجويد' : 'Tajweed Rules',
-        titleFontSize: 18,
         scrollable: true,
         primaryAction: AppDialogActionItem(
           label: isAr ? 'تم' : 'Done',
@@ -161,21 +160,26 @@ class _TajweedRulesDialogState extends State<TajweedRulesDialog> {
                 children: [
                   Text(
                     '$activeCount / ${_rules.length}',
-                    style: TextStyle(
-                      fontFamily: 'cairo',
-                      fontSize: 14,
+                    // Two numbers that change in place: tabular figures stop
+                    // the counter from shifting width as it ticks.
+                    style: AppType.body.copyWith(
                       fontWeight: FontWeight.w700,
                       color: c.primary,
+                      fontFeatures: const [FontFeature.tabularFigures()],
                     ),
                   ),
-                  const SizedBox(width: 10),
+                  const SizedBox(width: AppSpace.xs),
                   Expanded(
-                    child: AppGoldProgress(
-                      value: activeCount / _rules.length,
-                      height: 5,
+                    // Glides between counts instead of jumping on each toggle.
+                    child: TweenAnimationBuilder<double>(
+                      tween: Tween<double>(end: activeCount / _rules.length),
+                      duration: AppMotion.resolve(context, AppMotion.base),
+                      curve: AppMotion.emphasized,
+                      builder: (context, value, _) =>
+                          AppGoldProgress(value: value, height: 5),
                     ),
                   ),
-                  const SizedBox(width: 10),
+                  const SizedBox(width: AppSpace.xs),
                   _SelectAllPill(
                     allSelected: allSelected,
                     isAr: isAr,
@@ -233,36 +237,37 @@ class _SelectAllPill extends StatelessWidget {
 
     return Material(
       color: allSelected
-          ? c.primary.withValues(alpha: 0.14)
+          ? c.primary.withValues(alpha: AppStateLayer.selected)
           : c.surface.withValues(alpha: 0.85),
       borderRadius: BorderRadius.circular(AppDesign.rPill),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(
-                allSelected
-                    ? Icons.check_circle_rounded
-                    : Icons.circle_outlined,
-                size: 14,
-                color: c.primary,
-              ),
-              const SizedBox(width: 5),
-              Text(
-                label,
-                style: TextStyle(
-                  fontFamily: 'cairo',
-                  fontSize: 10.5,
-                  height: 1.0,
-                  fontWeight: FontWeight.w700,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 44),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  allSelected
+                      ? Icons.check_circle_rounded
+                      : Icons.circle_outlined,
+                  size: AppSize.iconSm,
                   color: c.primary,
                 ),
-              ),
-            ],
+                const SizedBox(width: AppSpace.xxs),
+                Text(
+                  label,
+                  style: AppType.micro.copyWith(
+                    height: 1.0,
+                    fontWeight: FontWeight.w700,
+                    color: c.primary,
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -289,27 +294,31 @@ class _RuleTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = AppState.instance.colors;
+    final Duration morph = AppMotion.resolve(context, AppMotion.fast);
 
     return Material(
       color: isSelected
-          ? c.primary.withValues(alpha: 0.07)
+          ? c.primary.withValues(alpha: AppStateLayer.container)
           : Colors.transparent,
       child: InkWell(
         onTap: onTap,
         child: AnimatedContainer(
-          duration: AppDesign.fast,
+          duration: morph,
           curve: AppDesign.ease,
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppSpace.md,
+            vertical: AppSpace.sm,
+          ),
           child: Row(
             children: [
               AnimatedContainer(
-                duration: AppDesign.fast,
+                duration: morph,
                 curve: AppDesign.ease,
                 width: 22,
                 height: 22,
                 decoration: BoxDecoration(
                   color: isSelected ? c.primary : Colors.transparent,
-                  borderRadius: BorderRadius.circular(6),
+                  borderRadius: BorderRadius.circular(AppRadius.xs),
                   border: Border.all(
                     color: isSelected
                         ? c.primary
@@ -318,24 +327,22 @@ class _RuleTile extends StatelessWidget {
                   ),
                 ),
                 child: AnimatedScale(
-                  duration: AppDesign.fast,
+                  duration: morph,
                   curve: AppDesign.ease,
                   scale: isSelected ? 1 : 0,
                   child: const Icon(
                     Icons.check_rounded,
-                    size: 15,
+                    size: AppSize.iconSm,
                     color: Colors.white,
                   ),
                 ),
               ),
-              const SizedBox(width: 13),
+              const SizedBox(width: AppSpace.sm),
               Expanded(
                 child: AnimatedDefaultTextStyle(
-                  duration: AppDesign.fast,
-                  style: TextStyle(
-                    fontFamily: 'cairo',
+                  duration: morph,
+                  style: AppType.body.copyWith(
                     color: isSelected ? c.text : c.textSecondary,
-                    fontSize: 14,
                     fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
                   ),
                   child: Text(isAr ? titleAr : titleEn),

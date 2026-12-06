@@ -13,6 +13,13 @@ library;
 import 'package:flutter/material.dart';
 
 import '../../core/app_state.dart';
+import 'motion.dart';
+import 'tokens.dart';
+
+export 'motion.dart';
+export 'tokens.dart';
+export 'package:the_great_quran/ui/widgets/dialogs/dialog_base.dart'
+    show DialogTokens;
 
 /// Immutable design tokens shared by every visual surface.
 abstract final class AppDesign {
@@ -32,21 +39,22 @@ abstract final class AppDesign {
   static const Color ink = Color(0xFF1C1B18);
   static const Color cream = Color(0xFFFAF8F2);
   static const Color crimson = Color(0xFFB3261E);
+  static const String fontFamily = AppType.family;
 
   // ── Shape language ──────────────────────────────────────────────────────
-  static const double rXs = 8.0;
-  static const double rSm = 10.0;
-  static const double rMd = 12.0;
-  static const double rLg = 16.0;
-  static const double rXl = 20.0;
-  static const double rSheet = 28.0;
-  static const double rPill = 999.0;
+  static const double rXs = AppRadius.xs;
+  static const double rSm = AppRadius.sm;
+  static const double rMd = AppRadius.md;
+  static const double rLg = AppRadius.lg;
+  static const double rXl = AppRadius.xl;
+  static const double rSheet = AppRadius.sheet;
+  static const double rPill = AppRadius.pill;
 
   // ── Motion ──────────────────────────────────────────────────────────────
-  static const Duration fast = Duration(milliseconds: 150);
-  static const Duration base = Duration(milliseconds: 220);
-  static const Curve ease = Curves.easeOutCubic;
-  static const Curve spring = Cubic(0.2, 0.9, 0.3, 1.0);
+  static const Duration fast = AppMotion.fast;
+  static const Duration base = AppMotion.base;
+  static const Curve ease = AppMotion.ease;
+  static const Curve spring = AppMotion.spring;
 
   // ── Elevation ───────────────────────────────────────────────────────────
   /// Soft Material elevation: one wide ambient shadow plus a tight contact
@@ -92,6 +100,7 @@ class AppSectionLabel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ThemeColors c = AppState.instance.colors;
+    final bool isAr = AppState.instance.isArabic;
 
     return Padding(
       padding: margin,
@@ -100,13 +109,8 @@ class AppSectionLabel extends StatelessWidget {
           Expanded(
             child: Text(
               text,
-              style: TextStyle(
-                fontFamily: 'cairo',
-                fontSize: 11,
-                letterSpacing: 0.9,
-                fontWeight: FontWeight.w700,
-                color: c.textSecondary,
-              ),
+              // Never track Arabic: it breaks the joins between glyphs.
+              style: AppType.labelFor(isAr).copyWith(color: c.textSecondary),
             ),
           ),
           if (trailing != null) trailing!,
@@ -143,37 +147,35 @@ class AppGoldButton extends StatelessWidget {
     final ThemeColors c = AppState.instance.colors;
     final bool enabled = onPressed != null;
     final Color background = destructive ? c.error : c.primary;
-    const Color foreground = Colors.white;
+    // Disabled keys sit on a light tonal fill, so the ink has to change with
+    // them: white on surfaceVariant is effectively invisible.
+    final Color foreground = enabled ? Colors.white : c.muted;
 
     final Widget content = Row(
       mainAxisSize: MainAxisSize.min,
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
         if (loading)
-          const SizedBox(
+          SizedBox(
             width: 18,
             height: 18,
             child: CircularProgressIndicator(
               strokeWidth: 2.2,
-              valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
+              valueColor: AlwaysStoppedAnimation<Color>(foreground),
             ),
           )
         else if (icon != null) ...[
-          Icon(icon, size: 19, color: foreground),
-          const SizedBox(width: 9),
+          Icon(icon, size: AppSize.icon, color: foreground),
+          const SizedBox(width: AppSpace.xs),
         ],
         Flexible(
           child: Text(
             label,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
-              fontFamily: 'cairo',
-              fontSize: 15,
-              fontWeight: FontWeight.w700,
-              letterSpacing: 0.1,
-              color: foreground,
-            ),
+            style: AppType.buttonFor(
+              AppState.instance.isArabic,
+            ).copyWith(color: foreground),
           ),
         ),
       ],
@@ -188,7 +190,15 @@ class AppGoldButton extends StatelessWidget {
         child: SizedBox(
           height: height,
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 22),
+            // Optical alignment: with a leading icon the icon side takes one
+            // step less padding, otherwise the icon reads as pushed outward
+            // (icon-side = text-side - n).
+            padding: icon == null
+                ? const EdgeInsetsDirectional.symmetric(horizontal: AppSpace.xl)
+                : const EdgeInsetsDirectional.only(
+                    start: AppSpace.lg,
+                    end: AppSpace.xl,
+                  ),
             child: Center(child: content),
           ),
         ),
@@ -226,7 +236,7 @@ class AppQuietButton extends StatelessWidget {
 
     final Widget button = Material(
       color: enabled
-          ? accent.withValues(alpha: 0.09)
+          ? accent.withValues(alpha: AppStateLayer.selected)
           : c.surfaceVariant.withValues(alpha: 0.6),
       borderRadius: BorderRadius.circular(AppDesign.rPill),
       clipBehavior: Clip.antiAlias,
@@ -235,13 +245,22 @@ class AppQuietButton extends StatelessWidget {
         child: SizedBox(
           height: height,
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 18),
+            padding: icon == null
+                ? const EdgeInsetsDirectional.symmetric(horizontal: AppSpace.lg)
+                : const EdgeInsetsDirectional.only(
+                    start: AppSpace.md,
+                    end: AppSpace.lg,
+                  ),
             child: Row(
               mainAxisSize: MainAxisSize.min,
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
                 if (icon != null) ...[
-                  Icon(icon, size: 18, color: accent),
+                  Icon(
+                    icon,
+                    size: AppSize.iconRow,
+                    color: enabled ? accent : c.muted,
+                  ),
                   const SizedBox(width: 8),
                 ],
                 Flexible(
@@ -249,12 +268,9 @@ class AppQuietButton extends StatelessWidget {
                     label,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontFamily: 'cairo',
-                      fontSize: 14,
-                      fontWeight: FontWeight.w700,
-                      color: enabled ? accent : c.muted,
-                    ),
+                    style: AppType.buttonFor(
+                      AppState.instance.isArabic,
+                    ).copyWith(color: enabled ? accent : c.muted),
                   ),
                 ),
               ],
@@ -281,7 +297,7 @@ class AppIconBadge extends StatelessWidget {
     this.icon,
     this.child,
     this.size = 40,
-    this.radius = 12,
+    this.radius = AppRadius.md,
     this.tint,
   }) : assert(icon != null || child != null, 'icon or child required');
 
@@ -293,7 +309,7 @@ class AppIconBadge extends StatelessWidget {
       width: size,
       height: size,
       decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.10),
+        color: color.withValues(alpha: AppStateLayer.container),
         borderRadius: BorderRadius.circular(radius),
       ),
       alignment: Alignment.center,
@@ -322,7 +338,7 @@ class AppGoldProgress extends StatelessWidget {
           DecoratedBox(
             decoration: BoxDecoration(
               color: c.surfaceVariant,
-              borderRadius: BorderRadius.circular(AppDesign.rPill),
+              borderRadius: BorderRadius.circular(AppRadius.pill),
             ),
           ),
           Align(
@@ -332,7 +348,7 @@ class AppGoldProgress extends StatelessWidget {
               child: DecoratedBox(
                 decoration: BoxDecoration(
                   color: c.primary,
-                  borderRadius: BorderRadius.circular(AppDesign.rPill),
+                  borderRadius: BorderRadius.circular(AppRadius.pill),
                 ),
               ),
             ),
@@ -364,29 +380,24 @@ class AppChip extends StatelessWidget {
 
     return Container(
       padding: EdgeInsets.symmetric(
-        horizontal: dense ? 9 : 11,
-        vertical: dense ? 4 : 6,
+        horizontal: dense ? AppSpace.xs : AppSpace.sm,
+        vertical: dense ? AppSpace.xxs : AppSpace.xs,
       ),
       decoration: BoxDecoration(
-        color: tint.withValues(alpha: 0.09),
-        borderRadius: BorderRadius.circular(AppDesign.rPill),
+        color: tint.withValues(alpha: AppStateLayer.container),
+        borderRadius: BorderRadius.circular(AppRadius.pill),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
           if (icon != null) ...[
-            Icon(icon, size: dense ? 12 : 13, color: tint),
-            const SizedBox(width: 5),
+            Icon(icon, size: AppSize.iconXs, color: tint),
+            const SizedBox(width: AppSpace.xxs),
           ],
           Text(
             label,
-            style: TextStyle(
-              fontFamily: 'cairo',
-              fontSize: dense ? 10 : 11,
-              height: 1.15,
-              fontWeight: FontWeight.w700,
-              color: tint,
-            ),
+            // 11 is the floor of the type ramp; there is no denser chip.
+            style: AppType.micro.copyWith(color: tint),
           ),
         ],
       ),

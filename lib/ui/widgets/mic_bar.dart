@@ -1,17 +1,43 @@
+/// بسم الله الرحمن الرحيم
+///
+/// ──────────────────────────────────────────────────────────────────────────
+///  READER BOTTOM BAR
+///
+///  One white surface, one stable geometry:
+///
+///   [ RECORD 56 ]  [ centre zone ......................... ]
+///
+///  The record key never moves. Only the centre zone swaps between
+///  "navigate" (surah selector + voice search) and "live session"
+///  (surah anchor + session clock + hide verses + tajweed). Tajweed is a
+///  session tool and stays out of the reading bar, so the idle bar keeps its
+///  full width for navigation. Muscle memory survives, and the old layout
+///  jump is gone.
+///
+///  Engineering contract:
+///  • Height + bottom margin == [ReaderChrome.dockInset] (74dp), which is the
+///    space `MushafView` reserves above the safe-area inset. Never drift.
+///  • Every interactive target is at least [AppSize.touchTarget] (48dp).
+///  • No animation runs while a modal covers the reader ([AppModalRouteObserver]).
+///  • Waveform/sonar paint straight from the controller (`repaint:`) so
+///    running animation costs zero widget rebuilds.
+///  • Reduced motion stops every repeating animation.
+/// ──────────────────────────────────────────────────────────────────────────
+library;
+
+import 'dart:async';
 import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
-import '../../core/platform_utils.dart';
+
 import '../../core/app_state.dart';
+import '../../core/platform_utils.dart' show AppModalRouteObserver;
 import '../theme/app_theme.dart';
+import 'common/app_controls.dart' show AppFocusRing, AppHaptics, AppPressable;
 
 enum MicBarMode { recording, normal }
 
-/// Clean Material 3 bottom action bar.
-///
-/// A single white surface with a soft shadow: filled record key on the right,
-/// quiet icon actions, and a tonal surah selector. No borders, frames or
-/// decorative metal plates.
-class BottomActionBar extends StatelessWidget {
+class BottomActionBar extends StatefulWidget {
   final bool isRecording;
   final bool isLoadingEngine;
   final ThemeColors c;
@@ -44,87 +70,181 @@ class BottomActionBar extends StatelessWidget {
   MicBarMode get mode => isRecording ? MicBarMode.recording : MicBarMode.normal;
 
   @override
+  State<BottomActionBar> createState() => _BottomActionBarState();
+}
+
+class _BottomActionBarState extends State<BottomActionBar>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _pulse;
+  late final Animation<double> _breath;
+
+  bool _isCurrentRoute = true;
+  bool _reduceMotion = false;
+  Animation<double>? _secondaryAnimation;
+
+  @override
+  void initState() {
+    super.initState();
+    _pulse = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 1600),
+    );
+    // Smooth breathing curve for the live-session dot.
+    _breath = _pulse.drive(
+      TweenSequence<double>([
+        TweenSequenceItem(
+          tween: Tween<double>(
+            begin: 0.32,
+            end: 1.0,
+          ).chain(CurveTween(curve: Curves.easeOut)),
+          weight: 50,
+        ),
+        TweenSequenceItem(
+          tween: Tween<double>(
+            begin: 1.0,
+            end: 0.32,
+          ).chain(CurveTween(curve: Curves.easeIn)),
+          weight: 50,
+        ),
+      ]),
+    );
+    AppModalRouteObserver.instance.activeModalsNotifier.addListener(
+      _onModalStateChanged,
+    );
+    if (widget.isRecording) _syncAnimationState();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final route = ModalRoute.of(context);
+    _isCurrentRoute = route?.isCurrent ?? true;
+
+    final newSecondary = route?.secondaryAnimation;
+    if (newSecondary != _secondaryAnimation) {
+      _secondaryAnimation?.removeStatusListener(_onSecondaryStatus);
+      _secondaryAnimation = newSecondary;
+      _secondaryAnimation?.addStatusListener(_onSecondaryStatus);
+    }
+    _reduceMotion = AppMotion.reduceMotion(context);
+    _syncAnimationState();
+  }
+
+  @override
+  void didUpdateWidget(covariant BottomActionBar old) {
+    super.didUpdateWidget(old);
+    if (widget.isRecording != old.isRecording) _syncAnimationState();
+  }
+
+  bool get _isCovered =>
+      !_isCurrentRoute ||
+      AppModalRouteObserver.instance.isModalOpen ||
+      (_secondaryAnimation != null && !_secondaryAnimation!.isDismissed);
+
+  void _onModalStateChanged() {
+    if (!mounted) return;
+    _syncAnimationState();
+  }
+
+  void _onSecondaryStatus(AnimationStatus status) {
+    if (!mounted) return;
+    _syncAnimationState();
+  }
+
+  void _syncAnimationState() {
+    final bool shouldRun = widget.isRecording && !_isCovered && !_reduceMotion;
+    if (shouldRun) {
+      if (!_pulse.isAnimating) _pulse.repeat();
+    } else if (_pulse.isAnimating) {
+      _pulse.stop();
+    }
+  }
+
+  @override
+  void dispose() {
+    AppModalRouteObserver.instance.activeModalsNotifier.removeListener(
+      _onModalStateChanged,
+    );
+    _secondaryAnimation?.removeStatusListener(_onSecondaryStatus);
+    _secondaryAnimation = null;
+    _pulse.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
     final app = AppState.instance;
+    final ThemeColors c = widget.c;
     final bool isAr = app.isArabic;
+    final bool isNarrow = MediaQuery.sizeOf(context).width < 360;
+    final bool isRecording = widget.isRecording;
+
+    final Duration swapDuration = AppMotion.resolve(context, AppMotion.base);
 
     return SafeArea(
       top: false,
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
+        // 68 (dock) + 6 (margin) == ReaderChrome.dockInset == the space the
+        // Mushaf reserves. Do not change one without the other.
+        padding: const EdgeInsetsDirectional.fromSTEB(
+          AppSpace.sm,
+          0,
+          AppSpace.sm,
+          ReaderChrome.dockBottomMargin,
+        ),
         child: Center(
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 520),
+            constraints: const BoxConstraints(
+              maxWidth: ReaderChrome.dockMaxWidth,
+            ),
             child: RepaintBoundary(
               child: Container(
-                height: 68,
-                padding: const EdgeInsets.all(6),
+                height: ReaderChrome.dockHeight,
+                padding: const EdgeInsets.all(ReaderChrome.dockPadding),
                 decoration: BoxDecoration(
                   color: c.surface,
-                  borderRadius: BorderRadius.circular(AppDesign.rXl),
+                  borderRadius: BorderRadius.circular(AppRadius.xl),
                   boxShadow: AppDesign.lift(blur: 24, y: 8, alpha: 0.12),
                 ),
                 child: Directionality(
+                  // Record is always the right-most key, in both languages.
                   textDirection: TextDirection.rtl,
                   child: Row(
                     children: [
-                      _buildMicButton(),
-                      const SizedBox(width: 8),
+                      _RecordButton(
+                        isRecording: isRecording,
+                        isLoading: widget.isLoadingEngine,
+                        isArabic: isAr,
+                        colors: c,
+                        pulse: _pulse,
+                        onTap: widget.onMic,
+                      ),
+                      const SizedBox(width: AppSpace.xs),
                       Expanded(
                         child: AnimatedSwitcher(
-                          duration: const Duration(milliseconds: 180),
-                          switchInCurve: Curves.easeOutCubic,
-                          switchOutCurve: Curves.easeInCubic,
-                          child: switch (mode) {
-                            MicBarMode.recording => Row(
-                              key: const ValueKey('mode_recording'),
-                              children: [
-                                _buildActionButton(
-                                  icon: isBlur
-                                      ? Icons.visibility_off_rounded
-                                      : Icons.visibility_rounded,
-                                  tooltip: isAr
-                                      ? 'إخفاء الآيات'
-                                      : 'Hide Verses',
-                                  isActive: isBlur,
-                                  onTap: onToggleBlur,
-                                ),
-                                const SizedBox(width: 4),
-                                _buildActionButton(
-                                  icon: isTajweed
-                                      ? Icons.record_voice_over_rounded
-                                      : Icons.record_voice_over_outlined,
-                                  tooltip: isAr
-                                      ? 'أحكام التجويد'
-                                      : 'Tajweed Rules',
-                                  isActive: isTajweed,
-                                  onTap: onToggleTajweed,
-                                ),
-                                const Spacer(),
-                              ],
-                            ),
-                            MicBarMode.normal => Row(
-                              key: const ValueKey('mode_normal'),
-                              children: [
-                                Expanded(
-                                  child: _buildSurahSelector(
-                                    isAr: isAr,
-                                    isNarrow:
-                                        MediaQuery.sizeOf(context).width < 360,
-                                  ),
-                                ),
-                                const SizedBox(width: 4),
-                                _buildActionButton(
-                                  icon: Icons.graphic_eq_rounded,
-                                  tooltip: isAr
-                                      ? 'بحث صوتي في القرآن'
-                                      : 'Voice Search',
-                                  isActive: isVoiceSearching,
-                                  onTap: onVoiceSearchToggle,
-                                ),
-                              ],
-                            ),
+                          duration: swapDuration,
+                          switchInCurve: AppMotion.emphasized,
+                          switchOutCurve: AppMotion.exit,
+                          transitionBuilder: (child, animation) {
+                            final curved = CurvedAnimation(
+                              parent: animation,
+                              curve: AppMotion.emphasized,
+                              reverseCurve: AppMotion.exit,
+                            );
+                            return FadeTransition(
+                              opacity: curved,
+                              child: SlideTransition(
+                                position: Tween<Offset>(
+                                  begin: const Offset(0.05, 0),
+                                  end: Offset.zero,
+                                ).animate(curved),
+                                child: child,
+                              ),
+                            );
                           },
+                          child: isRecording
+                              ? _buildLiveZone(isAr, c)
+                              : _buildNavigateZone(isAr, isNarrow, c),
                         ),
                       ),
                     ],
@@ -138,287 +258,599 @@ class BottomActionBar extends StatelessWidget {
     );
   }
 
-  Widget _buildMicButton() {
-    final bool isRecordingNow = isRecording;
-    final Color background = isRecordingNow ? c.error : c.primary;
-
-    return _TapScale(
-      onTap: onMic,
-      child: AnimatedContainer(
-        duration: AppDesign.base,
-        curve: AppDesign.ease,
-        width: 56,
-        height: 56,
-        decoration: BoxDecoration(
-          color: background,
-          borderRadius: BorderRadius.circular(18),
-          boxShadow: isRecordingNow
-              ? [
-                  BoxShadow(
-                    color: c.error.withValues(alpha: 0.28),
-                    blurRadius: 18,
-                    offset: const Offset(0, 6),
-                  ),
-                ]
-              : null,
-        ),
-        child: Center(
-          child: isLoadingEngine
-              ? ValueListenableBuilder<ModelDownloadProgress>(
-                  valueListenable: AppState.instance.modelDownloadNotifier,
-                  builder: (context, dl, _) {
-                    final bool hasProgress =
-                        dl.isDownloading && dl.loadedBytes > 0;
-                    final double? progressVal = hasProgress
-                        ? dl.progress
-                        : null;
-                    final String pctText = '${dl.percent}%';
-                    final String mbText = dl.totalBytes > 0
-                        ? '${dl.loadedMB.toInt()}/${dl.totalMB.toInt()} MB'
-                        : '${dl.loadedMB.toInt()} MB';
-
-                    return FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 3),
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Stack(
-                              alignment: Alignment.center,
-                              children: [
-                                SizedBox(
-                                  width: 22,
-                                  height: 22,
-                                  child: CircularProgressIndicator(
-                                    value: progressVal,
-                                    strokeWidth: 2.2,
-                                    color: Colors.white,
-                                    backgroundColor: Colors.white.withValues(
-                                      alpha: 0.24,
-                                    ),
-                                  ),
-                                ),
-                                if (hasProgress && dl.progress != null)
-                                  Text(
-                                    pctText,
-                                    style: const TextStyle(
-                                      color: Colors.white,
-                                      fontSize: 7.5,
-                                      fontWeight: FontWeight.w700,
-                                      letterSpacing: -0.5,
-                                    ),
-                                  ),
-                              ],
-                            ),
-                            if (hasProgress) ...[
-                              const SizedBox(height: 2),
-                              Text(
-                                mbText,
-                                style: const TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 8,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                            ],
-                          ],
-                        ),
-                      ),
-                    );
-                  },
-                )
-              : isRecordingNow
-              ? const _AudioWaveform()
-              : const Icon(Icons.mic_rounded, color: Colors.white, size: 26),
-        ),
+  // ── Idle: navigate ──────────────────────────────────────────────────────
+  Widget _buildNavigateZone(bool isAr, bool isNarrow, ThemeColors c) {
+    return Directionality(
+      // The dock itself is forced RTL so the record key is always right-most.
+      // The zone inside follows the app language, so English text and icons are
+      // not mirrored.
+      textDirection: isAr ? TextDirection.rtl : TextDirection.ltr,
+      key: const ValueKey('mode_normal'),
+      child: Row(
+        children: [
+          Expanded(
+            child: _SurahSelector(
+              label: widget.surahName,
+              isArabic: isAr,
+              isNarrow: isNarrow,
+              colors: c,
+              onTap: widget.onSurahTap,
+            ),
+          ),
+          const SizedBox(width: AppSpace.xxs),
+          _BarAction(
+            icon: Icons.graphic_eq_rounded,
+            tooltip: isAr ? 'بحث صوتي في القرآن' : 'Voice search',
+            isActive: widget.isVoiceSearching,
+            colors: c,
+            onTap: widget.onVoiceSearchToggle,
+          ),
+        ],
       ),
     );
   }
 
-  Widget _buildActionButton({
-    required IconData icon,
-    required String tooltip,
-    required bool isActive,
-    required VoidCallback onTap,
-  }) {
-    return Tooltip(
-      message: tooltip,
-      waitDuration: const Duration(milliseconds: 350),
-      child: Material(
-        color: isActive
-            ? c.primary.withValues(alpha: 0.12)
-            : Colors.transparent,
-        borderRadius: BorderRadius.circular(AppDesign.rMd),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: onTap,
-          child: SizedBox(
-            width: 44,
-            height: 44,
-            child: Icon(
-              icon,
-              size: 21,
-              color: isActive ? c.primary : c.textSecondary,
+  // ── Recording: live session ─────────────────────────────────────────────
+  Widget _buildLiveZone(bool isAr, ThemeColors c) {
+    return Directionality(
+      textDirection: isAr ? TextDirection.rtl : TextDirection.ltr,
+      key: const ValueKey('mode_recording'),
+      child: Row(
+        children: [
+          Expanded(
+            child: _SessionMeter(
+              // Same anchor as the idle bar: a session never hides the surah
+              // you are reciting.
+              label: widget.surahName,
+              isArabic: isAr,
+              colors: c,
+              breath: _breath,
+              animate: !_reduceMotion,
             ),
           ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildSurahSelector({required bool isAr, required bool isNarrow}) {
-    return Material(
-      color: c.surfaceHigh.withValues(alpha: 0.62),
-      borderRadius: BorderRadius.circular(AppDesign.rMd),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onSurahTap,
-        child: SizedBox(
-          height: 48,
-          child: Padding(
-            padding: EdgeInsets.symmetric(horizontal: isNarrow ? 10 : 13),
-            child: Row(
-              children: [
-                _EmptyMushafIcon(size: isNarrow ? 17 : 18, color: c.primary),
-                SizedBox(width: isNarrow ? 7 : 9),
-                Expanded(
-                  child: Text(
-                    surahName,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    textAlign: TextAlign.start,
-                    style: TextStyle(
-                      fontFamily: 'cairo',
-                      color: c.text,
-                      fontSize: isNarrow ? 12.5 : (isAr ? 13.5 : 13),
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 6),
-                Icon(
-                  Icons.keyboard_arrow_down_rounded,
-                  color: c.textSecondary,
-                  size: 20,
-                ),
-              ],
-            ),
+          const SizedBox(width: AppSpace.xxs),
+          _BarAction(
+            icon: widget.isBlur
+                ? Icons.visibility_off_rounded
+                : Icons.visibility_rounded,
+            tooltip: isAr ? 'إخفاء الآيات' : 'Hide verses',
+            isActive: widget.isBlur,
+            colors: c,
+            onTap: widget.onToggleBlur,
           ),
-        ),
+          const SizedBox(width: AppSpace.xxs),
+          _BarAction(
+            icon: widget.isTajweed
+                ? Icons.record_voice_over_rounded
+                : Icons.record_voice_over_outlined,
+            tooltip: isAr ? 'أحكام التجويد' : 'Tajweed rules',
+            hint: isAr ? 'يفتح إعدادات التجويد' : 'Opens tajweed settings',
+            isActive: widget.isTajweed,
+            colors: c,
+            onTap: widget.onToggleTajweed,
+          ),
+        ],
       ),
     );
   }
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Smooth 4-bar recording waveform.
+// Record key — the anchor of the bar. Never changes size or position.
 // ─────────────────────────────────────────────────────────────────────────────
-class _AudioWaveform extends StatefulWidget {
-  const _AudioWaveform();
+class _RecordButton extends StatelessWidget {
+  final bool isRecording;
+  final bool isLoading;
+  final bool isArabic;
+  final ThemeColors colors;
+  final Animation<double> pulse;
+  final VoidCallback onTap;
+
+  const _RecordButton({
+    required this.isRecording,
+    required this.isLoading,
+    required this.isArabic,
+    required this.colors,
+    required this.pulse,
+    required this.onTap,
+  });
 
   @override
-  State<_AudioWaveform> createState() => _AudioWaveformState();
-}
+  Widget build(BuildContext context) {
+    final Duration swap = AppMotion.resolve(context, AppMotion.base);
+    final String label = isRecording
+        ? (isArabic ? 'إيقاف التسجيل' : 'Stop recording')
+        : (isArabic ? 'بدء التسجيل' : 'Start recording');
 
-class _AudioWaveformState extends State<_AudioWaveform>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _ctrl;
-  bool _isCurrentRoute = true;
-  Animation<double>? _secondaryAnimation;
-
-  @override
-  void initState() {
-    super.initState();
-    _ctrl = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 1600),
-    );
-    if (!AppModalRouteObserver.instance.isModalOpen) {
-      _ctrl.repeat();
-    }
-    AppModalRouteObserver.instance.activeModalsNotifier.addListener(
-      _onModalStateChanged,
-    );
-  }
-
-  void _onModalStateChanged() {
-    if (!mounted) return;
-    _syncAnimationState();
-  }
-
-  void _syncAnimationState() {
-    final bool isModalOpen = AppModalRouteObserver.instance.isModalOpen;
-    final bool isCovered =
-        !_isCurrentRoute ||
-        isModalOpen ||
-        (_secondaryAnimation != null && !_secondaryAnimation!.isDismissed);
-
-    if (isCovered) {
-      if (_ctrl.isAnimating) _ctrl.stop();
+    final Widget content;
+    if (isLoading) {
+      content = _DownloadRing(
+        key: const ValueKey('record_loading'),
+        colors: colors,
+      );
+    } else if (isRecording) {
+      content = SizedBox(
+        key: const ValueKey('record_waveform'),
+        width: 30,
+        height: 20,
+        child: CustomPaint(painter: _WaveformPainter(pulse)),
+      );
     } else {
-      if (!_ctrl.isAnimating) _ctrl.repeat();
+      content = const Icon(
+        Icons.mic_rounded,
+        key: ValueKey('record_idle'),
+        color: Colors.white,
+        size: AppSize.iconLg,
+      );
     }
-  }
 
-  void _onSecondaryStatus(AnimationStatus status) {
-    if (!mounted) return;
-    _syncAnimationState();
+    return Tooltip(
+      message: label,
+      excludeFromSemantics: true,
+      waitDuration: const Duration(milliseconds: 420),
+      child: AppPressable(
+        semanticLabel: label,
+        toggled: isRecording,
+        pressedScale: 0.93,
+        onTap: () {
+          AppHaptics.confirm();
+          onTap();
+        },
+        child: AnimatedContainer(
+          duration: swap,
+          curve: AppMotion.ease,
+          width: ReaderChrome.recordSize,
+          height: ReaderChrome.recordSize,
+          decoration: BoxDecoration(
+            color: isRecording ? colors.error : colors.primary,
+            // Concentric with the dock: 20 (xl) - 6 (padding) = 14.
+            borderRadius: BorderRadius.circular(ReaderChrome.dockControlRadius),
+            boxShadow: [
+              BoxShadow(
+                color: (isRecording ? colors.error : colors.primary).withValues(
+                  alpha: isRecording ? 0.30 : 0.20,
+                ),
+                blurRadius: isRecording ? 18 : 12,
+                offset: const Offset(0, 6),
+              ),
+            ],
+          ),
+          child: Stack(
+            alignment: Alignment.center,
+            children: [
+              if (isRecording)
+                Positioned.fill(
+                  child: CustomPaint(
+                    painter: _SonarPainter(pulse, Colors.white),
+                  ),
+                ),
+              // Mic → waveform → progress ring crossfade so the key never
+              // flickers between states mid-tap.
+              AnimatedSwitcher(
+                duration: AppMotion.resolve(context, AppMotion.slow),
+                switchInCurve: AppMotion.emphasized,
+                switchOutCurve: AppMotion.exit,
+                transitionBuilder: (child, animation) => FadeTransition(
+                  opacity: animation,
+                  child: ScaleTransition(
+                    scale: Tween<double>(begin: 0.82, end: 1.0).animate(
+                      CurvedAnimation(
+                        parent: animation,
+                        curve: AppMotion.spring,
+                      ),
+                    ),
+                    child: child,
+                  ),
+                ),
+                child: content,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
+}
+
+/// Model download / engine warm-up progress, kept inside the record key.
+/// Scoped to [AppState.modelDownloadNotifier] so progress never rebuilds the bar.
+class _DownloadRing extends StatelessWidget {
+  final ThemeColors colors;
+
+  const _DownloadRing({super.key, required this.colors});
 
   @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    final route = ModalRoute.of(context);
-    final isCurrent = route?.isCurrent ?? true;
-    _isCurrentRoute = isCurrent;
+  Widget build(BuildContext context) {
+    return ValueListenableBuilder<ModelDownloadProgress>(
+      valueListenable: AppState.instance.modelDownloadNotifier,
+      builder: (context, dl, _) {
+        final bool hasProgress = dl.isDownloading && dl.loadedBytes > 0;
+        final double? value = hasProgress ? dl.progress : null;
 
-    final newSecondary = route?.secondaryAnimation;
-    if (newSecondary != _secondaryAnimation) {
-      _secondaryAnimation?.removeStatusListener(_onSecondaryStatus);
-      _secondaryAnimation = newSecondary;
-      _secondaryAnimation?.addStatusListener(_onSecondaryStatus);
-    }
-
-    _syncAnimationState();
+        return Padding(
+          padding: const EdgeInsets.all(3),
+          child: Stack(
+            alignment: Alignment.center,
+            children: [
+              Positioned.fill(
+                child: CircularProgressIndicator(
+                  value: value,
+                  strokeWidth: 2.6,
+                  strokeCap: StrokeCap.round,
+                  color: Colors.white,
+                  backgroundColor: Colors.white.withValues(alpha: 0.22),
+                ),
+              ),
+              if (value != null)
+                Text(
+                  '${dl.percent}',
+                  style: AppType.micro.copyWith(
+                    color: Colors.white,
+                    fontWeight: FontWeight.w800,
+                    height: 1,
+                  ),
+                ),
+            ],
+          ),
+        );
+      },
+    );
   }
+}
+
+/// Secondary tonal action with a 48dp target.
+///
+/// Keyboard focus shows an inset ring: Flutter's default focus overlay is a
+/// faint tint, not a visible indicator.
+class _BarAction extends StatefulWidget {
+  final IconData icon;
+  final String tooltip;
+
+  /// Set when the action opens a panel instead of toggling a value. It then
+  /// stops reporting itself as a toggle to assistive technology.
+  final String? hint;
+  final bool isActive;
+  final ThemeColors colors;
+  final VoidCallback onTap;
+
+  const _BarAction({
+    required this.icon,
+    required this.tooltip,
+    this.hint,
+    required this.isActive,
+    required this.colors,
+    required this.onTap,
+  });
+
+  @override
+  State<_BarAction> createState() => _BarActionState();
+}
+
+class _BarActionState extends State<_BarAction> {
+  final FocusNode _focus = FocusNode();
 
   @override
   void dispose() {
-    AppModalRouteObserver.instance.activeModalsNotifier.removeListener(
-      _onModalStateChanged,
-    );
-    _secondaryAnimation?.removeStatusListener(_onSecondaryStatus);
-    _secondaryAnimation = null;
-    _ctrl.dispose();
+    _focus.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    return RepaintBoundary(
-      child: SizedBox(
-        width: 22,
-        height: 18,
-        child: AnimatedBuilder(
-          animation: _ctrl,
-          builder: (context, _) =>
-              CustomPaint(painter: _WaveformPainter(_ctrl.value)),
+    final Color accent = widget.colors.primary;
+
+    return Tooltip(
+      message: widget.tooltip,
+      excludeFromSemantics: true,
+      waitDuration: const Duration(milliseconds: 420),
+      child: Semantics(
+        button: true,
+        // Opening a settings panel is not a toggle, even when the icon shows
+        // the state it represents.
+        toggled: widget.hint == null ? widget.isActive : null,
+        label: widget.tooltip,
+        hint: widget.hint,
+        child: AppFocusRing(
+          focusNode: _focus,
+          radius: ReaderChrome.dockControlRadius,
+          child: Material(
+            color: widget.isActive
+                ? accent.withValues(alpha: AppStateLayer.selected)
+                : Colors.transparent,
+            borderRadius: BorderRadius.circular(ReaderChrome.dockControlRadius),
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
+              focusNode: _focus,
+              onTap: () {
+                AppHaptics.select();
+                widget.onTap();
+              },
+              child: SizedBox.square(
+                dimension: AppSize.touchTarget,
+                child: Icon(
+                  widget.icon,
+                  size: AppSize.icon,
+                  color: widget.isActive ? accent : widget.colors.textSecondary,
+                ),
+              ),
+            ),
+          ),
         ),
       ),
     );
   }
 }
 
-class _WaveformPainter extends CustomPainter {
-  final double progress;
-  _WaveformPainter(this.progress);
+/// Surah jump target. Fills the available width so the bar never shifts.
+class _SurahSelector extends StatefulWidget {
+  final String label;
+  final bool isArabic;
+  final bool isNarrow;
+  final ThemeColors colors;
+  final VoidCallback onTap;
 
-  static final Paint _paint = Paint()..color = Colors.white;
+  const _SurahSelector({
+    required this.label,
+    required this.isArabic,
+    required this.isNarrow,
+    required this.colors,
+    required this.onTap,
+  });
+
+  @override
+  State<_SurahSelector> createState() => _SurahSelectorState();
+}
+
+class _SurahSelectorState extends State<_SurahSelector> {
+  final FocusNode _focus = FocusNode();
+
+  @override
+  void dispose() {
+    _focus.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final bool isArabic = widget.isArabic;
+    final bool isNarrow = widget.isNarrow;
+    final ThemeColors colors = widget.colors;
+    final String semantic = isArabic ? 'اختر السورة' : 'Choose surah';
+
+    return Tooltip(
+      message: semantic,
+      excludeFromSemantics: true,
+      waitDuration: const Duration(milliseconds: 420),
+      child: Semantics(
+        button: true,
+        label: widget.label,
+        hint: semantic,
+        child: AppFocusRing(
+          focusNode: _focus,
+          radius: ReaderChrome.dockControlRadius,
+          child: Material(
+            color: colors.surfaceHigh.withValues(alpha: 0.62),
+            borderRadius: BorderRadius.circular(ReaderChrome.dockControlRadius),
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
+              focusNode: _focus,
+              onTap: () {
+                AppHaptics.select();
+                widget.onTap();
+              },
+              child: SizedBox(
+                height: AppSize.touchTarget,
+                child: Padding(
+                  padding: EdgeInsetsDirectional.symmetric(
+                    horizontal: isNarrow ? AppSpace.xs : AppSpace.sm,
+                  ),
+                  child: Row(
+                    children: [
+                      ExcludeSemantics(
+                        child: _MushafMark(
+                          size: AppSize.iconRow,
+                          color: colors.primary,
+                        ),
+                      ),
+                      const SizedBox(width: AppSpace.xs),
+                      Expanded(
+                        // Crossfades when the surah advances or the reader
+                        // jumps, instead of the text snapping mid-session.
+                        child: AnimatedSwitcher(
+                          duration: AppMotion.resolve(context, AppMotion.fast),
+                          switchInCurve: AppMotion.emphasized,
+                          switchOutCurve: AppMotion.exit,
+                          layoutBuilder: (current, previous) => Stack(
+                            alignment: AlignmentDirectional.centerStart,
+                            fit: StackFit.passthrough,
+                            children: [
+                              ...previous,
+                              if (current != null) current,
+                            ],
+                          ),
+                          transitionBuilder: (child, animation) {
+                            final curved = CurvedAnimation(
+                              parent: animation,
+                              curve: AppMotion.emphasized,
+                              reverseCurve: AppMotion.exit,
+                            );
+                            return FadeTransition(
+                              opacity: curved,
+                              child: SlideTransition(
+                                position: Tween<Offset>(
+                                  begin: const Offset(0, 0.30),
+                                  end: Offset.zero,
+                                ).animate(curved),
+                                child: child,
+                              ),
+                            );
+                          },
+                          child: Text(
+                            widget.label,
+                            key: ValueKey<String>(widget.label),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            textAlign: TextAlign.start,
+                            style: AppType.dockTitle.copyWith(
+                              color: colors.text,
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: AppSpace.xxs),
+                      Icon(
+                        Icons.keyboard_arrow_down_rounded,
+                        color: colors.textSecondary,
+                        size: AppSize.icon,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Live-session meter: breathing dot, the surah being recited, and the clock.
+///
+/// The old bar replaced the surah name with the word "Listening", so the reader
+/// lost their anchor the moment a session started. The context stays put and
+/// the clock joins it instead. Only the clock ticks, and it rebuilds itself, so
+/// a one-second tick costs one small `Text`.
+class _SessionMeter extends StatelessWidget {
+  final String label;
+  final bool isArabic;
+  final ThemeColors colors;
+  final Animation<double> breath;
+  final bool animate;
+
+  const _SessionMeter({
+    required this.label,
+    required this.isArabic,
+    required this.colors,
+    required this.breath,
+    required this.animate,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final Widget dot = Container(
+      width: 8,
+      height: 8,
+      decoration: BoxDecoration(color: colors.error, shape: BoxShape.circle),
+    );
+
+    return Semantics(
+      // Not a live region: the clock changes every second and would flood a
+      // screen reader. The session state is announced once, on entry.
+      label: isArabic ? 'جارٍ التسجيل' : 'Recording in progress',
+      excludeSemantics: true,
+      child: Row(
+        children: [
+          animate ? FadeTransition(opacity: breath, child: dot) : dot,
+          const SizedBox(width: AppSpace.xs),
+          Flexible(
+            child: Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              textAlign: TextAlign.start,
+              style: AppType.dockTitle.copyWith(color: colors.text),
+            ),
+          ),
+          const SizedBox(width: AppSpace.xs),
+          _SessionClock(colors: colors, isArabic: isArabic),
+        ],
+      ),
+    );
+  }
+}
+
+/// Elapsed time of the current recitation session.
+///
+/// Mounted only while the live zone is on screen, so it starts at zero exactly
+/// when recording starts and disappears when the session ends. A [Stopwatch]
+/// keeps wall-clock accuracy even when a frame is dropped.
+class _SessionClock extends StatefulWidget {
+  final ThemeColors colors;
+  final bool isArabic;
+
+  const _SessionClock({required this.colors, required this.isArabic});
+
+  @override
+  State<_SessionClock> createState() => _SessionClockState();
+}
+
+class _SessionClockState extends State<_SessionClock> {
+  final Stopwatch _stopwatch = Stopwatch();
+  Timer? _ticker;
+  Duration _elapsed = Duration.zero;
+
+  @override
+  void initState() {
+    super.initState();
+    _stopwatch.start();
+    _ticker = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (!mounted) return;
+      final Duration next = _stopwatch.elapsed;
+      if (next.inSeconds != _elapsed.inSeconds) {
+        setState(() => _elapsed = next);
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _ticker?.cancel();
+    _stopwatch.stop();
+    super.dispose();
+  }
+
+  String _format(Duration d) {
+    final int hours = d.inHours;
+    final String minutes = (d.inMinutes % 60).toString().padLeft(2, '0');
+    final String seconds = (d.inSeconds % 60).toString().padLeft(2, '0');
+    return hours > 0 ? '$hours:$minutes:$seconds' : '$minutes:$seconds';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Text(
+      // Arabic-Indic digits in Arabic UI, so the clock matches the surah index.
+      // Two digit sets on one screen is the classic CLDR bug.
+      AppDigits.localize(_format(_elapsed), isArabic: widget.isArabic),
+      maxLines: 1,
+      // Secondary to the surah name, and tabular so digits never shiver.
+      style: AppType.dockMeta.copyWith(
+        color: widget.colors.textSecondary,
+        fontFeatures: const [FontFeature.tabularFigures()],
+      ),
+    );
+  }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Painters — driven by the controller's repaint listenable, never by setState.
+// ─────────────────────────────────────────────────────────────────────────────
+
+/// Four-bar voice meter.
+class _WaveformPainter extends CustomPainter {
+  final Animation<double> animation;
+
+  _WaveformPainter(this.animation) : super(repaint: animation);
+
+  static final Paint _paint = Paint()
+    ..color = Colors.white
+    ..style = PaintingStyle.fill
+    ..isAntiAlias = true;
 
   @override
   void paint(Canvas canvas, Size size) {
-    final double t = progress * 2.0 * math.pi;
+    final double t = animation.value * 2.0 * math.pi;
     const double barW = 2.6;
     const double gap = 2.6;
     double x = (size.width - (4 * barW + 3 * gap)) / 2.0;
@@ -435,39 +867,69 @@ class _WaveformPainter extends CustomPainter {
       x += barW + gap;
     }
 
-    drawBar(6.0 + 3.0 * math.sin(t));
-    drawBar(10.0 + 4.5 * math.sin(t + 1.4));
-    drawBar(9.5 + 4.0 * math.sin(t + 2.8));
-    drawBar(6.5 + 3.0 * math.sin(t + 4.2));
+    drawBar(6.0 + 3.0 * math.sin(t).abs());
+    drawBar(10.0 + 4.5 * math.sin(t + 1.4).abs());
+    drawBar(9.5 + 4.0 * math.sin(t + 2.8).abs());
+    drawBar(6.5 + 3.0 * math.sin(t + 4.2).abs());
+  }
+
+  // Repainting is driven entirely by `repaint:`.
+  @override
+  bool shouldRepaint(covariant _WaveformPainter old) => false;
+}
+
+/// Two staggered rings expanding out of the record key while it is live.
+class _SonarPainter extends CustomPainter {
+  final Animation<double> animation;
+  final Color color;
+
+  _SonarPainter(this.animation, this.color) : super(repaint: animation);
+
+  static final Paint _paint = Paint()
+    ..style = PaintingStyle.stroke
+    ..isAntiAlias = true;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final Offset center = size.center(Offset.zero);
+    final double maxRadius = size.shortestSide / 2.0;
+
+    for (int i = 0; i < 2; i++) {
+      final double t = (animation.value + i * 0.5) % 1.0;
+      _paint
+        ..color = color.withValues(alpha: 0.26 * (1.0 - t))
+        ..strokeWidth = 1.6;
+      canvas.drawCircle(center, maxRadius * (0.58 + 0.42 * t), _paint);
+    }
   }
 
   @override
-  bool shouldRepaint(covariant _WaveformPainter old) =>
-      old.progress != progress;
+  bool shouldRepaint(covariant _SonarPainter old) => old.color != color;
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Open Mushaf icon
+// Open-Mushaf mark for the surah selector.
 // ─────────────────────────────────────────────────────────────────────────────
-class _EmptyMushafIcon extends StatelessWidget {
+class _MushafMark extends StatelessWidget {
   final double size;
   final Color color;
 
-  const _EmptyMushafIcon({required this.size, required this.color});
+  const _MushafMark({required this.size, required this.color});
 
   @override
   Widget build(BuildContext context) {
     return SizedBox(
       width: size,
       height: size,
-      child: CustomPaint(painter: _EmptyMushafPainter(color)),
+      child: CustomPaint(painter: _MushafMarkPainter(color)),
     );
   }
 }
 
-class _EmptyMushafPainter extends CustomPainter {
+class _MushafMarkPainter extends CustomPainter {
   final Color color;
-  _EmptyMushafPainter(this.color);
+
+  _MushafMarkPainter(this.color);
 
   final Paint _paint = Paint()
     ..style = PaintingStyle.stroke
@@ -505,66 +967,5 @@ class _EmptyMushafPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant _EmptyMushafPainter old) => old.color != color;
-}
-
-// ─────────────────────────────────────────────────────────────────────────────
-// Forgiving press feedback for the record key.
-// ─────────────────────────────────────────────────────────────────────────────
-class _TapScale extends StatefulWidget {
-  final Widget child;
-  final VoidCallback onTap;
-
-  const _TapScale({required this.child, required this.onTap});
-
-  @override
-  State<_TapScale> createState() => _TapScaleState();
-}
-
-class _TapScaleState extends State<_TapScale> {
-  final ValueNotifier<bool> _down = ValueNotifier<bool>(false);
-  Offset? _downPos;
-
-  @override
-  void dispose() {
-    _down.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Listener(
-      behavior: HitTestBehavior.opaque,
-      onPointerDown: (event) {
-        _downPos = event.position;
-        _down.value = true;
-      },
-      onPointerUp: (event) {
-        final bool wasDown = _down.value;
-        _down.value = false;
-        if (wasDown && _downPos != null) {
-          if ((event.position - _downPos!).distance <= 36.0) {
-            widget.onTap();
-          }
-        }
-        _downPos = null;
-      },
-      onPointerCancel: (_) {
-        _down.value = false;
-        _downPos = null;
-      },
-      child: ValueListenableBuilder<bool>(
-        valueListenable: _down,
-        builder: (context, isDown, child) {
-          return AnimatedScale(
-            scale: isDown ? 0.95 : 1.0,
-            duration: const Duration(milliseconds: 120),
-            curve: Curves.easeOut,
-            child: child,
-          );
-        },
-        child: widget.child,
-      ),
-    );
-  }
+  bool shouldRepaint(covariant _MushafMarkPainter old) => old.color != color;
 }
