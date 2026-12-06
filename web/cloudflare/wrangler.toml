@@ -1,5 +1,4 @@
-# TODO: Update Cloudflare Pages project name when migrating from natlu to Quran Tarteel.
-name = "natlu"
+name = "quran-tarteel"
 compatibility_date = "2024-03-20"
 pages_build_output_dir = "build/web"
 
