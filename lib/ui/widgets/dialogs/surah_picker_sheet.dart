@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import '../../../core/app_state.dart';
-import '../../../core/platform_utils.dart';
 import '../../theme/app_theme.dart';
 import '../common/app_controls.dart' show AppHaptics;
 import 'dialog_base.dart';
@@ -288,11 +287,9 @@ class _SurahPickerSheetState extends State<SurahPickerSheet> {
         ),
         child: TextField(
           controller: _searchCtrl,
-          // Desktop and web users expect to type immediately after opening
-          // an index; phones get the field focused without forcing a
-          // keyboard over the list.
-          autofocus:
-              PlatformCapabilities.isDesktop || PlatformCapabilities.isWeb,
+          // Never auto-focus on open so the keyboard stays closed until the
+          // user explicitly taps the search bar.
+          autofocus: false,
           onChanged: (v) => _queryNotifier.value = v,
           textAlignVertical: TextAlignVertical.center,
           style: AppType.body.copyWith(color: c.text),
