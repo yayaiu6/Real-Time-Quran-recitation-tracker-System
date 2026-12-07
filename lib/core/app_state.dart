@@ -392,6 +392,7 @@ class AppState extends ChangeNotifier {
         : RecitationSpeed.fast,
     enableAutoReanchor: true,
     tajweed: _tajweedConfig,
+    enableDebugLogs: kDebugMode,
   );
 
   /// Currently active modern banner (replaces old SnackBars and unifies feedback).
@@ -519,9 +520,9 @@ class AppState extends ChangeNotifier {
   // stays reserved for actions, active states and the mushaf itself.
   // ──────────────────────────────────────────────────────────────────────────
   static const ThemeColors _whiteColors = ThemeColors(
-    bg: Color(0xFFF7F5F0), // Warm cloud
+    bg: Color(0xFFFFFFFF), // Pure white: page and chrome are one surface
     surface: Color(0xFFFFFFFF), // White card
-    surfaceHigh: Color(0xFFF1EFE8), // Tonal fill
+    surfaceHigh: Color(0xFFF7F6F3), // Tonal fill (near-white, no cream cast)
     surfaceVariant: Color(0xFFE8E5DC), // Deeper tonal fill
     glassSurface: Color(0xF7FFFFFF), // Frosted white overlay
     border: Color(0xFFE4E0D6), // Quiet hairline

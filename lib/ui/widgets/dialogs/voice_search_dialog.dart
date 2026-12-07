@@ -302,7 +302,7 @@ class _VoiceSearchDialogState extends State<VoiceSearchDialog>
           const SizedBox(height: 20),
           Text(
             isAr
-                ? 'Ø¬Ø§Ø±Ù ØªØ¬ÙÙØ² Ø§ÙØ¨Ø­Ø« Ø§ÙØµÙØªÙ…'
+                ? 'جارٍ تجهيز البحث الصوتي…'
                 : 'Preparing voice search index…',
             textAlign: TextAlign.center,
             style: AppType.subtitle.copyWith(
@@ -354,11 +354,6 @@ class _VoiceSearchDialogState extends State<VoiceSearchDialog>
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        AppSectionLabel(
-          isAr ? 'البحث الصوتي' : 'VOICE SEARCH',
-          margin: const EdgeInsets.only(bottom: AppSpace.md),
-        ),
-
         // Primary prompt at top
         Text(
           isAr
@@ -434,7 +429,7 @@ class _VoiceSearchDialogState extends State<VoiceSearchDialog>
               const SizedBox(width: 8),
               Text(
                 isAr
-                    ? 'ÙÙ Ø§ÙØªØ¸Ø§Ø± ØªÙØ§ÙØªÙ…'
+                    ? 'في انتظار تلاوتك…'
                     : 'Listening to recitation…',
                 style: AppType.caption.copyWith(
                   color: c.primary,

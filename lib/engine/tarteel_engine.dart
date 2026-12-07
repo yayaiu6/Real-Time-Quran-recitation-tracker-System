@@ -1,7 +1,8 @@
 import 'dart:async';
 import 'dart:typed_data';
 
-import 'package:flutter/foundation.dart' show visibleForTesting;
+import 'package:flutter/foundation.dart'
+    show debugPrint, kDebugMode, visibleForTesting;
 import 'package:quran_tarteel/quran_tarteel.dart';
 
 import 'sdk_runner.dart';
@@ -24,6 +25,8 @@ class TarteelRecitationEngine extends RecitationEngine {
   StreamSubscription<TranscriptionResult>? _transcriptSub;
   StreamSubscription<WordMatchedEvent>? _scorerProgressSub;
   StreamSubscription<AutoReanchorEvent>? _reanchorProgressSub;
+  StreamSubscription<QuranTarteelLog>? _scorerLogSub;
+  StreamSubscription<QuranTarteelLog>? _searchLogSub;
 
   int _lockedSurah = 0;
   int _lockedAyah = 0;
@@ -51,11 +54,14 @@ class TarteelRecitationEngine extends RecitationEngine {
         _search = VoiceSearchController(
           repository: repository,
           ignorePrefixes: ignoreSearchPrefixes,
+          enableDebugLogs: initialConfig.enableDebugLogs,
         ),
         _pageAnchor = PageAnchorCoordinator(
           repository: repository,
           ignorePrefixes: ignoreSearchPrefixes,
         ) {
+    _scorerLogSub = _scorer.onLog.listen(_emitPackageLog);
+    _searchLogSub = _search.onLog.listen(_emitPackageLog);
     _scorerProgressSub = _scorer.onWordEvaluated.listen((e) {
       if (e.surah > 0 && e.ayah > 0) {
         _lockedSurah = e.surah;
@@ -315,6 +321,12 @@ class TarteelRecitationEngine extends RecitationEngine {
     return base.copyWith(qalqalahTau: _calibratedQalqalahTau);
   }
 
+  static void _emitPackageLog(QuranTarteelLog entry) {
+    if (kDebugMode) {
+      debugPrint(entry.toString());
+    }
+  }
+
   @override
   Future<bool> isModelCached() => _sdk.isModelCached();
 
@@ -349,6 +361,7 @@ class TarteelRecitationEngine extends RecitationEngine {
   }) async {
     if (_disposed) return;
     _requestedTajweedConfig = config.tajweed;
+    _search.enableDebugLogs = config.enableDebugLogs;
     if (!repository.isLoaded) await repository.loadAsset();
     if (_disposed) return;
     if (!_scorer.isInitialized && repository.isLoaded) {
@@ -420,6 +433,7 @@ class TarteelRecitationEngine extends RecitationEngine {
   @override
   void updateConfig(TrackerConfig config) {
     _requestedTajweedConfig = config.tajweed;
+    _search.enableDebugLogs = config.enableDebugLogs;
     _scorer.updateConfig(
       config.copyWith(tajweed: _resolveTajweedConfig(config.tajweed)),
     );
@@ -465,6 +479,10 @@ class TarteelRecitationEngine extends RecitationEngine {
     _scorerProgressSub = null;
     await _reanchorProgressSub?.cancel();
     _reanchorProgressSub = null;
+    await _scorerLogSub?.cancel();
+    _scorerLogSub = null;
+    await _searchLogSub?.cancel();
+    _searchLogSub = null;
     _pageAnchor.dispose();
     _search.dispose();
     _scorer.dispose();

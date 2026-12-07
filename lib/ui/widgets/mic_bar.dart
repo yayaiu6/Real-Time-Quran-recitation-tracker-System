@@ -6,13 +6,12 @@
 ///  No shared surface: the reader page runs edge to edge, top to bottom, and
 ///  only the controls float above it.
 ///
-///   ( clock )        [ RECORD 56 ]  [ centre zone ............ ]
+///   [ RECORD 56 ]  [ centre zone ......................... ]
 ///
 ///  The record key never moves. While idle the centre zone shows navigation
 ///  (surah selector + voice search). While recording the cluster *collapses* to
-///  the smallest width that fits the record key, hide verses and tajweed, and
-///  the live session clock sits outside it on the left, right-aligned against
-///  its edge. The elapsed clock is the only session metric shown.
+///  the smallest width that fits the record key, hide verses and tajweed.
+///  No session clock or surah label is shown while recording.
 ///
 ///  Engineering contract:
 ///  • Height + bottom margin == [ReaderChrome.dockInset] (66dp), which is the
@@ -25,7 +24,6 @@
 /// ──────────────────────────────────────────────────────────────────────────
 library;
 
-import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -192,84 +190,62 @@ class _BottomActionBarState extends State<BottomActionBar>
                     ? math.min(collapsedWidth, fullWidth)
                     : fullWidth;
 
-                return Directionality(
-                  // Fixed LTR so the live clock always sits to the *left* of
-                  // the dock, outside it, and right-aligned against its edge.
-                  textDirection: TextDirection.ltr,
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: isRecording
-                            ? Align(
-                                alignment: Alignment.centerRight,
-                                child: Padding(
-                                  padding: const EdgeInsetsDirectional.only(
-                                    end: AppSpace.sm,
-                                  ),
-                                  child: _SessionClock(
-                                    colors: c,
-                                    isArabic: isAr,
-                                  ),
-                                ),
-                              )
-                            : const SizedBox.shrink(),
-                      ),
-                      RepaintBoundary(
-                        child: AnimatedContainer(
-                          duration: swapDuration,
-                          curve: AppMotion.emphasized,
-                          width: barWidth,
-                          height: ReaderChrome.dockHeight,
-                          // No dock surface: the page runs edge to edge and only
-                          // the controls themselves float above it.
-                          child: Directionality(
-                            // Record is always the right-most key, in both
-                            // languages.
-                            textDirection: TextDirection.rtl,
-                            child: Row(
-                              children: [
-                                _RecordButton(
-                                  isRecording: isRecording,
-                                  isLoading: widget.isLoadingEngine,
-                                  isArabic: isAr,
-                                  colors: c,
-                                  pulse: _pulse,
-                                  onTap: widget.onMic,
-                                ),
-                                const SizedBox(width: AppSpace.xs),
-                                Expanded(
-                                  child: AnimatedSwitcher(
-                                    duration: swapDuration,
-                                    switchInCurve: AppMotion.emphasized,
-                                    switchOutCurve: AppMotion.exit,
-                                    transitionBuilder: (child, animation) {
-                                      final curved = CurvedAnimation(
-                                        parent: animation,
-                                        curve: AppMotion.emphasized,
-                                        reverseCurve: AppMotion.exit,
-                                      );
-                                      return FadeTransition(
-                                        opacity: curved,
-                                        child: SlideTransition(
-                                          position: Tween<Offset>(
-                                            begin: const Offset(0.05, 0),
-                                            end: Offset.zero,
-                                          ).animate(curved),
-                                          child: child,
-                                        ),
-                                      );
-                                    },
-                                    child: isRecording
-                                        ? _buildLiveZone(isAr, c)
-                                        : _buildNavigateZone(isAr, isNarrow, c),
-                                  ),
-                                ),
-                              ],
+                return Align(
+                  alignment: Alignment.centerRight,
+                  child: RepaintBoundary(
+                    child: AnimatedContainer(
+                      duration: swapDuration,
+                      curve: AppMotion.emphasized,
+                      width: barWidth,
+                      height: ReaderChrome.dockHeight,
+                      // No dock surface: the page runs edge to edge and only
+                      // the controls themselves float above it.
+                      child: Directionality(
+                        // Record is always the right-most key, in both
+                        // languages.
+                        textDirection: TextDirection.rtl,
+                        child: Row(
+                          children: [
+                            _RecordButton(
+                              isRecording: isRecording,
+                              isLoading: widget.isLoadingEngine,
+                              isArabic: isAr,
+                              colors: c,
+                              pulse: _pulse,
+                              onTap: widget.onMic,
                             ),
-                          ),
+                            const SizedBox(width: AppSpace.xs),
+                            Expanded(
+                              child: AnimatedSwitcher(
+                                duration: swapDuration,
+                                switchInCurve: AppMotion.emphasized,
+                                switchOutCurve: AppMotion.exit,
+                                transitionBuilder: (child, animation) {
+                                  final curved = CurvedAnimation(
+                                    parent: animation,
+                                    curve: AppMotion.emphasized,
+                                    reverseCurve: AppMotion.exit,
+                                  );
+                                  return FadeTransition(
+                                    opacity: curved,
+                                    child: SlideTransition(
+                                      position: Tween<Offset>(
+                                        begin: const Offset(0.05, 0),
+                                        end: Offset.zero,
+                                      ).animate(curved),
+                                      child: child,
+                                    ),
+                                  );
+                                },
+                                child: isRecording
+                                    ? _buildLiveZone(isAr, c)
+                                    : _buildNavigateZone(isAr, isNarrow, c),
+                              ),
+                            ),
+                          ],
                         ),
                       ),
-                    ],
+                    ),
                   ),
                 );
               },
@@ -306,6 +282,10 @@ class _BottomActionBarState extends State<BottomActionBar>
             isActive: widget.isVoiceSearching,
             colors: c,
             onTap: widget.onVoiceSearchToggle,
+            // Slightly smaller than the other tools so the page number above
+            // the dock never collides with it.
+            size: 40,
+            iconSize: AppSize.iconRow,
           ),
         ],
       ),
@@ -508,7 +488,7 @@ class _DownloadRing extends StatelessWidget {
   }
 }
 
-/// Secondary tonal action with a 48dp target.
+/// Secondary tonal action with a compact square target.
 ///
 /// Keyboard focus shows an inset ring: Flutter's default focus overlay is a
 /// faint tint, not a visible indicator.
@@ -522,6 +502,8 @@ class _BarAction extends StatefulWidget {
   final bool isActive;
   final ThemeColors colors;
   final VoidCallback onTap;
+  final double size;
+  final double iconSize;
 
   const _BarAction({
     required this.icon,
@@ -530,6 +512,8 @@ class _BarAction extends StatefulWidget {
     required this.isActive,
     required this.colors,
     required this.onTap,
+    this.size = AppSize.touchTarget,
+    this.iconSize = AppSize.icon,
   });
 
   @override
@@ -591,10 +575,10 @@ class _BarActionState extends State<_BarAction> {
                 widget.onTap();
               },
               child: SizedBox.square(
-                dimension: AppSize.touchTarget,
+                dimension: widget.size,
                 child: Icon(
                   widget.icon,
-                  size: AppSize.icon,
+                  size: widget.iconSize,
                   color: widget.isActive ? accent : widget.colors.textSecondary,
                 ),
               ),
@@ -743,77 +727,6 @@ class _SurahSelectorState extends State<_SurahSelector> {
               ),
             ),
           ),
-        ),
-      ),
-    );
-  }
-}
-
-/// Elapsed time of the current recitation session.
-///
-/// Mounted only while recording, outside the collapsed dock, so it starts at
-/// zero exactly when recording starts and disappears when the session ends. A
-/// [Stopwatch] keeps wall-clock accuracy even when a frame is dropped.
-class _SessionClock extends StatefulWidget {
-  final ThemeColors colors;
-  final bool isArabic;
-
-  const _SessionClock({required this.colors, required this.isArabic});
-
-  @override
-  State<_SessionClock> createState() => _SessionClockState();
-}
-
-class _SessionClockState extends State<_SessionClock> {
-  final Stopwatch _stopwatch = Stopwatch();
-  Timer? _ticker;
-  Duration _elapsed = Duration.zero;
-
-  @override
-  void initState() {
-    super.initState();
-    _stopwatch.start();
-    _ticker = Timer.periodic(const Duration(seconds: 1), (_) {
-      if (!mounted) return;
-      final Duration next = _stopwatch.elapsed;
-      if (next.inSeconds != _elapsed.inSeconds) {
-        setState(() => _elapsed = next);
-      }
-    });
-  }
-
-  @override
-  void dispose() {
-    _ticker?.cancel();
-    _stopwatch.stop();
-    super.dispose();
-  }
-
-  String _format(Duration d) {
-    final int hours = d.inHours;
-    final String minutes = (d.inMinutes % 60).toString().padLeft(2, '0');
-    final String seconds = (d.inSeconds % 60).toString().padLeft(2, '0');
-    return hours > 0 ? '$hours:$minutes:$seconds' : '$minutes:$seconds';
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Semantics(
-      // Not a live region: the clock changes every second and would flood a
-      // screen reader.
-      label: widget.isArabic ? 'مدة التسجيل' : 'Recording time',
-      excludeSemantics: true,
-      child: Text(
-        // Arabic-Indic digits in Arabic UI, so the clock matches the surah
-        // index. Two digit sets on one screen is the classic CLDR bug.
-        AppDigits.localize(_format(_elapsed), isArabic: widget.isArabic),
-        maxLines: 1,
-        // Tabular so digits never shiver, and primary ink because the clock
-        // now sits on the page rather than inside the dock surface.
-        style: AppType.dockTitle.copyWith(
-          color: widget.colors.text,
-          fontWeight: FontWeight.w700,
-          fontFeatures: const [FontFeature.tabularFigures()],
         ),
       ),
     );

@@ -12,7 +12,7 @@
 ///    the animation; transforms keep it on the raster path.
 ///  • Geometry comes from [ReaderChrome] so the banner and the dock cannot
 ///    drift apart.
-///  • Announces through a live region and exposes a real dismiss target.
+///  • Announces through a live region; the whole card dismisses on tap.
 ///  • Honours reduced motion through [AppMotion.resolve].
 /// ──────────────────────────────────────────────────────────────────────────
 library;
@@ -52,7 +52,6 @@ class ReaderBanner extends StatelessWidget {
         (banner.isWarning ? c.warning : c.primary);
 
     final String message = isAr ? banner.messageAr : banner.messageEn;
-    final String dismissLabel = isAr ? 'إغلاق التنبيه' : 'Dismiss notice';
 
     return Positioned(
       left: AppSpace.sm,
@@ -78,7 +77,16 @@ class ReaderBanner extends StatelessWidget {
                     label: message,
                     child: Material(
                       color: c.surface,
-                      borderRadius: BorderRadius.circular(AppRadius.lg),
+                      elevation: 6,
+                      shadowColor: Colors.black.withValues(alpha: 0.10),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(AppRadius.lg),
+                        // Hairline edge: on the all-white page the card would
+                        // otherwise have no visible boundary at all.
+                        side: BorderSide(
+                          color: c.border.withValues(alpha: 0.75),
+                        ),
+                      ),
                       clipBehavior: Clip.antiAlias,
                       child: InkWell(
                         onTap: onDismiss,
@@ -86,7 +94,7 @@ class ReaderBanner extends StatelessWidget {
                           padding: const EdgeInsetsDirectional.fromSTEB(
                             12,
                             10,
-                            6,
+                            12,
                             10,
                           ),
                           child: Row(
@@ -122,27 +130,6 @@ class ReaderBanner extends StatelessWidget {
                                   textDirection: isAr
                                       ? TextDirection.rtl
                                       : TextDirection.ltr,
-                                ),
-                              ),
-                              const SizedBox(width: AppSpace.xxs),
-                              Tooltip(
-                                message: dismissLabel,
-                                excludeFromSemantics: true,
-                                child: Semantics(
-                                  button: true,
-                                  label: dismissLabel,
-                                  child: InkResponse(
-                                    onTap: onDismiss,
-                                    radius: 24,
-                                    child: SizedBox.square(
-                                      dimension: 40,
-                                      child: Icon(
-                                        Icons.close_rounded,
-                                        size: AppSize.iconRow,
-                                        color: c.textSecondary,
-                                      ),
-                                    ),
-                                  ),
                                 ),
                               ),
                             ],

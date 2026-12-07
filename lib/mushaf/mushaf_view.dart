@@ -678,7 +678,7 @@ class _MushafViewState extends State<MushafView> {
 
     final double pageLabelBottom = isSessionActive
         ? (safeBottom + 27.0)
-        : (safeBottom + 60.0);
+        : (safeBottom + 62.0);
 
     final double bottomPadding = safeBottom + ReaderChrome.mushafBottomInset;
 
@@ -775,28 +775,18 @@ class _MushafViewState extends State<MushafView> {
                           final int page = currentPage > 0
                               ? currentPage
                               : _currentPage;
-                          return Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 9,
-                              vertical: 4,
-                            ),
-                            decoration: BoxDecoration(
-                              color: c.surfaceHigh.withValues(alpha: 0.72),
-                              borderRadius: BorderRadius.circular(
-                                AppDesign.rPill,
-                              ),
-                            ),
-                            child: Text(
-                              QuranTypography.toArabicDigits(page),
-                              textDirection: TextDirection.rtl,
-                              textScaler: TextScaler.noScaling,
-                              style: TextStyle(
-                                fontFamily: 'cairo',
-                                fontSize: 10.5,
-                                fontWeight: FontWeight.w600,
-                                color: c.textSecondary,
-                                height: 1.0,
-                              ),
+                          // No pill/surface behind the page number: it sits
+                          // directly on the white page as quiet ink.
+                          return Text(
+                            QuranTypography.toArabicDigits(page),
+                            textDirection: TextDirection.rtl,
+                            textScaler: TextScaler.noScaling,
+                            style: TextStyle(
+                              fontFamily: 'cairo',
+                              fontSize: 10.5,
+                              fontWeight: FontWeight.w600,
+                              color: c.textSecondary,
+                              height: 1.0,
                             ),
                           );
                         },

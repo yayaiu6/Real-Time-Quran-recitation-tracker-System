@@ -417,16 +417,9 @@ class AppBackdrop extends StatelessWidget {
     final ThemeColors c = AppState.instance.colors;
 
     return DecoratedBox(
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [
-            c.bg,
-            Color.alphaBlend(c.primary.withValues(alpha: 0.015), c.bg),
-          ],
-        ),
-      ),
+      // One flat tint, top to bottom: no gradient seam and no accent wash that
+      // made the dock area read as a separate yellow strip.
+      decoration: BoxDecoration(color: c.bg),
       child: child ?? const SizedBox.expand(),
     );
   }

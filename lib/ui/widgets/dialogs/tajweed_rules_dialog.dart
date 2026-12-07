@@ -10,8 +10,8 @@ import 'dialog_base.dart';
 
 /// Ultra-lightweight modal dialog for toggling Tajweed verification rules.
 ///
-/// Built on [AppDialog] and [DialogTokens]: a quiet live meter, a tonal
-/// select-all control, and flat toggle rows with a single gold accent.
+/// Built on [AppDialog] and [DialogTokens]: a master "All" radio row followed
+/// by flat toggle rows with a single gold accent, and Start / Stop actions.
 class TajweedRulesDialog extends StatefulWidget {
   const TajweedRulesDialog({super.key});
 
@@ -94,16 +94,23 @@ class _TajweedRulesDialogState extends State<TajweedRulesDialog> {
     });
   }
 
-  void _onDone() {
+  void _onStart() {
     final app = AppState.instance;
-    app.setTajweedConfig(_config);
-    if (!_config.isAnyCheckEnabled) {
-      app.setMode(AppMode.wordChecker);
-      app.dismissTajweedBanner();
-    } else {
-      app.setMode(AppMode.tajweed);
-      app.showTajweedBanner();
-    }
+    // Starting with no rule selected would enable Tajweed with nothing to
+    // verify, so fall back to the full set.
+    final config = _config.isAnyCheckEnabled
+        ? _config
+        : _config.copyWith(
+            checkMadd: true,
+            checkTashkeel: true,
+            checkGhunnah: true,
+            checkShaddah: true,
+            checkQalqalah: true,
+            checkLetterSwap: true,
+          );
+    app.setTajweedConfig(config);
+    app.setMode(AppMode.tajweed);
+    app.showTajweedBanner();
     Navigator.of(context).pop();
   }
 
@@ -120,8 +127,6 @@ class _TajweedRulesDialogState extends State<TajweedRulesDialog> {
     final c = app.colors;
     final isAr = app.isArabic;
     final allSelected = _allSelected;
-    final isTajweedActive = app.currentMode == AppMode.tajweed;
-    final int activeCount = _rules.where((r) => _isChecked(r.$1)).length;
 
     return Directionality(
       textDirection: isAr ? TextDirection.rtl : TextDirection.ltr,
@@ -131,64 +136,19 @@ class _TajweedRulesDialogState extends State<TajweedRulesDialog> {
         title: isAr ? 'أحكام التجويد' : 'Tajweed Rules',
         scrollable: true,
         primaryAction: AppDialogActionItem(
-          label: isAr ? 'تم' : 'Done',
-          onPressed: _onDone,
+          label: isAr ? 'تشغيل' : 'Start',
+          onPressed: _onStart,
         ),
-        secondaryAction: isTajweedActive
-            ? AppDialogActionItem(
-                label: isAr ? 'إيقاف التجويد' : 'Turn Off',
-                isDestructive: true,
-                onPressed: _onTurnOff,
-              )
-            : AppDialogActionItem(
-                label: isAr ? 'إلغاء' : 'Cancel',
-                onPressed: () => Navigator.of(context).pop(),
-              ),
+        secondaryAction: AppDialogActionItem(
+          label: isAr ? 'إيقاف' : 'Stop',
+          isDestructive: true,
+          onPressed: _onTurnOff,
+        ),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             const SizedBox(height: 4),
-            // ── Live meter + Select All ──
-            Container(
-              padding: const EdgeInsets.fromLTRB(14, 10, 10, 10),
-              decoration: BoxDecoration(
-                color: c.surfaceHigh.withValues(alpha: 0.45),
-                borderRadius: BorderRadius.circular(AppDesign.rLg),
-              ),
-              child: Row(
-                children: [
-                  Text(
-                    '$activeCount / ${_rules.length}',
-                    // Two numbers that change in place: tabular figures stop
-                    // the counter from shifting width as it ticks.
-                    style: AppType.body.copyWith(
-                      fontWeight: FontWeight.w700,
-                      color: c.primary,
-                      fontFeatures: const [FontFeature.tabularFigures()],
-                    ),
-                  ),
-                  const SizedBox(width: AppSpace.xs),
-                  Expanded(
-                    // Glides between counts instead of jumping on each toggle.
-                    child: TweenAnimationBuilder<double>(
-                      tween: Tween<double>(end: activeCount / _rules.length),
-                      duration: AppMotion.resolve(context, AppMotion.base),
-                      curve: AppMotion.emphasized,
-                      builder: (context, value, _) =>
-                          AppGoldProgress(value: value, height: 5),
-                    ),
-                  ),
-                  const SizedBox(width: AppSpace.xs),
-                  _SelectAllPill(
-                    allSelected: allSelected,
-                    isAr: isAr,
-                    onTap: _toggleAll,
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 12),
 
             // ── Rules card ──
             ClipRRect(
@@ -197,6 +157,17 @@ class _TajweedRulesDialogState extends State<TajweedRulesDialog> {
                 color: c.surfaceHigh.withValues(alpha: 0.45),
                 child: Column(
                   children: [
+                    // Master switch, pinned above the individual rules.
+                    _SelectAllTile(
+                      allSelected: allSelected,
+                      isAr: isAr,
+                      onTap: _toggleAll,
+                    ),
+                    Divider(
+                      height: 1,
+                      thickness: 1,
+                      color: c.border.withValues(alpha: 0.50),
+                    ),
                     for (var idx = 0; idx < _rules.length; idx++)
                       _RuleTile(
                         titleAr: _rules[idx].$2,
@@ -216,13 +187,13 @@ class _TajweedRulesDialogState extends State<TajweedRulesDialog> {
   }
 }
 
-/// Tonal pill that flips between Select All / Deselect All.
-class _SelectAllPill extends StatelessWidget {
+/// Radio-style master row: selects or clears every rule at once.
+class _SelectAllTile extends StatelessWidget {
   final bool allSelected;
   final bool isAr;
   final VoidCallback onTap;
 
-  const _SelectAllPill({
+  const _SelectAllTile({
     required this.allSelected,
     required this.isAr,
     required this.onTap,
@@ -231,43 +202,64 @@ class _SelectAllPill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = AppState.instance.colors;
-    final String label = allSelected
-        ? (isAr ? 'إلغاء الكل' : 'Deselect All')
-        : (isAr ? 'الكل' : 'Select All');
+    final Duration morph = AppMotion.resolve(context, AppMotion.fast);
 
     return Material(
       color: allSelected
-          ? c.primary.withValues(alpha: AppStateLayer.selected)
-          : c.surface.withValues(alpha: 0.85),
-      borderRadius: BorderRadius.circular(AppDesign.rPill),
-      clipBehavior: Clip.antiAlias,
+          ? c.primary.withValues(alpha: AppStateLayer.container)
+          : Colors.transparent,
       child: InkWell(
         onTap: onTap,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 44),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(
-                  allSelected
-                      ? Icons.check_circle_rounded
-                      : Icons.circle_outlined,
-                  size: AppSize.iconSm,
-                  color: c.primary,
-                ),
-                const SizedBox(width: AppSpace.xxs),
-                Text(
-                  label,
-                  style: AppType.micro.copyWith(
-                    height: 1.0,
-                    fontWeight: FontWeight.w700,
-                    color: c.primary,
+        child: AnimatedContainer(
+          duration: morph,
+          curve: AppDesign.ease,
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppSpace.md,
+            vertical: AppSpace.sm,
+          ),
+          child: Row(
+            children: [
+              AnimatedContainer(
+                duration: morph,
+                curve: AppDesign.ease,
+                width: 22,
+                height: 22,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  border: Border.all(
+                    color: allSelected
+                        ? c.primary
+                        : c.muted.withValues(alpha: 0.40),
+                    width: 1.6,
                   ),
                 ),
-              ],
-            ),
+                child: Center(
+                  child: AnimatedScale(
+                    duration: morph,
+                    curve: AppDesign.ease,
+                    scale: allSelected ? 1 : 0,
+                    child: Container(
+                      width: 10,
+                      height: 10,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: c.primary,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: AppSpace.sm),
+              Expanded(
+                child: Text(
+                  isAr ? 'الكل' : 'All',
+                  style: AppType.body.copyWith(
+                    color: allSelected ? c.text : c.textSecondary,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+            ],
           ),
         ),
       ),

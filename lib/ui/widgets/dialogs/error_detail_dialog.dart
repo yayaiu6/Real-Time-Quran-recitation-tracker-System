@@ -85,21 +85,6 @@ class ErrorDetailDialog extends StatelessWidget {
                     ),
                   ),
                 ),
-                const SizedBox(width: AppSpace.xs),
-                Container(
-                  width: 32,
-                  height: 32,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: c.primary.withValues(alpha: AppStateLayer.container),
-                  ),
-                  alignment: Alignment.center,
-                  child: Icon(
-                    Icons.record_voice_over_rounded,
-                    size: AppSize.iconSm,
-                    color: c.primary,
-                  ),
-                ),
               ],
             ),
           ),
@@ -111,11 +96,7 @@ class ErrorDetailDialog extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: _buildErrorCardsLayout(
-            c,
-            isAr,
-            isNarrow: MediaQuery.sizeOf(context).width < 380,
-          ),
+          children: _buildErrorCardsLayout(c, isAr),
         ),
       ),
     );
@@ -159,14 +140,8 @@ class ErrorDetailDialog extends StatelessWidget {
   // ──────────────────────────────────────────────────────────────────────────
   // Layout Logic: 2 cards side-by-side; if 3, 2 beside and 1 down
   // ──────────────────────────────────────────────────────────────────────────
-  List<Widget> _buildErrorCardsLayout(
-    ThemeColors c,
-    bool isAr, {
-    required bool isNarrow,
-  }) {
-    // Narrow phones get full-width cards. Two columns there would push the
-    // card labels and durations down to a size that is hard to read.
-    if (errors.length == 1 || isNarrow) {
+  List<Widget> _buildErrorCardsLayout(ThemeColors c, bool isAr) {
+    if (errors.length == 1) {
       return [
         for (final e in errors)
           Padding(
