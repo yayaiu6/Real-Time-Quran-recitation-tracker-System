@@ -78,7 +78,6 @@ class _BottomActionBarState extends State<BottomActionBar>
   late final AnimationController _pulse;
 
   bool _isCurrentRoute = true;
-  bool _reduceMotion = false;
   Animation<double>? _secondaryAnimation;
 
   @override
@@ -106,7 +105,6 @@ class _BottomActionBarState extends State<BottomActionBar>
       _secondaryAnimation = newSecondary;
       _secondaryAnimation?.addStatusListener(_onSecondaryStatus);
     }
-    _reduceMotion = AppMotion.reduceMotion(context);
     _syncAnimationState();
   }
 
@@ -132,7 +130,7 @@ class _BottomActionBarState extends State<BottomActionBar>
   }
 
   void _syncAnimationState() {
-    final bool shouldRun = widget.isRecording && !_isCovered && !_reduceMotion;
+    final bool shouldRun = widget.isRecording && !_isCovered;
     if (shouldRun) {
       if (!_pulse.isAnimating) _pulse.repeat();
     } else if (_pulse.isAnimating) {

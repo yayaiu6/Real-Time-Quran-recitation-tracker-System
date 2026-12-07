@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:math' show max, min;
-import 'dart:typed_data';
 
 import 'package:quran_tarteel/quran_tarteel.dart';
 
@@ -94,7 +93,6 @@ class PageAnchorCoordinator {
   final QuranRepository repository;
   final List<String> ignorePrefixes;
   final VoiceSearchController _search;
-  Uint8List? _webCoreMask;
 
   final List<({int streamEpoch, TranscriptionResult result, String phonemes})>
       _pendingEpochs = [];
@@ -352,16 +350,11 @@ class PageAnchorCoordinator {
     );
   }
 
-  static const bool _isJsBackend = identical(0, 0.0);
-
   Future<VoiceSearchResult?> _queryScoped({
     required String query,
     required PageAnchorScope scope,
     required bool isFinal,
   }) async {
-    if (_isJsBackend) {
-      return _queryScopedWeb(query: query, scope: scope, isFinal: isFinal);
-    }
     if (!await _ensureIndexReady() || _disposed) return null;
     if (query.length >= _realtimeMinLength) {
       final partial = await _search.processRealtime(
@@ -382,274 +375,6 @@ class PageAnchorCoordinator {
       );
     }
     return null;
-  }
-
-  /// Pure `Int32List` page-scoped search used on dart2js where `quran_tarteel`'s
-  /// `fuzzy_matcher.dart` throws `Unsupported operation: Uint64List`.
-  VoiceSearchResult? _queryScopedWeb({
-    required String query,
-    required PageAnchorScope scope,
-    required bool isFinal,
-  }) {
-    if (_disposed || !repository.isLoaded || scope.isEmpty) return null;
-    final String norm = _normalizeWebQuery(query);
-    if (norm.length >= _realtimeMinLength) {
-      final partial = _runScopedSearchWeb(norm, scope: scope, baseRatio: 0.20);
-      if (partial != null && partial.isUnique && partial.topMatch != null) {
-        return partial;
-      }
-    }
-    if (isFinal && norm.length >= _finalMinLength) {
-      return _runScopedSearchWeb(norm, scope: scope, baseRatio: 0.22);
-    }
-    return null;
-  }
-
-  Uint8List _ensureWebCoreMask() {
-    final existing = _webCoreMask;
-    if (existing != null) return existing;
-    final mask = Uint8List(2048)
-      ..[PhoneticSymbols.vowelACodeUnit] = 1
-      ..[PhoneticSymbols.vowelICodeUnit] = 1
-      ..[PhoneticSymbols.vowelUCodeUnit] = 1;
-    for (int surah = 1; surah <= repository.surahCount; surah++) {
-      for (final verse in repository.getSurah(surah)) {
-        for (final w in verse.phonemeWords) {
-          for (int i = 0; i < w.length; i++) {
-            final c = w.codeUnitAt(i);
-            if (c < 2048) mask[c] = 1;
-          }
-        }
-        for (final forms in verse.wordForms) {
-          for (final alt in forms) {
-            for (int i = 0; i < alt.length; i++) {
-              final c = alt.codeUnitAt(i);
-              if (c < 2048) mask[c] = 1;
-            }
-          }
-        }
-      }
-    }
-    _webCoreMask = mask;
-    return mask;
-  }
-
-  String _normalizeWebQuery(String query) {
-    if (query.isEmpty) return '';
-    final mask = _ensureWebCoreMask();
-    final buf = StringBuffer();
-    int prev = -1;
-    int prevPrev = -1;
-    for (int i = 0; i < query.length; i++) {
-      final c = query.codeUnitAt(i);
-      if (c >= 2048 || mask[c] != 1) continue;
-      if (PhoneticSymbols.isVowelChar(c)) {
-        if (prev == c && prevPrev == c) continue;
-        buf.writeCharCode(c);
-        prevPrev = prev;
-        prev = c;
-      } else if (c != prev) {
-        buf.writeCharCode(c);
-        prevPrev = prev;
-        prev = c;
-      }
-    }
-    return buf.toString();
-  }
-
-  static double _adaptiveErrorRatio(int len, double base) {
-    if (len < 16) return 0.15;
-    if (len < 28) return 0.20;
-    return base.clamp(0.20, 0.25);
-  }
-
-  VoiceSearchResult? _runScopedSearchWeb(
-    String norm, {
-    required PageAnchorScope scope,
-    required double baseRatio,
-  }) {
-    String activeQuery = norm;
-    var best = _matchScopeWeb(
-      activeQuery,
-      scope: scope,
-      maxEdits: (activeQuery.length * _adaptiveErrorRatio(activeQuery.length, baseRatio))
-          .toInt(),
-    );
-    if (best.isEmpty && activeQuery.length >= 12) {
-      for (final cutFrac in const [0.25, 0.45, 0.65]) {
-        final suf = activeQuery.substring((activeQuery.length * cutFrac).toInt()).trim();
-        if (suf.length < 8) continue;
-        final hits = _matchScopeWeb(
-          suf,
-          scope: scope,
-          maxEdits: (suf.length * _adaptiveErrorRatio(suf.length, baseRatio)).toInt(),
-        );
-        if (hits.isNotEmpty) {
-          activeQuery = suf;
-          best = hits;
-          break;
-        }
-      }
-    }
-    if (best.isEmpty) return null;
-
-    best.sort((a, b) => a.distance.compareTo(b.distance));
-    final int qLen = activeQuery.length;
-    final int d0 = best.first.distance;
-    bool isUnique = false;
-    if (best.length == 1) {
-      isUnique = d0 <= 1 || (d0 / qLen) <= 0.12;
-    } else {
-      final int d1 = best[1].distance;
-      if (d0 == 0) {
-        isUnique = (d1 - d0) >= (qLen >= 18 ? 2 : 3);
-      } else if (d0 <= 1 && qLen >= 18) {
-        isUnique = (d1 - d0) >= 3;
-      }
-    }
-    if (!isUnique) return null;
-
-    final capped = best.length > 8 ? best.sublist(0, 8) : best;
-    return VoiceSearchResult(
-      queryText: activeQuery,
-      candidates: capped,
-      isUnique: true,
-      topMatch: capped.first,
-    );
-  }
-
-  List<AyahSearchMatch> _matchScopeWeb(
-    String query, {
-    required PageAnchorScope scope,
-    required int maxEdits,
-  }) {
-    if (query.isEmpty || maxEdits < 0) return const [];
-    final coords = scope.ayahs.toList()
-      ..sort((a, b) => a.$1 != b.$1 ? a.$1.compareTo(b.$1) : a.$2.compareTo(b.$2));
-
-    final bestPerAyah = <(int, int), AyahSearchMatch>{};
-    int idx = 0;
-    while (idx < coords.length) {
-      final int surah = coords[idx].$1;
-      if (surah < 1 || surah > repository.surahCount) {
-        idx++;
-        continue;
-      }
-      final verses = repository.getSurah(surah);
-      final refBuf = StringBuffer();
-      final meta = <int>[];
-      int prevAyah = coords[idx].$2 - 1;
-      while (idx < coords.length &&
-          coords[idx].$1 == surah &&
-          coords[idx].$2 == prevAyah + 1) {
-        final int ayah = coords[idx].$2;
-        prevAyah = ayah;
-        idx++;
-        if (ayah < 1 || ayah > verses.length) continue;
-        final verse = verses[ayah - 1];
-        for (int w = 0; w < verse.phonemeWords.length; w++) {
-          final word = verse.phonemeWords[w];
-          refBuf.write(word);
-          for (int c = 0; c < word.length; c++) {
-            meta.add(surah);
-            meta.add(ayah);
-            meta.add(w);
-          }
-        }
-      }
-      final ref = refBuf.toString();
-      if (ref.isEmpty) continue;
-      _collectSemiGlobalHitsWeb(
-        query: query,
-        ref: ref,
-        meta: meta,
-        verses: verses,
-        maxEdits: maxEdits,
-        bestPerAyah: bestPerAyah,
-      );
-    }
-    return bestPerAyah.values.toList();
-  }
-
-  static void _collectSemiGlobalHitsWeb({
-    required String query,
-    required String ref,
-    required List<int> meta,
-    required List<QuranVerse> verses,
-    required int maxEdits,
-    required Map<(int, int), AyahSearchMatch> bestPerAyah,
-  }) {
-    final int n = query.length;
-    final int m = ref.length;
-    var prev = Int32List(m + 1);
-    var curr = Int32List(m + 1);
-    var startPrev = Int32List(m + 1);
-    var startCurr = Int32List(m + 1);
-    for (int j = 0; j <= m; j++) {
-      startPrev[j] = j;
-    }
-
-    for (int i = 1; i <= n; i++) {
-      final int qc = query.codeUnitAt(i - 1);
-      curr[0] = i;
-      startCurr[0] = 0;
-      for (int j = 1; j <= m; j++) {
-        final int sub = prev[j - 1] + (qc == ref.codeUnitAt(j - 1) ? 0 : 1);
-        final int del = prev[j] + 1;
-        final int ins = curr[j - 1] + 1;
-        if (sub <= del && sub <= ins) {
-          curr[j] = sub;
-          startCurr[j] = startPrev[j - 1];
-        } else if (del <= ins) {
-          curr[j] = del;
-          startCurr[j] = startPrev[j];
-        } else {
-          curr[j] = ins;
-          startCurr[j] = startCurr[j - 1];
-        }
-      }
-      final tmpD = prev;
-      prev = curr;
-      curr = tmpD;
-      final tmpS = startPrev;
-      startPrev = startCurr;
-      startCurr = tmpS;
-    }
-
-    for (int end = 1; end <= m; end++) {
-      final int dist = prev[end];
-      if (dist > maxEdits) continue;
-      final int start = startPrev[end];
-      if (start >= end) continue;
-      final int mid = (start + end - 1) ~/ 2;
-      final int sOff = start * 3;
-      final int mOff = mid * 3;
-      final int eOff = (end - 1) * 3;
-      final int sSurah = meta[sOff];
-      final int sAyah = meta[sOff + 1];
-      final int sWord = meta[sOff + 2];
-      final int mSurah = meta[mOff];
-      final int mAyah = meta[mOff + 1];
-      final int mWord = meta[mOff + 2];
-      final int eAyah = meta[eOff + 1];
-      final int eWord = meta[eOff + 2];
-      final key = (mSurah, mAyah);
-      final existing = bestPerAyah[key];
-      if (existing == null || dist < existing.distance) {
-        bestPerAyah[key] = AyahSearchMatch(
-          surah: mSurah,
-          ayah: mAyah,
-          startAyah: sSurah == mSurah ? sAyah : 1,
-          endAyah: eAyah,
-          score: (1.0 - dist / n).clamp(0.0, 1.0),
-          distance: dist,
-          wordIdx: mWord,
-          startWordIdx: sWord,
-          endWordIdx: eWord,
-          textPhoneme: verses[mAyah - 1].textPhoneme,
-        );
-      }
-    }
   }
 
   void _recordEpoch(TranscriptionResult res, String phonemes) {

@@ -385,8 +385,8 @@ class AppState extends ChangeNotifier {
   }
 
   // ── Tracker Configuration ──────────────────────────────────────────────────
-  // Normal matching is the default for both Tajweed and Dictation modes.
-  TrackerConfig get trackerConfig => TrackerConfig.normal(
+  // Easy matching is the default for both Tajweed and Dictation modes.
+  TrackerConfig get trackerConfig => TrackerConfig.easy(
     speed: currentMode == AppMode.tajweed
         ? RecitationSpeed.normal
         : RecitationSpeed.fast,
