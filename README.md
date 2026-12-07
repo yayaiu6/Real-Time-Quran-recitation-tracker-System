@@ -2,6 +2,10 @@
 
 **بفضل الله وبرحمته — وما أسألكم عليه من أجر إن أجري إلا على رب العالمين**
 
+<br />
+
+<img src=".github/assets/banner.webp" alt="Quran Tarteel — Real-Time Recitation, Tajweed Diagnostics, Hifz Hide Verses, and Voice Search Showcase" width="100%" />
+
 # Quran Tarteel — ترتيل القرآن
 
 **An open-source, offline-first Tarteel AI alternative built with Flutter, [`quran_tarteel`](https://pub.dev/packages/quran_tarteel), and QuranLab's TajweedFormer V4.**
@@ -16,15 +20,16 @@
 
 - **Word-by-Word Live Tracking:** Recite while looking at the Mushaf and see instant feedback directly on every word:
   - **Green** — recited correctly
-  - **Yellow** — Tajweed or pronunciation warning (tap the word to inspect the mistake)
+  - **Yellow** — Tajweed or pronunciation warning (tap the word to inspect exact millisecond diagnostics and tips)
   - **Red** — missed or skipped word
-- **Tajweed & Pronunciation Checking:** Powered by **TajweedFormer V4** (`quranlab_tajweedformer`) and `quran_tarteel`, checking:
+- **Tajweed & Pronunciation Checking:** Powered by **TajweedFormer V4** (`quranlab_tajweedformer`) and `quran_tarteel`, with per-rule toggles for:
   - **Tashkeel** (vowels / harakat)
   - **Madd** (elongations)
   - **Ghunnah** (nasalization)
   - **Shaddah** (gemination)
   - **Qalqalah** (echo)
   - **Replaced Letters** (similar articulation letters such as `س` vs `ص`)
+- **Hifz & Hide Verses (Memorization Mode):** Conceal unrecited words on the Mushaf page and reveal each word automatically as you recite from memory.
 - **Hands-Free Page Anchor:** No need to manually tap an ayah before reciting. Open any Mushaf page, press record, and start reading — the app detects which ayah on the page you are reciting and locks onto it automatically.
 - **Voice Search:** Speak any part of an ayah to search all 6,236 ayahs and jump straight to its page.
 - **Offline & Private:** After a one-time ~56 MB model download, speech recognition and Tajweed evaluation run completely on your device without sending audio to the cloud.
