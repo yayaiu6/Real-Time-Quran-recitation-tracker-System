@@ -5,7 +5,8 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
-import 'package:quran_tarteel/quran_tarteel.dart' show QuranCoordinate;
+import 'package:quran_tarteel/quran_tarteel.dart'
+    show QuranCoordinate, WordEvaluationVerdict;
 import 'package:qvp_flutter/qvp_flutter.dart';
 import '../core/app_state.dart';
 import '../core/highlighting_controller.dart';
@@ -44,10 +45,9 @@ class _MushafViewState extends State<MushafView> {
   bool _isLoading = true;
   final FocusNode _focusNode = FocusNode();
   Timer? _savePositionDebounce;
-  int? _lastProgressSurah;
-  int? _lastProgressAyah;
-  int? _lastProgressWord;
   int? _lastProgressRev;
+  int? _lastHandledAyah;
+  int? _lastHandledSurah;
 
   // Interactive PageController driving train-style horizontal page transitions
   late PageController _pageController;
@@ -133,7 +133,6 @@ class _MushafViewState extends State<MushafView> {
     ]);
 
     widget.controller.addListener(_onControllerProgress);
-    widget.controller.activeAyah.addListener(_onActiveAyahChanged);
     app.currentMushafPage.addListener(_onExternalPageChanged);
     app.blurModeNotifier.addListener(_onVisualSettingsChanged);
     app.modeNotifier.addListener(_onVisualSettingsChanged);
@@ -164,11 +163,8 @@ class _MushafViewState extends State<MushafView> {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.controller != widget.controller) {
       oldWidget.controller.removeListener(_onControllerProgress);
-      oldWidget.controller.activeAyah.removeListener(_onActiveAyahChanged);
       widget.controller.addListener(_onControllerProgress);
-      widget.controller.activeAyah.addListener(_onActiveAyahChanged);
-      _syncVisuals();
-      _notifyUnderlayIfRelevant();
+      _onControllerProgress();
     }
     if (oldWidget.isRecording != widget.isRecording) {
       _syncVisuals();
@@ -182,10 +178,14 @@ class _MushafViewState extends State<MushafView> {
       final ctrl = widget.controller;
       final (int activeSurah, int? activeAyah) = ctrl.recitationCoordinate;
       if (activeSurah != _lastHandledSurah || activeAyah != _lastHandledAyah) {
-        _onActiveAyahChanged();
+        _lastHandledSurah = activeSurah;
+        _lastHandledAyah = activeAyah;
+        _syncPageFollow(activeSurah, activeAyah);
+        _needsSyncAfterModal = true;
       }
       if (_needsSyncAfterModal) {
         _needsSyncAfterModal = false;
+        _lastProgressRev = ctrl.revision.value;
         _syncVisuals();
         _notifyUnderlayIfRelevant();
       }
@@ -240,7 +240,6 @@ class _MushafViewState extends State<MushafView> {
     );
     _savePositionDebounce?.cancel();
     widget.controller.removeListener(_onControllerProgress);
-    widget.controller.activeAyah.removeListener(_onActiveAyahChanged);
     final app = AppState.instance;
     app.currentMushafPage.removeListener(_onExternalPageChanged);
     app.blurModeNotifier.removeListener(_onVisualSettingsChanged);
@@ -251,52 +250,26 @@ class _MushafViewState extends State<MushafView> {
 
   void _onControllerProgress() {
     final provider = MushafProvider.instance;
-    final isCoveredOrTransitioning = AppModalRouteObserver.instance.isModalOpen;
-    if (!mounted || isCoveredOrTransitioning || !provider.isReady) {
+    if (!mounted || !provider.isReady) return;
+    if (AppModalRouteObserver.instance.isModalOpen) {
+      _needsSyncAfterModal = true;
       return;
     }
-
-    // NOTE: Page-turn sync is unified in _onActiveAyahChanged (_syncPageFollow).
-    // Recitation writes the coordinate into the controller (activeAyah +
-    // targetSurah), so it is followed by that one rule.
 
     final ctrl = widget.controller;
     final (int activeSurah, int? activeAyah) = ctrl.recitationCoordinate;
-
-    // Follow coordinate if it changed (e.g. after surah retarget or manual selection)
     if (activeSurah != _lastHandledSurah || activeAyah != _lastHandledAyah) {
-      _onActiveAyahChanged();
-      return;
+      _lastHandledSurah = activeSurah;
+      _lastHandledAyah = activeAyah;
+      _syncPageFollow(activeSurah, activeAyah);
     }
 
-    // One lead-word resolver: first unread while recording.
-    final int? activeWord = ctrl.getLeadWordIndex(
-      surah: activeSurah,
-      ayah: activeAyah ?? 0,
-      totalWords: 999,
-      isRecording: widget.isRecording,
-    );
-    final int rev = ctrl.globalRevision.value;
-
-    if (activeSurah == _lastProgressSurah &&
-        activeAyah == _lastProgressAyah &&
-        activeWord == _lastProgressWord &&
-        rev == _lastProgressRev) {
-      return;
-    }
-    _lastProgressSurah = activeSurah;
-    _lastProgressAyah = activeAyah;
-    _lastProgressWord = activeWord;
+    final int rev = ctrl.revision.value;
+    if (rev == _lastProgressRev) return;
     _lastProgressRev = rev;
 
-    // Visual synchronization (Unhide recited words live AND update yellow words for Tajweed tooltips)
     _syncVisuals();
-    _notifyUnderlayIfRelevant(
-      surah: activeSurah,
-      ayah: activeAyah,
-      lead: activeWord,
-      rev: rev,
-    );
+    _notifyUnderlayIfRelevant(surah: activeSurah, ayah: activeAyah, rev: rev);
   }
 
   void _onExternalPageChanged() {
@@ -307,34 +280,6 @@ class _MushafViewState extends State<MushafView> {
         QuranMetadata.isValidPage(targetPage)) {
       _goToPage(targetPage);
     }
-  }
-
-  int? _lastHandledAyah;
-  int? _lastHandledSurah;
-
-  void _onActiveAyahChanged() {
-    if (!mounted) return;
-
-    final (int activeSurah, int? activeAyah) =
-        widget.controller.recitationCoordinate;
-
-    // Guard: skip all work if coord hasn't changed.
-    // This prevents redundant FFI calls and word loops on every ASR phoneme tick.
-    if (_lastHandledAyah == activeAyah && _lastHandledSurah == activeSurah) {
-      return;
-    }
-
-    _lastHandledAyah = activeAyah;
-    _lastHandledSurah = activeSurah;
-
-    // The one page-sync rule for recitation: whenever activeAyah + targetSurah
-    // changes, the mushaf follows it — through ayahs, pages and surahs.
-    // A manual page turn never rewrites the coordinate:
-    // the newest event wins, each event only applies once, as it is received.
-    _syncPageFollow(activeSurah, activeAyah);
-
-    _requestSyncVisuals();
-    _notifyUnderlayIfRelevant();
   }
 
   /// Follows the controller's current coordinate to its page.
@@ -369,15 +314,9 @@ class _MushafViewState extends State<MushafView> {
         a != null &&
         provider.isReady &&
         provider.isAyahOnPage(pageNumber: _currentPage, surah: s, ayah: a);
-    final int resolvedRev = rev ?? ctrl.globalRevision.value;
+    final int resolvedRev = rev ?? ctrl.revision.value;
     final int? resolvedLead = coordOnPage
-        ? (lead ??
-              ctrl.getLeadWordIndex(
-                surah: s,
-                ayah: a,
-                totalWords: 999,
-                isRecording: widget.isRecording,
-              ))
+        ? (lead ?? ctrl.activeLeadWord(s, a, isRecording: widget.isRecording))
         : null;
     final nextState = (
       onPage: coordOnPage,
@@ -515,15 +454,6 @@ class _MushafViewState extends State<MushafView> {
   // Visual synchronization & recitation highlights
   bool _needsSyncAfterModal = false;
 
-  void _requestSyncVisuals() {
-    if (!mounted) return;
-    if (AppModalRouteObserver.instance.isModalOpen) {
-      _needsSyncAfterModal = true;
-      return;
-    }
-    _syncVisuals();
-  }
-
   void _onVisualSettingsChanged() {
     _syncVisuals();
     _underlayRepaintTrigger.value++;
@@ -561,15 +491,15 @@ class _MushafViewState extends State<MushafView> {
 
     for (int i = 0; i < wordCount; i++) {
       final w = page.words[i];
-      final int state =
-          ctrl.getWordStatus(w.ayah, w.word - 1, surah: w.surah) ?? 0;
+      final verdict = ctrl.wordVerdict(w.surah, w.ayah, w.word - 1);
 
-      if (needsTajweedTooltip && state == 2) {
+      if (needsTajweedTooltip &&
+          verdict == WordEvaluationVerdict.tajweedWarning) {
         final ayahKey = QuranCoordinate.packAyahKey(w.surah, w.ayah);
         if (seenAyahsWithYellow.add(ayahKey)) {
           yellowWords.add(i);
         }
-      } else if (isBlurEffective && state == 0) {
+      } else if (isBlurEffective && verdict == null) {
         hiddenWords.add(i);
       }
     }
@@ -601,17 +531,17 @@ class _MushafViewState extends State<MushafView> {
     var ayah = w.ayah;
     var wordIndex0 = w.word - 1;
 
-    bool isWordYellow(int a, int w0, int s) =>
-        widget.controller.isWordYellow(a, w0, surah: s);
+    bool isWordYellow(int s, int a, int w0) =>
+        widget.controller.isWordYellow(s, a, w0);
 
     // Proximity snap: if tapped adjacent to a yellow word on the same line, snap to it.
-    if (!isWordYellow(ayah, wordIndex0, surah)) {
+    if (!isWordYellow(surah, ayah, wordIndex0)) {
       if (effectiveIndex > 0 &&
           page.words[effectiveIndex - 1].line == w.line &&
           isWordYellow(
+            page.words[effectiveIndex - 1].surah,
             page.words[effectiveIndex - 1].ayah,
             page.words[effectiveIndex - 1].word - 1,
-            page.words[effectiveIndex - 1].surah,
           )) {
         effectiveIndex = effectiveIndex - 1;
         w = page.words[effectiveIndex];
@@ -621,9 +551,9 @@ class _MushafViewState extends State<MushafView> {
       } else if (effectiveIndex + 1 < page.words.length &&
           page.words[effectiveIndex + 1].line == w.line &&
           isWordYellow(
+            page.words[effectiveIndex + 1].surah,
             page.words[effectiveIndex + 1].ayah,
             page.words[effectiveIndex + 1].word - 1,
-            page.words[effectiveIndex + 1].surah,
           )) {
         effectiveIndex = effectiveIndex + 1;
         w = page.words[effectiveIndex];
@@ -647,12 +577,7 @@ class _MushafViewState extends State<MushafView> {
 
   void _onDecorationTap(QvpDecorationInfo dec) {
     if (dec.surah > 0 && dec.ayah > 0) {
-      widget.controller.setCoordinate(
-        dec.surah,
-        dec.ayah,
-        preserveOtherSurahStates: true,
-        clearTargetSurah: false,
-      );
+      widget.controller.selectCoordinate(dec.surah, dec.ayah);
       _notifyUnderlayIfRelevant(surah: dec.surah, ayah: dec.ayah);
     }
   }
@@ -945,13 +870,7 @@ class _MushafPageItemState extends State<_MushafPageItem>
         // Quiet paper surface: a white reading card with a soft shadow.
         Positioned.fill(
           child: IgnorePointer(
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                color: c.surface,
-                borderRadius: BorderRadius.circular(AppDesign.rLg),
-                boxShadow: AppDesign.lift(blur: 28, y: 10, alpha: 0.09),
-              ),
-            ),
+            child: DecoratedBox(decoration: BoxDecoration(color: c.surface)),
           ),
         ),
         Positioned.fill(
@@ -1108,7 +1027,6 @@ class _MushafOverlayPainter extends CustomPainter {
         page.currentLayout,
         controller: controller,
         app: app,
-        isRecording: isRecording,
       );
 
       if (!app.hasClickedTajweedWord &&

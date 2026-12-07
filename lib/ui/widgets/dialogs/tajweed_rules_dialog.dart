@@ -33,12 +33,17 @@ class _TajweedRulesDialogState extends State<TajweedRulesDialog> {
 
   static const _rules = [
     ('checkTashkeel', 'التشكيل والحركات', 'Tashkeel (Diacritics)'),
-    ('checkLetterSwap', 'مخارج الحروف', 'Makharij & Letters'),
-    ('checkMadd', 'المدود', 'Madd (Elongations)'),
+    ('checkMadd', 'المد', 'Madd (Elongations)'),
     ('checkGhunnah', 'الغنة', 'Ghunnah (Nasalization)'),
-    ('checkQalqalah', 'القلقلة', 'Qalqalah (Echo)'),
     ('checkShaddah', 'الشدة', 'Shaddah (Gemination)'),
+    ('checkLetterSwap', 'مخارج الحروف', 'Makharij & Letters'),
+    ('checkQalqalah', 'القلقلة', 'Qalqalah (Echo)'),
   ];
+
+  static const String _qalqalahNoteAr =
+      'لا ينصح بتفعيلها إلا في القراءة البطيئة';
+  static const String _qalqalahNoteEn =
+      'Not recommended except for slow recitation';
 
   @override
   void initState() {
@@ -172,6 +177,12 @@ class _TajweedRulesDialogState extends State<TajweedRulesDialog> {
                       _RuleTile(
                         titleAr: _rules[idx].$2,
                         titleEn: _rules[idx].$3,
+                        noteAr: _rules[idx].$1 == 'checkQalqalah'
+                            ? _qalqalahNoteAr
+                            : null,
+                        noteEn: _rules[idx].$1 == 'checkQalqalah'
+                            ? _qalqalahNoteEn
+                            : null,
                         isSelected: _isChecked(_rules[idx].$1),
                         isAr: isAr,
                         onTap: () => _toggle(_rules[idx].$1),
@@ -271,6 +282,8 @@ class _SelectAllTile extends StatelessWidget {
 class _RuleTile extends StatelessWidget {
   final String titleAr;
   final String titleEn;
+  final String? noteAr;
+  final String? noteEn;
   final bool isSelected;
   final bool isAr;
   final VoidCallback onTap;
@@ -278,6 +291,8 @@ class _RuleTile extends StatelessWidget {
   const _RuleTile({
     required this.titleAr,
     required this.titleEn,
+    this.noteAr,
+    this.noteEn,
     required this.isSelected,
     required this.isAr,
     required this.onTap,
@@ -331,13 +346,32 @@ class _RuleTile extends StatelessWidget {
               ),
               const SizedBox(width: AppSpace.sm),
               Expanded(
-                child: AnimatedDefaultTextStyle(
-                  duration: morph,
-                  style: AppType.body.copyWith(
-                    color: isSelected ? c.text : c.textSecondary,
-                    fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
-                  ),
-                  child: Text(isAr ? titleAr : titleEn),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    AnimatedDefaultTextStyle(
+                      duration: morph,
+                      style: AppType.body.copyWith(
+                        color: isSelected ? c.text : c.textSecondary,
+                        fontWeight: isSelected
+                            ? FontWeight.w600
+                            : FontWeight.w500,
+                      ),
+                      child: Text(isAr ? titleAr : titleEn),
+                    ),
+                    if ((isAr ? noteAr : noteEn) case final String note) ...[
+                      const SizedBox(height: 2),
+                      Text(
+                        note,
+                        style: AppType.micro.copyWith(
+                          color: c.muted,
+                          fontWeight: FontWeight.w500,
+                          height: 1.25,
+                        ),
+                      ),
+                    ],
+                  ],
                 ),
               ),
             ],

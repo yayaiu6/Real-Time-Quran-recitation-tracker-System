@@ -7,6 +7,15 @@ import 'package:quran_tarteel/quran_tarteel.dart';
 /// onto a verse on the visible Mushaf page.
 typedef PageAnchorCoord = ({int surah, int ayah, int wordInAyah});
 
+/// Event emitted when hands-free page discovery or stall recovery anchors
+/// onto a verse on the visible Mushaf page.
+typedef PageAnchorEvent = ({
+  int surah,
+  int ayah,
+  int wordInAyah,
+  bool isStallRecovery,
+});
+
 /// Result produced by [PageAnchorCoordinator] once a verse on the active Mushaf
 /// page is uniquely identified.
 class PageAnchorResolution {

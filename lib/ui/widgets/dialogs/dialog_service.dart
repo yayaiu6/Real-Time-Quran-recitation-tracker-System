@@ -121,19 +121,14 @@ abstract final class DialogService {
 /// Handles Ayah selection and word clicks (Tajweed error dialog)
 /// in the Mushaf vector view.
 abstract final class QuranInteractionService {
-  /// Handles selecting/tapping an Ayah: manual selection, and persisting last position.
+  /// Handles selecting/tapping an Ayah without clearing any highlights.
   static Future<void> selectAyah({
     required int surah,
     required int ayah,
     required HighlightingController controller,
     VoidCallback? onTap,
   }) async {
-    controller.setCoordinate(
-      surah,
-      ayah,
-      preserveOtherSurahStates: true,
-      clearTargetSurah: false,
-    );
+    controller.selectCoordinate(surah, ayah);
     onTap?.call();
   }
 
@@ -153,16 +148,8 @@ abstract final class QuranInteractionService {
     final bool isAlreadySelected =
         controller.targetSurah == surah && controller.activeAyah.value == ayah;
 
-    final bool isYellow = controller.isWordYellow(
-      ayah,
-      wordIndex,
-      surah: surah,
-    );
     final errors =
-        overrideErrors ??
-        (isYellow
-            ? controller.getWordErrors(ayah, wordIndex, surah: surah)
-            : null);
+        overrideErrors ?? controller.wordErrors(surah, ayah, wordIndex);
     final bool hasYellowError = errors != null && errors.isNotEmpty;
 
     if (hasYellowError) {
@@ -197,29 +184,5 @@ abstract final class QuranInteractionService {
         onTap: onAyahTap,
       );
     }
-  }
-
-  /// Resolves the word display color, handling zero-GPU blur hiding for unrecited words.
-  static Color resolveWordDisplayColor({
-    required int ayah,
-    required int wordIndex,
-    required HighlightingController controller,
-    required AppState app,
-    required ThemeColors colors,
-    int? surah,
-    bool isBlurEffective = false,
-  }) {
-    if (wordIndex < 0) return colors.text;
-    final int s =
-        surah ??
-        (controller.targetSurah != 0
-            ? controller.targetSurah
-            : AppState.instance.lastSurah);
-
-    if (isBlurEffective && !controller.isWordRead(ayah, wordIndex, surah: s)) {
-      return Colors.transparent;
-    }
-
-    return colors.text;
   }
 }

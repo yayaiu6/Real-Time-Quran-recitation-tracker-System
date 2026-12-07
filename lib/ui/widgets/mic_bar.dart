@@ -18,7 +18,7 @@
 ///    space `MushafView` reserves above the safe-area inset. Never drift.
 ///  • Every interactive target is at least [AppSize.touchTarget] (48dp).
 ///  • No animation runs while a modal covers the reader ([AppModalRouteObserver]).
-///  • Waveform/sonar paint straight from the controller (`repaint:`) so
+///  • Waveform paint straight from the controller (`repaint:`) so
 ///    running animation costs zero widget rebuilds.
 ///  • Reduced motion stops every repeating animation.
 /// ──────────────────────────────────────────────────────────────────────────
@@ -32,6 +32,10 @@ import '../../core/app_state.dart';
 import '../../core/platform_utils.dart' show AppModalRouteObserver;
 import '../theme/app_theme.dart';
 import 'common/app_controls.dart' show AppFocusRing, AppHaptics, AppPressable;
+
+/// Edge size of the compact, non-record dock controls. The record key is the
+/// only larger control in the bar.
+const double _compactActionSize = 40.0;
 
 enum MicBarMode { recording, normal }
 
@@ -164,7 +168,7 @@ class _BottomActionBarState extends State<BottomActionBar>
         (ReaderChrome.dockPadding * 2) +
         ReaderChrome.recordSize +
         AppSpace.xs +
-        (ReaderChrome.actionSize * 2) +
+        (_compactActionSize * 2) +
         AppSpace.xxs;
 
     return SafeArea(
@@ -282,10 +286,6 @@ class _BottomActionBarState extends State<BottomActionBar>
             isActive: widget.isVoiceSearching,
             colors: c,
             onTap: widget.onVoiceSearchToggle,
-            // Slightly smaller than the other tools so the page number above
-            // the dock never collides with it.
-            size: 40,
-            iconSize: AppSize.iconRow,
           ),
         ],
       ),
@@ -408,12 +408,6 @@ class _RecordButton extends StatelessWidget {
           child: Stack(
             alignment: Alignment.center,
             children: [
-              if (isRecording)
-                Positioned.fill(
-                  child: CustomPaint(
-                    painter: _SonarPainter(pulse, Colors.white),
-                  ),
-                ),
               // Mic → waveform → progress ring crossfade so the key never
               // flickers between states mid-tap.
               AnimatedSwitcher(
@@ -502,8 +496,6 @@ class _BarAction extends StatefulWidget {
   final bool isActive;
   final ThemeColors colors;
   final VoidCallback onTap;
-  final double size;
-  final double iconSize;
 
   const _BarAction({
     required this.icon,
@@ -512,8 +504,6 @@ class _BarAction extends StatefulWidget {
     required this.isActive,
     required this.colors,
     required this.onTap,
-    this.size = AppSize.touchTarget,
-    this.iconSize = AppSize.icon,
   });
 
   @override
@@ -575,10 +565,10 @@ class _BarActionState extends State<_BarAction> {
                 widget.onTap();
               },
               child: SizedBox.square(
-                dimension: widget.size,
+                dimension: _compactActionSize,
                 child: Icon(
                   widget.icon,
-                  size: widget.iconSize,
+                  size: AppSize.iconRow,
                   color: widget.isActive ? accent : widget.colors.textSecondary,
                 ),
               ),
@@ -657,7 +647,7 @@ class _SurahSelectorState extends State<_SurahSelector> {
                 widget.onTap();
               },
               child: SizedBox(
-                height: AppSize.touchTarget,
+                height: _compactActionSize,
                 child: Padding(
                   padding: EdgeInsetsDirectional.symmetric(
                     horizontal: isNarrow ? AppSpace.sm : AppSpace.md,
@@ -776,35 +766,6 @@ class _WaveformPainter extends CustomPainter {
   // Repainting is driven entirely by `repaint:`.
   @override
   bool shouldRepaint(covariant _WaveformPainter old) => false;
-}
-
-/// Two staggered rings expanding out of the record key while it is live.
-class _SonarPainter extends CustomPainter {
-  final Animation<double> animation;
-  final Color color;
-
-  _SonarPainter(this.animation, this.color) : super(repaint: animation);
-
-  static final Paint _paint = Paint()
-    ..style = PaintingStyle.stroke
-    ..isAntiAlias = true;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final Offset center = size.center(Offset.zero);
-    final double maxRadius = size.shortestSide / 2.0;
-
-    for (int i = 0; i < 2; i++) {
-      final double t = (animation.value + i * 0.5) % 1.0;
-      _paint
-        ..color = color.withValues(alpha: 0.26 * (1.0 - t))
-        ..strokeWidth = 1.6;
-      canvas.drawCircle(center, maxRadius * (0.58 + 0.42 * t), _paint);
-    }
-  }
-
-  @override
-  bool shouldRepaint(covariant _SonarPainter old) => old.color != color;
 }
 
 // ─────────────────────────────────────────────────────────────────────────────

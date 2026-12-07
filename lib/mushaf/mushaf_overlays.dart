@@ -153,25 +153,17 @@ class MushafOverlays {
 
     // 2. Resolve Active / Waited Lead Word on this page with zero FFI calls.
     int? activeWordPageIdx;
-    final bool isSessionActive = isRecording;
-    if (isSessionActive) {
-      final maxWordOnPage =
-          cache.maxWordPerAyah[(activeSurah, activeAyah)] ?? 0;
-      if (maxWordOnPage > 0) {
-        final leadW0 = controller.getLeadWordIndex(
-          surah: activeSurah,
-          ayah: activeAyah,
-          totalWords: maxWordOnPage,
-          isRecording: isRecording,
-        );
-        if (leadW0 != null) {
-          final targetWord1Based = leadW0 + 1;
-          for (final w in activeWords) {
-            if (w.word == targetWord1Based) {
-              activeWordPageIdx = w.index;
-              break;
-            }
-          }
+    final leadW0 = controller.activeLeadWord(
+      activeSurah,
+      activeAyah,
+      isRecording: isRecording,
+    );
+    if (leadW0 != null) {
+      final targetWord1Based = leadW0 + 1;
+      for (final w in activeWords) {
+        if (w.word == targetWord1Based) {
+          activeWordPageIdx = w.index;
+          break;
         }
       }
     }
@@ -295,7 +287,6 @@ class MushafOverlays {
     QvpLayout? layout, {
     required HighlightingController controller,
     required AppState app,
-    required bool isRecording,
   }) {
     if (page.isDisposed) return;
 
@@ -323,11 +314,9 @@ class MushafOverlays {
 
     for (final entry in wordsByAyah.entries) {
       final key = entry.key;
-      final bool isActive = (key.$1 == activeSurah && key.$2 == activeAyah);
-      if (!isActive && !controller.hasAyahHighlights(key.$1, key.$2)) {
-        continue;
-      }
+      if (!controller.hasAyahHighlights(key.$1, key.$2)) continue;
 
+      final bool isActive = (key.$1 == activeSurah && key.$2 == activeAyah);
       final Color eraserColor = isActive ? activeAyahBg : defaultBg;
       _wordEraserStrokePaint.color = eraserColor;
       _wordEraserFillPaint.color = eraserColor;
@@ -336,14 +325,10 @@ class MushafOverlays {
       for (final w in ayahWords) {
         if (w.nPaths <= 0) continue;
 
-        final int? status = controller.getWordStatus(
-          w.ayah,
-          w.word - 1,
-          surah: w.surah,
+        final Color? color = QuranHighlightPalette.inkForVerdict(
+          controller.wordVerdict(w.surah, w.ayah, w.word - 1),
+          c,
         );
-
-        // ONLY word text is colored when FALSE / RIGHT (evaluated words):
-        final Color? color = QuranHighlightPalette.inkForStatus(status, c);
 
         if (color == null) continue;
 
@@ -547,14 +532,12 @@ class _LineHighlightGeometry {
 class _PageWordLayoutCache {
   final QvpLayout? layout;
   final Map<(int, int), List<QvpWordInfo>> wordsByAyah;
-  final Map<(int, int), int> maxWordPerAyah;
   final Map<int, QvpPlacement> placementOfPath;
   final Map<(int, int), List<_LineHighlightGeometry>> _lineGeometriesCache = {};
 
   _PageWordLayoutCache._({
     required this.layout,
     required this.wordsByAyah,
-    required this.maxWordPerAyah,
     required this.placementOfPath,
   });
 
@@ -563,14 +546,8 @@ class _PageWordLayoutCache {
     QvpLayout? currentLayout,
   ]) {
     final wordsByAyah = <(int, int), List<QvpWordInfo>>{};
-    final maxWordPerAyah = <(int, int), int>{};
     for (final w in page.words) {
-      final key = (w.surah, w.ayah);
-      (wordsByAyah[key] ??= []).add(w);
-      final currentMax = maxWordPerAyah[key] ?? 0;
-      if (w.word > currentMax) {
-        maxWordPerAyah[key] = w.word;
-      }
+      (wordsByAyah[(w.surah, w.ayah)] ??= []).add(w);
     }
 
     final placementOfPath = <int, QvpPlacement>{};
@@ -589,7 +566,6 @@ class _PageWordLayoutCache {
     return _PageWordLayoutCache._(
       layout: currentLayout,
       wordsByAyah: wordsByAyah,
-      maxWordPerAyah: maxWordPerAyah,
       placementOfPath: placementOfPath,
     );
   }

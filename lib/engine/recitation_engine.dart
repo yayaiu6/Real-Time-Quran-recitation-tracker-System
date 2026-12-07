@@ -16,7 +16,7 @@ abstract class RecitationEngine {
   Stream<({String text, bool isFinal})> get onTranscript;
   Stream<WordMatchedEvent> get onWordEvaluated;
   Stream<AutoReanchorEvent> get onAutoReanchored;
-  Stream<({int surah, int ayah, int wordInAyah})> get onPageAnchored;
+  Stream<PageAnchorEvent> get onPageAnchored;
   Stream<bool> get onSearchLoadingChanged;
   Stream<VoiceSearchResult?> get onSearchResult;
   Stream<Object> get onEngineError;

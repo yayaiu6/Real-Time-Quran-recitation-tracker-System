@@ -16,7 +16,8 @@ import 'package:quran_tarteel/quran_tarteel.dart'
         TajweedError,
         TajweedErrorCause,
         TajweedErrorCode,
-        TrackerConfig;
+        TrackerConfig,
+        WordEvaluationVerdict;
 import 'package:shared_preferences/shared_preferences.dart';
 
 // Supported UI languages.
@@ -581,7 +582,10 @@ class AppState extends ChangeNotifier {
       }
 
       lastSurah = QuranMetadata.clampSurah(prefs.getInt('last_surah') ?? 1);
-      lastAyah = (prefs.getInt('last_ayah') ?? 1).clamp(1, 286);
+      lastAyah = (prefs.getInt('last_ayah') ?? 1).clamp(
+        1,
+        QuranMetadata.getAyahCount(lastSurah),
+      );
       final savedPage = prefs.getInt('last_mushaf_page');
       if (savedPage != null && QuranMetadata.isValidPage(savedPage)) {
         currentMushafPage.value = savedPage;
@@ -716,65 +720,34 @@ class ThemeColors {
 // ─────────────────────────────────────────────────────────────────────────────
 
 /// Unified Quran Highlight Palette.
-/// Centralizes all recitation highlight and cursor shades, borders, and opacities
+/// Centralizes recitation cursor shades and word verdict ink colors
 /// for the Mushaf vector canvas.
 class QuranHighlightPalette {
-  final Color greenBand;
-  final Color yellowBand;
-  final Color redBand;
   final Color leadWordBand;
-  final Color activeAyahBorder;
   final Color activeAyahBand;
 
   const QuranHighlightPalette({
-    required this.greenBand,
-    required this.yellowBand,
-    required this.redBand,
     required this.leadWordBand,
-    required this.activeAyahBorder,
     required this.activeAyahBand,
   });
 
-  /// Derives consistent, serene highlight shades from the active app theme.
-  factory QuranHighlightPalette.fromTheme({required ThemeColors colors}) {
-    final sig = Object.hash(
-      colors.green,
-      colors.warning,
-      colors.red,
-      colors.cyan,
-      colors.gold,
-    );
-    if (_memoSig == sig) return _memoPalette!;
-    final palette = QuranHighlightPalette(
-      greenBand: colors.green.withValues(alpha: 0.12),
-      yellowBand: colors.warning.withValues(alpha: 0.18),
-      redBand: colors.red.withValues(alpha: 0.12),
-      leadWordBand: colors.gold.withValues(alpha: 0.24),
-      activeAyahBorder: colors.gold.withValues(alpha: 0.40),
-      activeAyahBand: colors.gold.withValues(alpha: 0.08),
-    );
-    _memoSig = sig;
-    return _memoPalette = palette;
-  }
+  factory QuranHighlightPalette.fromTheme({required ThemeColors colors}) =>
+      QuranHighlightPalette(
+        leadWordBand: colors.gold.withValues(alpha: 0.24),
+        activeAyahBand: colors.gold.withValues(alpha: 0.08),
+      );
 
-  static int? _memoSig;
-  static QuranHighlightPalette? _memoPalette;
-
-  /// Resolves the band color for a numeric word highlight state:
-  /// 1: Green, 2: Yellow, 3: Red, isLead: Active anticipatory cursor.
-  Color bandForState(int state, {bool isLead = false}) {
-    if (isLead) return leadWordBand;
-    if (state == 1) return greenBand;
-    if (state == 2) return yellowBand;
-    if (state == 3) return redBand;
-    return Colors.transparent;
-  }
-
-  /// Resolves the foreground ink color for an evaluated word highlight status
-  /// (1: green, 2: warning/yellow, 3: red). Returns null for unevaluated words.
-  static Color? inkForStatus(int? status, ThemeColors colors) => status == 1
-      ? colors.green
-      : (status == 2 ? colors.warning : (status == 3 ? colors.red : null));
+  /// Resolves the foreground ink color directly from a [WordEvaluationVerdict].
+  static Color? inkForVerdict(
+    WordEvaluationVerdict? verdict,
+    ThemeColors colors,
+  ) =>
+      switch (verdict) {
+        WordEvaluationVerdict.correct => colors.green,
+        WordEvaluationVerdict.tajweedWarning => colors.warning,
+        WordEvaluationVerdict.skipped => colors.red,
+        null => null,
+      };
 }
 
 // ─────────────────────────────────────────────────────────────────────────────

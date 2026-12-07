@@ -266,11 +266,12 @@ class _OrchestratorState extends State<_Orchestrator> {
   StreamSubscription<VoiceSearchResult?>? _voiceSearchResultSub;
   StreamSubscription<WordMatchedEvent>? _wordEvalSub;
   StreamSubscription<AutoReanchorEvent>? _reanchorSub;
-  StreamSubscription<({int surah, int ayah, int wordInAyah})>? _pageAnchorSub;
+  StreamSubscription<PageAnchorEvent>? _pageAnchorSub;
   StreamSubscription<Object>? _engineErrorSub;
 
   HighlightingController? _ctrl;
   int? _lastAdvancedSurah;
+  bool _clearOnFirstPageAnchor = false;
 
   bool _isInit = true;
   bool _isRecording = false;
@@ -411,11 +412,28 @@ class _OrchestratorState extends State<_Orchestrator> {
     _engine.updateConfig(AppState.instance.trackerConfig);
   }
 
-  Future<void> _syncEngineWithController({int? surah}) {
-    final int targetSurah =
-        surah ?? (_ctrl?.targetSurah ?? AppState.instance.lastSurah);
-    final int targetAyah =
-        _ctrl?.activeAyah.value ?? AppState.instance.lastAyah;
+  (int surah, int? ayah) _resolveTargetCoordinate({int? surah}) {
+    final int targetSurah = QuranMetadata.clampSurah(
+      surah ?? (_ctrl?.targetSurah ?? AppState.instance.lastSurah),
+    );
+    int? targetAyah;
+    if (_ctrl != null && _ctrl!.targetSurah == targetSurah) {
+      targetAyah = _ctrl!.activeAyah.value;
+    }
+    if (targetAyah == null && AppState.instance.lastSurah == targetSurah) {
+      targetAyah = AppState.instance.lastAyah;
+    }
+    if (targetAyah != null &&
+        !QuranMetadata.isValidAyah(targetSurah, targetAyah)) {
+      targetAyah = 1;
+    }
+    return (targetSurah, targetAyah);
+  }
+
+  Future<void> _syncEngineWithController({int? surah, bool syncTarget = true}) {
+    final (int? targetSurah, int? targetAyah) = syncTarget
+        ? _resolveTargetCoordinate(surah: surah)
+        : (null, null);
     return _engine.prepareTracker(
       surah: targetSurah,
       ayah: targetAyah,
@@ -427,12 +445,6 @@ class _OrchestratorState extends State<_Orchestrator> {
   void _onAsrWordEvaluated(WordMatchedEvent e) {
     if (!mounted || _ctrl == null || e.surah <= 0 || e.ayah <= 0) return;
 
-    final HighlightVerdict verdict = switch (e.verdict) {
-      WordEvaluationVerdict.skipped => HighlightVerdict.red,
-      WordEvaluationVerdict.tajweedWarning => HighlightVerdict.yellow,
-      WordEvaluationVerdict.correct => HighlightVerdict.green,
-    };
-
     final int wordCount = _repo.isLoaded
         ? _repo.getAyahWordCount(e.surah, e.ayah)
         : 0;
@@ -442,38 +454,18 @@ class _OrchestratorState extends State<_Orchestrator> {
         ? QuranMetadata.getNextAyah(e.surah, e.ayah)
         : null;
 
-    final int cursorSurah = nextAyah?.$1 ?? e.surah;
-    final int cursorAyah = nextAyah?.$2 ?? e.ayah;
-    final int? leadWord = nextAyah != null
-        ? 0
-        : (ayahCompleted ? null : e.wordInAyah + 1);
-
     final int prevSurah = _ctrl!.targetSurah;
     final int? prevAyah = _ctrl!.activeAyah.value;
 
-    _ctrl!.applyPacket(
-      HighlightPacket(
-        source: HighlightSource.asr,
-        surah: e.surah,
-        ayah: e.ayah,
-        cursorSurah: cursorSurah,
-        cursorAyah: cursorAyah,
-        leadWord: leadWord,
-        clearLeadWord: ayahCompleted && nextAyah == null,
-        words: [
-          HighlightWordUpdate(
-            wordIndex: e.wordInAyah,
-            verdict: verdict,
-            errors: e.tajweedErrors,
-          ),
-        ],
-        markAyahCompleted: ayahCompleted,
-        updateCoordinate: true,
-      ),
+    _ctrl!.applyWordEvaluated(
+      e,
+      ayahWordCount: wordCount,
+      nextAyah: nextAyah,
     );
 
-    if (cursorSurah != prevSurah || cursorAyah != prevAyah) {
-      AppState.instance.saveLastPosition(cursorSurah, cursorAyah);
+    final (int curSurah, int? curAyah) = _ctrl!.recitationCoordinate;
+    if (curSurah != prevSurah || curAyah != prevAyah) {
+      AppState.instance.saveLastPosition(curSurah, curAyah ?? 1);
     }
 
     if (ayahCompleted &&
@@ -488,27 +480,19 @@ class _OrchestratorState extends State<_Orchestrator> {
 
   void _onAsrAutoReanchored(AutoReanchorEvent e) {
     if (!mounted || _ctrl == null || e.surah <= 0 || e.ayah <= 0) return;
-    _ctrl!.applyPacket(
-      HighlightPacket(
-        source: HighlightSource.asr,
-        cursorSurah: e.surah,
-        cursorAyah: e.ayah,
-        leadWord: e.wordInAyah,
-        updateCoordinate: true,
-      ),
-    );
+    _ctrl!.applyAutoReanchored(e);
   }
 
-  void _onPageAnchored(PageAnchorCoord e) {
+  void _onPageAnchored(PageAnchorEvent e) {
     if (!mounted || _ctrl == null || !_isRecording) return;
     if (e.surah <= 0 || e.ayah <= 0) return;
-    _ctrl!.setCoordinate(
-      e.surah,
-      e.ayah,
-      leadWord: e.wordInAyah,
-      preserveOtherSurahStates: true,
-      clearTargetSurah: false,
-      notifyCoordinator: false,
+    final bool clearForward = _clearOnFirstPageAnchor && !e.isStallRecovery;
+    _clearOnFirstPageAnchor = false;
+    _ctrl!.applyPageAnchor(
+      surah: e.surah,
+      ayah: e.ayah,
+      wordInAyah: e.wordInAyah,
+      clearForward: clearForward,
     );
     final int page =
         MushafProvider.instance.syncPositionAndPage(
@@ -517,11 +501,11 @@ class _OrchestratorState extends State<_Orchestrator> {
           preferredPage: AppState.instance.currentMushafPage.value,
         ) ??
         AppState.instance.currentMushafPage.value;
-    _ctrl!.clearHighlightsForwardFrom(e.surah, e.ayah);
     unawaited(_syncActivePageScope(page));
     _log(
       'PAGE_ANCHOR',
-      'Anchored on page $page -> ${e.surah}:${e.ayah} word ${e.wordInAyah}',
+      'Anchored on page $page -> ${e.surah}:${e.ayah} word ${e.wordInAyah}'
+          '${clearForward ? " (cleared forward)" : ""}',
     );
   }
 
@@ -570,13 +554,7 @@ class _OrchestratorState extends State<_Orchestrator> {
         MushafProvider.instance.getDominantSurahOnPage(scope.pageNumber) ??
         fallbackSurah;
     if (targetSurah != null && _ctrl != null) {
-      _ctrl!.setCoordinate(
-        targetSurah,
-        null,
-        preserveOtherSurahStates: true,
-        clearTargetSurah: false,
-        notifyCoordinator: false,
-      );
+      _ctrl!.selectCoordinate(targetSurah, null, notifyCoordinator: false);
     }
     _engine.armPageAnchor(scope);
     _log(
@@ -591,24 +569,14 @@ class _OrchestratorState extends State<_Orchestrator> {
     required int ayah,
     required int page,
   }) {
+    _clearOnFirstPageAnchor = false;
     _engine.cancelPageAnchor();
-    _ctrl!.setCoordinate(
-      surah,
-      ayah,
-      preserveOtherSurahStates: true,
-      clearTargetSurah: false,
-      notifyCoordinator: false,
-    );
+    _ctrl!.startRecordingAt(surah, ayah);
     MushafProvider.instance.syncPositionAndPage(
       surah,
       ayah,
       preferredPage: page,
     );
-
-    // Only clear highlighting when the reciter presses the record button:
-    // The current verse and any verse coming after it clears its coloring/highlighting
-    // so it can be recolored by the new record. Verses before are strictly preserved.
-    _ctrl!.clearHighlightsForwardFrom(surah, ayah);
 
     _engine.setTarget(surah: surah, ayah: ayah);
     unawaited(_syncActivePageScope(page));
@@ -661,12 +629,10 @@ class _OrchestratorState extends State<_Orchestrator> {
     if (!mounted || _ctrl == null || !_isRecording) return;
     if (!QuranMetadata.isValidSurah(nextSurah)) return;
 
-    _ctrl!.setCoordinate(
+    _ctrl!.selectCoordinate(
       nextSurah,
       1,
       leadWord: 0,
-      preserveOtherSurahStates: true,
-      clearTargetSurah: false,
       notifyCoordinator: false,
     );
     final int? page = MushafProvider.instance.syncPositionAndPage(nextSurah, 1);
@@ -723,6 +689,7 @@ class _OrchestratorState extends State<_Orchestrator> {
         initialAyah: initialAyah,
       );
       _ctrl!.onCoordinateSelected = (surah, ayah) {
+        _clearOnFirstPageAnchor = false;
         _engine.setTarget(surah: surah, ayah: ayah);
         AppState.instance.saveLastPosition(surah, ayah ?? 1);
         if (_isRecording) {
@@ -770,7 +737,7 @@ class _OrchestratorState extends State<_Orchestrator> {
     } catch (_) {}
   }
 
-  Future<bool> _ensureEngineReady() async {
+  Future<bool> _ensureEngineReady({bool syncTarget = true}) async {
     final progressTracker = ModelDownloadProgressTracker();
 
     if (!_engine.isInitialized) {
@@ -812,10 +779,15 @@ class _OrchestratorState extends State<_Orchestrator> {
       }
     }
 
-    final int targetSurah = (_ctrl?.targetSurah ?? 0) > 0
-        ? _ctrl!.targetSurah
-        : AppState.instance.lastSurah;
-    await _syncEngineWithController(surah: targetSurah);
+    final int? targetSurah = syncTarget
+        ? ((_ctrl?.targetSurah ?? 0) > 0
+              ? _ctrl!.targetSurah
+              : AppState.instance.lastSurah)
+        : null;
+    await _syncEngineWithController(
+      surah: targetSurah,
+      syncTarget: syncTarget,
+    );
     return _engine.isInitialized;
   }
 
@@ -845,6 +817,7 @@ class _OrchestratorState extends State<_Orchestrator> {
     if (!wasRecording && !wasVoiceSearching) {
       return;
     }
+    _clearOnFirstPageAnchor = false;
     _isVoiceSearchPaused = false;
     _engine.cancelPageAnchor();
     unawaited(_audio.stop().catchError((_) {}));
@@ -899,6 +872,7 @@ class _OrchestratorState extends State<_Orchestrator> {
     try {
       if (_isRecording) {
         _lastAdvancedSurah = null;
+        _clearOnFirstPageAnchor = false;
         await _audio.stop();
         _engine.cancelPageAnchor();
         _engine.flushThenReset();
@@ -913,8 +887,8 @@ class _OrchestratorState extends State<_Orchestrator> {
           return;
         }
 
-        // Ensure engine is ready
-        if (!await _ensureEngineReady()) {
+        // Ensure engine is ready without forcing a pre-anchor target.
+        if (!await _ensureEngineReady(syncTarget: false)) {
           _isToggling = false;
           return;
         }
@@ -973,6 +947,7 @@ class _OrchestratorState extends State<_Orchestrator> {
                 page: targetPage,
               );
             } else if (pageScope != null && !pageScope.isEmpty) {
+              _clearOnFirstPageAnchor = true;
               _armPageAnchor(pageScope, fallbackSurah: latestSurah);
             } else {
               // Defensive fallback if page metadata is unavailable.
@@ -1033,7 +1008,7 @@ class _OrchestratorState extends State<_Orchestrator> {
         return;
       }
 
-      if (!await _ensureEngineReady()) {
+      if (!await _ensureEngineReady(syncTarget: false)) {
         return;
       }
 
@@ -1125,19 +1100,12 @@ class _OrchestratorState extends State<_Orchestrator> {
       target ??= await _engine.stopSearch(_voiceSearchAsrText);
       _engine.clearSearch();
       if (target != null && _ctrl != null) {
-        _ctrl!.setCoordinate(
-          target.surah,
-          target.ayah,
-          preserveOtherSurahStates: true,
-          clearTargetSurah: false,
-        );
+        _ctrl!.selectCoordinate(target.surah, target.ayah);
         MushafProvider.instance.syncPositionAndPage(target.surah, target.ayah);
       } else {
         // Fallback: resume previous state if no Ayah was found
-        _engine.setTarget(
-          surah: _ctrl?.targetSurah ?? AppState.instance.lastSurah,
-          ayah: _ctrl?.activeAyah.value ?? AppState.instance.lastAyah,
-        );
+        final (fallbackSurah, fallbackAyah) = _resolveTargetCoordinate();
+        _engine.setTarget(surah: fallbackSurah, ayah: fallbackAyah);
 
         AppState.instance.showAyahNotFoundBanner();
       }

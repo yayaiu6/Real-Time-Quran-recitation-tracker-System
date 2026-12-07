@@ -228,12 +228,7 @@ class _TrackingScreenState extends State<TrackingScreen>
         if (!mounted) return;
 
         final targetAyah = ayah ?? 1;
-        widget.controller.setCoordinate(
-          n,
-          targetAyah,
-          preserveOtherSurahStates: true,
-          clearTargetSurah: false,
-        );
+        widget.controller.selectCoordinate(n, targetAyah);
         MushafProvider.instance.syncPositionAndPage(n, targetAyah);
 
         setState(() {
