@@ -64,8 +64,8 @@ void main() async {
       runApp(const QuranApp());
     },
     (error, stack) {
-      if (kDebugMode || kIsWeb) {
-        debugPrint('[Error] Uncaught Error: $error\n$stack');
+      if (kDebugMode) {
+        debugPrint('[Error] Uncaught Error: $error');
       }
     },
     zoneSpecification: ZoneSpecification(
@@ -231,7 +231,7 @@ class _Orchestrator extends StatefulWidget {
 
 class _OrchestratorState extends State<_Orchestrator> {
   static void _log(String tag, String message) {
-    if (kDebugMode || kIsWeb) {
+    if (kDebugMode) {
       debugPrint('[$tag] $message');
     }
   }
@@ -244,6 +244,7 @@ class _OrchestratorState extends State<_Orchestrator> {
   );
   static const String _quranLabKeyWeb = String.fromEnvironment(
     'QURANLAB_KEY_WEB',
+    defaultValue: 'qlk_v1_kzl27mgm6bx5_eKP0kCivZcdMOPl70st7B1',
   );
 
   static String get _quranLabKey {

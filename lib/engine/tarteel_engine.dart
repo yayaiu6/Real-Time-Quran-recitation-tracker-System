@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart'
-    show debugPrint, kDebugMode, kIsWeb, visibleForTesting;
+    show debugPrint, kDebugMode, visibleForTesting;
 import 'package:quran_tarteel/quran_tarteel.dart';
 
 import 'sdk_runner.dart';
@@ -335,7 +335,7 @@ class TarteelRecitationEngine extends RecitationEngine {
   }
 
   static void _emitPackageLog(QuranTarteelLog entry) {
-    if (kDebugMode || kIsWeb) {
+    if (kDebugMode) {
       debugPrint(entry.toString());
     }
   }
