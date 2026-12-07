@@ -25,10 +25,6 @@ dependencies:
   super_sliver_list: ^0.4.1
   archive: ^4.0.0
 
-dependency_overrides:
-  quran_tarteel:
-    path: ../quran_tarteel
-
 dev_dependencies:
   flutter_test:
     sdk: flutter

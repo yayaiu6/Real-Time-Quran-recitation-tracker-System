@@ -688,9 +688,6 @@ class _OrchestratorState extends State<_Orchestrator> {
           );
         }
       };
-      if (!_repo.isLoaded) {
-        unawaited(_repo.loadAsset());
-      }
       unawaited(
         _syncEngineWithController(
           surah: initialSurah,
