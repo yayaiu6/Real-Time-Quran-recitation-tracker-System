@@ -77,13 +77,14 @@ function addCoopCoepHeaders(response) {
   if (!response || response.status !== 200 || response.type === 'opaque' || response.bodyUsed) {
     return response;
   }
-  if (response.headers.get('Cross-Origin-Opener-Policy') === 'same-origin') {
+  if (response.headers.get('Cross-Origin-Opener-Policy') === 'same-origin' &&
+      !response.headers.has('Cross-Origin-Embedder-Policy')) {
     return response;
   }
   try {
     const headers = new Headers(response.headers);
     headers.set('Cross-Origin-Opener-Policy', 'same-origin');
-    headers.set('Cross-Origin-Embedder-Policy', 'credentialless');
+    headers.delete('Cross-Origin-Embedder-Policy');
     headers.set('Cross-Origin-Resource-Policy', 'cross-origin');
 
     return new Response(response.body, {
