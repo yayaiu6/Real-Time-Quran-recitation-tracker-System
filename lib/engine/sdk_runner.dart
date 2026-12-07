@@ -231,6 +231,34 @@ class AppSdkRunner {
 
   Future<TajweedModel> initialize({
     void Function(int done, int total)? onDownloadProgress,
+  }) => _initializeInternal(onDownloadProgress: onDownloadProgress);
+
+  /// Runs the model's first bundled self-test clip in debug builds without a
+  /// microphone and returns the final decoded text alongside `client.diagnose()`.
+  Future<({String decodedText, String diagnosisJson})?>
+      runDebugSampleClipAndDiagnose() async {
+    if (!kDebugMode || _disposed) return null;
+    final model = await initialize();
+    final client = _client;
+    if (client == null || _disposed) return null;
+    var decodedText = '';
+    if (model.sampleClips.isNotEmpty) {
+      final session = await model.listenFrom(model.sampleClips.first);
+      try {
+        await for (final chunk in session.chunks) {
+          decodedText = chunk.decoded.text;
+          if (chunk.decoded.isFinal) break;
+        }
+      } finally {
+        await session.cancel().catchError((_) {});
+      }
+    }
+    final diagnosis = await client.diagnose();
+    return (decodedText: decodedText, diagnosisJson: diagnosis.json);
+  }
+
+  Future<TajweedModel> _initializeInternal({
+    void Function(int done, int total)? onDownloadProgress,
   }) {
     if (_disposed) {
       return Future<TajweedModel>.error(

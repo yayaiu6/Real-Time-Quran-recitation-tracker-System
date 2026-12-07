@@ -5,9 +5,12 @@ cd /d "%~dp0\..\.."
 echo === [1/4] Building Flutter Web App ===
 call flutter pub get
 set "KEY_ARG="
+if not "%QURANLAB_KEY_WEB%"=="" (
+    set "KEY_ARG=%KEY_ARG% --dart-define=QURANLAB_KEY_WEB=%QURANLAB_KEY_WEB%"
+)
 if not "%QURANLAB_KEY%"=="" (
-    set "KEY_ARG=--dart-define=QURANLAB_KEY=%QURANLAB_KEY%"
-) else if exist quranlab.json (
+    set "KEY_ARG=%KEY_ARG% --dart-define=QURANLAB_KEY=%QURANLAB_KEY%"
+) else if "%KEY_ARG%"=="" if exist quranlab.json (
     set "KEY_ARG=--dart-define-from-file=quranlab.json"
 )
 call flutter build web --release --base-href "/" --pwa-strategy=none --no-web-resources-cdn --no-tree-shake-icons %KEY_ARG%

@@ -191,6 +191,11 @@ class TarteelRecitationEngine extends RecitationEngine {
   TajweedSharing? get sharing => _sdk.sharing;
 
   @override
+  Future<({String decodedText, String diagnosisJson})?>
+      runDebugSampleClipAndDiagnose() =>
+          _sdk.runDebugSampleClipAndDiagnose();
+
+  @override
   Stream<({String text, bool isFinal})> get onTranscript =>
       _transcriptCtrl.stream;
   @override

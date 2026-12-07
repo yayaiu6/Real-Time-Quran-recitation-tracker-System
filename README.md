@@ -1,6 +1,6 @@
 <div align="center">
 
-**بفضل الله وبرحمته — وما أسألكم عليه أجرًا إن أجري إلا على رب العالمين**
+**بفضل الله وبرحمته — وما أسألكم عليه من أجر إن أجري إلا على رب العالمين**
 
 # Quran Tarteel — ترتيل القرآن
 
@@ -40,8 +40,8 @@
 
 ### 1. Clone and install dependencies
 ```bash
-git clone <your-repo-url>
-cd "Quran Recitation - Tracker"
+git clone <repo-url>
+cd 
 flutter pub get
 ```
 

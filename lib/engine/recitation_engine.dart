@@ -36,6 +36,10 @@ abstract class RecitationEngine {
   Future<void> cancelPendingDownload() async {}
 
   Future<void> initialize({void Function(int done, int total)? onDownloadProgress});
+
+  /// Runs `model.sampleClips.first` + `client.diagnose()` in debug builds.
+  Future<({String decodedText, String diagnosisJson})?>
+      runDebugSampleClipAndDiagnose() async => null;
   Future<void> prepareTracker({
     int? surah,
     int? ayah,

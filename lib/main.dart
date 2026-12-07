@@ -244,8 +244,8 @@ class _OrchestratorState extends State<_Orchestrator> {
   );
   static const String _quranLabKeyWeb = String.fromEnvironment(
     'QURANLAB_KEY_WEB',
-    defaultValue: 'qlk_v1_kzl27mgm6bx5_eKP0kCivZcdMOPl70st7B1',
   );
+  static const bool _quranLabSample = bool.fromEnvironment('QURANLAB_SAMPLE');
 
   static String get _quranLabKey {
     if (PlatformCapabilities.isWindows && _quranLabKeyDesktop.isNotEmpty) {
@@ -692,7 +692,13 @@ class _OrchestratorState extends State<_Orchestrator> {
       unawaited(
         _syncEngineWithController(
           surah: initialSurah,
-        ).whenComplete(_warmUpCachedEngine),
+        ).whenComplete(() async {
+          if (kDebugMode && _quranLabSample) {
+            await _runDebugSampleClip();
+          } else {
+            await _warmUpCachedEngine();
+          }
+        }),
       );
 
       if (mounted) setState(() => _isInit = false);
@@ -723,6 +729,22 @@ class _OrchestratorState extends State<_Orchestrator> {
         await _engine.initialize();
       }
     } catch (_) {}
+  }
+
+  Future<void> _runDebugSampleClip() async {
+    if (!kDebugMode || !mounted) return;
+    try {
+      debugPrint('[QURANLAB_SAMPLE] Running model.sampleClips.first...');
+      final result = await _engine.runDebugSampleClipAndDiagnose();
+      if (result == null) {
+        debugPrint('[QURANLAB_SAMPLE] Skipped (engine returned null).');
+        return;
+      }
+      debugPrint('[QURANLAB_SAMPLE] decoded: ${result.decodedText}');
+      debugPrint('[QURANLAB_SAMPLE] diagnose: ${result.diagnosisJson}');
+    } catch (e, st) {
+      debugPrint('[QURANLAB_SAMPLE] failed: $e\n$st');
+    }
   }
 
   Future<bool> _ensureEngineReady({bool syncTarget = true}) async {
