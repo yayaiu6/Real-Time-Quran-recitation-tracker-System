@@ -64,8 +64,8 @@ void main() async {
       runApp(const QuranApp());
     },
     (error, stack) {
-      if (kDebugMode) {
-        debugPrint('[Error] Uncaught Error: $error');
+      if (kDebugMode || kIsWeb) {
+        debugPrint('[Error] Uncaught Error: $error\n$stack');
       }
     },
     zoneSpecification: ZoneSpecification(
@@ -231,7 +231,7 @@ class _Orchestrator extends StatefulWidget {
 
 class _OrchestratorState extends State<_Orchestrator> {
   static void _log(String tag, String message) {
-    if (kDebugMode) {
+    if (kDebugMode || kIsWeb) {
       debugPrint('[$tag] $message');
     }
   }
