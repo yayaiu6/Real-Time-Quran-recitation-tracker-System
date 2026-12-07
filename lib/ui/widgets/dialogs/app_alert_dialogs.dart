@@ -195,133 +195,27 @@ class _InnerCard extends StatelessWidget {
 // 2. MODEL DOWNLOAD PROMPT DIALOG
 // ══════════════════════════════════════════════════════════════════════════════
 
-/// Dialog asking the user before downloading the on-device speech model.
+/// Dialog asking the user before the one-time on-device model download.
 class ModelDownloadDialog extends StatelessWidget {
   const ModelDownloadDialog({super.key});
 
   @override
   Widget build(BuildContext context) {
     final bool isAr = AppState.instance.isArabic;
-    final ThemeColors c = AppState.instance.colors;
-    final bool showLater = !PlatformCapabilities.isWeb;
 
     return AppDialog(
-      maxWidth: 395,
-      heroIcon: const AppDialogHeroIcon(icon: Icons.download_rounded),
-      title: isAr ? 'تحميل نموذج التلاوة' : 'Download Recitation Model',
+      maxWidth: 368,
+      title: isAr ? 'تحميل نموذج التلاوة' : 'One-time model download',
       subtitle: isAr
-          ? 'حزمة التعرف الصوتي تعمل على الجهاز لبدء متابعة التلاوة والتجويد.'
-          : 'The on-device voice package powers recitation tracking and Tajweed.',
-      content: Padding(
-        padding: const EdgeInsets.only(top: AppSpace.md),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            _InnerCard(
-              c: c,
-              child: Column(
-                children: [
-                  _SpecRow(
-                    icon: Icons.sd_storage_rounded,
-                    label: isAr ? 'الحجم' : 'Size',
-                    value: '~50 MB',
-                    c: c,
-                  ),
-                  _SpecRow(
-                    icon: Icons.memory_rounded,
-                    label: isAr ? 'معالجة' : 'Process',
-                    value: isAr ? 'على الجهاز' : 'On-device',
-                    c: c,
-                  ),
-                  _SpecRow(
-                    icon: Icons.wifi_off_rounded,
-                    label: isAr ? 'بعد' : 'After',
-                    value: isAr ? 'دون إنترنت' : 'Works offline',
-                    c: c,
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 12),
-            Wrap(
-              alignment: WrapAlignment.center,
-              spacing: AppSpace.xxs,
-              runSpacing: AppSpace.xxs,
-              children: [
-                AppChip(isAr ? 'مرة' : 'Once', icon: Icons.history_rounded),
-                AppChip(
-                  isAr ? 'خصوصية' : 'Private',
-                  icon: Icons.shield_rounded,
-                ),
-                AppChip(isAr ? 'سريع' : 'Fast', icon: Icons.bolt_rounded),
-              ],
-            ),
-          ],
-        ),
-      ),
+          ? 'سيتم تحميل نموذج التلاوة مرة واحدة فقط (نحو ٥٠ ميجابايت) ليعمل على جهازك. بعد ذلك يعمل التطبيق بالكامل دون إنترنت ولن يستخدم الشبكة.'
+          : 'This downloads once (~50 MB) to run on your device. After that, the app works completely offline and won’t use the internet.',
       primaryAction: AppDialogActionItem(
         label: isAr ? 'تحميل' : 'Download',
         onPressed: () => Navigator.pop(context, true),
       ),
-      secondaryAction: showLater
-          ? AppDialogActionItem(
-              label: isAr ? 'لاحقاً' : 'Later',
-              onPressed: () => Navigator.pop(context, false),
-            )
-          : null,
-    );
-  }
-}
-
-/// One spec line: gold icon badge, quiet label, gold value.
-class _SpecRow extends StatelessWidget {
-  final IconData icon;
-  final String label;
-  final String value;
-  final ThemeColors c;
-
-  const _SpecRow({
-    required this.icon,
-    required this.label,
-    required this.value,
-    required this.c,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(
-        horizontal: AppSpace.sm,
-        vertical: AppSpace.sm,
-      ),
-      child: Row(
-        children: [
-          AppIconBadge(icon: icon, size: AppSpace.xxl, radius: AppRadius.sm),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Text(
-              label,
-              style: AppType.bodySmall.copyWith(color: c.textSecondary),
-            ),
-          ),
-          Container(
-            padding: const EdgeInsets.symmetric(
-              horizontal: AppSpace.xs,
-              vertical: AppSpace.xxs,
-            ),
-            decoration: BoxDecoration(
-              color: c.primary.withValues(alpha: AppStateLayer.container),
-              borderRadius: BorderRadius.circular(AppDesign.rPill),
-            ),
-            child: Text(
-              value,
-              style: AppType.micro.copyWith(
-                fontWeight: FontWeight.w700,
-                color: c.primary,
-              ),
-            ),
-          ),
-        ],
+      secondaryAction: AppDialogActionItem(
+        label: isAr ? 'لاحقاً' : 'Not now',
+        onPressed: () => Navigator.pop(context, false),
       ),
     );
   }

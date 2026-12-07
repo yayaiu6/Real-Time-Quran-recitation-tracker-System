@@ -483,27 +483,33 @@ class _DownloadRing extends StatelessWidget {
         final bool hasProgress = dl.isDownloading && dl.loadedBytes > 0;
         final double? value = hasProgress ? dl.progress : null;
 
-        return Padding(
-          padding: const EdgeInsets.all(3),
+        return SizedBox.square(
+          dimension: 42,
           child: Stack(
             alignment: Alignment.center,
             children: [
               Positioned.fill(
                 child: CircularProgressIndicator(
                   value: value,
-                  strokeWidth: 2.6,
+                  strokeWidth: 3.2,
                   strokeCap: StrokeCap.round,
                   color: Colors.white,
-                  backgroundColor: Colors.white.withValues(alpha: 0.22),
+                  backgroundColor: Colors.white.withValues(alpha: 0.24),
                 ),
               ),
               if (value != null)
-                Text(
-                  '${dl.percent}',
-                  style: AppType.micro.copyWith(
-                    color: Colors.white,
-                    fontWeight: FontWeight.w800,
-                    height: 1,
+                Padding(
+                  padding: const EdgeInsets.all(6),
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      '${dl.percent}%',
+                      style: AppType.micro.copyWith(
+                        color: Colors.white,
+                        fontWeight: FontWeight.w800,
+                        height: 1,
+                      ),
+                    ),
                   ),
                 ),
             ],
