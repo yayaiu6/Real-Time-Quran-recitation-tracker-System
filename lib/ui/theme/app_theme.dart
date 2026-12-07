@@ -23,38 +23,17 @@ export 'package:the_great_quran/ui/widgets/dialogs/dialog_base.dart'
 
 /// Immutable design tokens shared by every visual surface.
 abstract final class AppDesign {
-  // ── Gold accent ramp ─────────────────────────────────────────────────────
-  // Gold is the brand fingerprint, but it is used as an accent — never as a
-  // texture covering every surface.
-  static const Color gold50 = Color(0xFFFBF8F1);
-  static const Color gold100 = Color(0xFFF6F0E1);
-  static const Color gold200 = Color(0xFFEDE0C4);
-  static const Color gold300 = Color(0xFFDFC89B);
-  static const Color gold400 = Color(0xFFCBAA68);
-  static const Color gold500 = Color(0xFFB08A3E);
-  static const Color gold600 = Color(0xFF96722E);
-  static const Color gold700 = Color(0xFF7A5B24);
-  static const Color gold800 = Color(0xFF5C451C);
-  static const Color gold900 = Color(0xFF3B2C12);
   static const Color ink = Color(0xFF1C1B18);
   static const Color cream = Color(0xFFFAF8F2);
-  static const Color crimson = Color(0xFFB3261E);
-  static const String fontFamily = AppType.family;
 
   // ── Shape language ──────────────────────────────────────────────────────
-  static const double rXs = AppRadius.xs;
-  static const double rSm = AppRadius.sm;
   static const double rMd = AppRadius.md;
   static const double rLg = AppRadius.lg;
-  static const double rXl = AppRadius.xl;
   static const double rSheet = AppRadius.sheet;
   static const double rPill = AppRadius.pill;
 
   // ── Motion ──────────────────────────────────────────────────────────────
-  static const Duration fast = AppMotion.fast;
-  static const Duration base = AppMotion.base;
   static const Curve ease = AppMotion.ease;
-  static const Curve spring = AppMotion.spring;
 
   // ── Elevation ───────────────────────────────────────────────────────────
   /// Soft Material elevation: one wide ambient shadow plus a tight contact
@@ -183,10 +162,10 @@ class AppGoldButton extends StatelessWidget {
 
     final Widget button = Material(
       color: enabled ? background : c.surfaceVariant,
-      borderRadius: BorderRadius.circular(AppDesign.rPill),
-      clipBehavior: Clip.antiAlias,
+      shape: const StadiumBorder(),
       child: InkWell(
         onTap: enabled ? onPressed : null,
+        customBorder: const StadiumBorder(),
         child: SizedBox(
           height: height,
           child: Padding(
@@ -285,26 +264,6 @@ class AppChip extends StatelessWidget {
           ),
         ],
       ),
-    );
-  }
-}
-
-/// Flat app background. A barely-there vertical tint keeps large reading
-/// surfaces from feeling clinical without introducing texture.
-class AppBackdrop extends StatelessWidget {
-  final Widget? child;
-
-  const AppBackdrop({super.key, this.child});
-
-  @override
-  Widget build(BuildContext context) {
-    final ThemeColors c = AppState.instance.colors;
-
-    return DecoratedBox(
-      // One flat tint, top to bottom: no gradient seam and no accent wash that
-      // made the dock area read as a separate yellow strip.
-      decoration: BoxDecoration(color: c.bg),
-      child: child ?? const SizedBox.expand(),
     );
   }
 }

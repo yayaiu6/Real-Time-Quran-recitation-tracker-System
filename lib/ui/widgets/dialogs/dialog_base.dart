@@ -85,7 +85,6 @@ class _AppCloseIconButtonState extends State<AppCloseIconButton> {
           child: Material(
             color: Colors.transparent,
             shape: const CircleBorder(),
-            clipBehavior: Clip.antiAlias,
             child: InkWell(
               focusNode: _focus,
               onTap: widget.onPressed ?? () => Navigator.of(context).maybePop(),
@@ -254,37 +253,68 @@ class AppDialogActionButtons extends StatelessWidget {
 // 3. BASE DIALOG SHELL
 // ──────────────────────────────────────────────────────────────────────────────
 
-typedef AppDialogContentBuilder =
-    Widget Function(BuildContext context, ThemeColors colors, bool isArabic);
-
-/// One-shot fade + rise so modals arrive smoothly. Skipped for reduced motion.
-class AppDialogEntrance extends StatelessWidget {
+/// One-shot fade + subtle scale/slide so modals arrive smoothly on the GPU
+/// compositor without an [Opacity] saveLayer or per-frame builder callbacks.
+class AppDialogEntrance extends StatefulWidget {
   final Widget child;
 
   const AppDialogEntrance({super.key, required this.child});
 
   @override
-  Widget build(BuildContext context) {
-    final bool reduceMotion =
-        MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+  State<AppDialogEntrance> createState() => _AppDialogEntranceState();
+}
 
-    return TweenAnimationBuilder<double>(
-      tween: Tween<double>(begin: 0.0, end: 1.0),
-      duration: reduceMotion ? Duration.zero : AppMotion.base,
-      // Decelerates longer than easeOutCubic, so the panel settles rather
-      // than stopping.
-      curve: AppMotion.emphasized,
-      builder: (context, t, child) {
-        final double eased = AppMotion.emphasized.transform(t);
-        return Opacity(
-          opacity: t.clamp(0.0, 1.0),
-          child: Transform.translate(
-            offset: Offset(0, 10 * (1 - eased)),
-            child: Transform.scale(scale: 0.98 + 0.02 * eased, child: child),
-          ),
-        );
-      },
-      child: child,
+class _AppDialogEntranceState extends State<AppDialogEntrance>
+    with SingleTickerProviderStateMixin {
+  static final Animatable<Offset> _slideTween = Tween<Offset>(
+    begin: const Offset(0, 0.025),
+    end: Offset.zero,
+  );
+  static final Animatable<double> _scaleTween = Tween<double>(
+    begin: 0.98,
+    end: 1.0,
+  );
+
+  AnimationController? _ctrl;
+  CurvedAnimation? _curved;
+  Animation<Offset>? _slide;
+  Animation<double>? _scale;
+  bool _reduceMotion = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final bool reduce = AppMotion.reduceMotion(context);
+    if (reduce) {
+      _reduceMotion = true;
+      return;
+    }
+    if (_ctrl == null) {
+      _ctrl = AnimationController(vsync: this, duration: AppMotion.base);
+      _curved = CurvedAnimation(parent: _ctrl!, curve: AppMotion.emphasized);
+      _slide = _slideTween.animate(_curved!);
+      _scale = _scaleTween.animate(_curved!);
+      _ctrl!.forward();
+    }
+  }
+
+  @override
+  void dispose() {
+    _curved?.dispose();
+    _ctrl?.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_reduceMotion || _ctrl == null) return widget.child;
+
+    return FadeTransition(
+      opacity: _curved!,
+      child: SlideTransition(
+        position: _slide!,
+        child: ScaleTransition(scale: _scale!, child: widget.child),
+      ),
     );
   }
 }
@@ -307,23 +337,26 @@ class _AppModalPanel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
+    final BorderRadius radius = BorderRadius.circular(DialogTokens.dialogRadius);
+    return ConstrainedBox(
       constraints: BoxConstraints(maxWidth: maxWidth, maxHeight: maxHeight),
-      decoration: BoxDecoration(
-        color: c.surface,
-        borderRadius: BorderRadius.circular(DialogTokens.dialogRadius),
-        boxShadow: DialogTokens.dialogShadow(),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: Material(
-        color: Colors.transparent,
-        child: Padding(padding: padding, child: child),
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          borderRadius: radius,
+          boxShadow: DialogTokens.dialogShadow(),
+        ),
+        child: Material(
+          color: c.surface,
+          borderRadius: radius,
+          clipBehavior: Clip.antiAlias,
+          child: Padding(padding: padding, child: child),
+        ),
       ),
     );
   }
 }
 
-/// Standardized, theme-reactive dialog shell.
+/// Standardized dialog shell.
 class AppDialog extends StatelessWidget {
   final Widget? heroIcon;
   final String? title;
@@ -331,7 +364,6 @@ class AppDialog extends StatelessWidget {
   final String? subtitle;
   final Widget? banner;
   final Widget? content;
-  final AppDialogContentBuilder? contentBuilder;
   final AppDialogActionItem? primaryAction;
   final AppDialogActionItem? secondaryAction;
   final Widget? customActions;
@@ -349,7 +381,6 @@ class AppDialog extends StatelessWidget {
     this.subtitle,
     this.banner,
     this.content,
-    this.contentBuilder,
     this.primaryAction,
     this.secondaryAction,
     this.customActions,
@@ -363,110 +394,92 @@ class AppDialog extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final app = AppState.instance;
+    final c = app.colors;
+    final bool isAr = app.isArabic;
 
-    return RepaintBoundary(
-      child: ListenableBuilder(
-        listenable: app.languageNotifier,
-        builder: (context, _) {
-          final c = app.colors;
-          final bool isAr = app.isArabic;
-
-          final Widget? effectiveContent = contentBuilder != null
-              ? contentBuilder!(context, c, isAr)
-              : content;
-
-          final Widget dialogContent = Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+    final Widget dialogContent = Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (title != null || showCloseButton) ...[
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              if (title != null || showCloseButton) ...[
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Expanded(
-                      child: title == null
-                          ? const SizedBox.shrink()
-                          : Padding(
-                              padding: const EdgeInsets.only(top: AppSpace.xxs),
-                              child: Semantics(
-                                header: true,
-                                child: Text(
-                                  title!,
-                                  textAlign: TextAlign.start,
-                                  style:
-                                      titleStyle ??
-                                      AppType.title.copyWith(
-                                        color: c.text,
-                                        height: isAr ? 1.35 : 1.25,
-                                      ),
+              Expanded(
+                child: title == null
+                    ? const SizedBox.shrink()
+                    : Padding(
+                        padding: const EdgeInsets.only(top: AppSpace.xxs),
+                        child: Semantics(
+                          header: true,
+                          child: Text(
+                            title!,
+                            textAlign: TextAlign.start,
+                            style:
+                                titleStyle ??
+                                AppType.title.copyWith(
+                                  color: c.text,
+                                  height: isAr ? 1.35 : 1.25,
                                 ),
-                              ),
-                            ),
-                    ),
-                    if (showCloseButton) const AppCloseIconButton(),
-                  ],
-                ),
-                const SizedBox(height: 12),
-              ],
-              if (heroIcon != null) ...[
-                Center(child: heroIcon!),
-                const SizedBox(height: 16),
-              ],
-              if (subtitle != null) ...[
-                Text(
-                  subtitle!,
-                  textAlign: TextAlign.start,
-                  style: AppType.body.copyWith(
-                    color: c.textSecondary,
-                    height: 1.55,
-                  ),
-                ),
-                if (banner != null || effectiveContent != null)
-                  const SizedBox(height: 16),
-              ],
-              if (banner != null) ...[
-                banner!,
-                if (effectiveContent != null) const SizedBox(height: 16),
-              ],
-              if (effectiveContent != null) ...[
-                if (scrollable)
-                  Flexible(
-                    child: SingleChildScrollView(child: effectiveContent),
-                  )
-                else
-                  effectiveContent,
-              ],
-              if (customActions != null) ...[
-                const SizedBox(height: 20),
-                customActions!,
-              ] else if (primaryAction != null) ...[
-                const SizedBox(height: 24),
-                AppDialogActionButtons(
-                  primary: primaryAction!,
-                  secondary: secondaryAction,
-                ),
-              ],
-            ],
-          );
-
-          return Directionality(
-            textDirection: isAr ? TextDirection.rtl : TextDirection.ltr,
-            child: Dialog(
-              backgroundColor: Colors.transparent,
-              elevation: 0,
-              insetPadding: DialogTokens.dialogInsetPadding,
-              child: AppDialogEntrance(
-                child: _AppModalPanel(
-                  c: c,
-                  maxWidth: maxWidth,
-                  maxHeight: maxHeight ?? double.infinity,
-                  padding: padding,
-                  child: dialogContent,
-                ),
+                          ),
+                        ),
+                      ),
               ),
-            ),
-          );
-        },
+              if (showCloseButton) const AppCloseIconButton(),
+            ],
+          ),
+          const SizedBox(height: 12),
+        ],
+        if (heroIcon != null) ...[
+          Center(child: heroIcon!),
+          const SizedBox(height: 16),
+        ],
+        if (subtitle != null) ...[
+          Text(
+            subtitle!,
+            textAlign: TextAlign.start,
+            style: AppType.body.copyWith(color: c.textSecondary, height: 1.55),
+          ),
+          if (banner != null || content != null) const SizedBox(height: 16),
+        ],
+        if (banner != null) ...[
+          banner!,
+          if (content != null) const SizedBox(height: 16),
+        ],
+        if (content != null) ...[
+          if (scrollable)
+            Flexible(child: SingleChildScrollView(child: content))
+          else
+            content!,
+        ],
+        if (customActions != null) ...[
+          const SizedBox(height: 20),
+          customActions!,
+        ] else if (primaryAction != null) ...[
+          const SizedBox(height: 24),
+          AppDialogActionButtons(
+            primary: primaryAction!,
+            secondary: secondaryAction,
+          ),
+        ],
+      ],
+    );
+
+    return Directionality(
+      textDirection: isAr ? TextDirection.rtl : TextDirection.ltr,
+      child: Dialog(
+        backgroundColor: Colors.transparent,
+        elevation: 0,
+        insetPadding: DialogTokens.dialogInsetPadding,
+        child: AppDialogEntrance(
+          child: _AppModalPanel(
+            c: c,
+            maxWidth: maxWidth,
+            maxHeight: maxHeight ?? double.infinity,
+            padding: padding,
+            child: dialogContent,
+          ),
+        ),
       ),
     );
   }
@@ -481,120 +494,84 @@ typedef AppBottomSheetContentBuilder =
 
 /// Floating modal used by sheets and full custom panels.
 class AppFloatingModal extends StatelessWidget {
-  final Widget? child;
-  final AppBottomSheetContentBuilder? builder;
-  final Widget? header;
+  final AppBottomSheetContentBuilder builder;
   final AppBottomSheetContentBuilder? headerBuilder;
   final double maxHeightFactor;
   final bool isFixed;
   final double maxWidth;
   final EdgeInsetsGeometry padding;
-  final Listenable? extraListenable;
   final bool showCloseButton;
 
   const AppFloatingModal({
     super.key,
-    this.child,
-    this.builder,
-    this.header,
+    required this.builder,
     this.headerBuilder,
     this.maxHeightFactor = DialogTokens.defaultSheetMaxHeightFactor,
     this.isFixed = false,
     this.maxWidth = 500,
     this.padding = EdgeInsets.zero,
-    this.extraListenable,
     this.showCloseButton = true,
-  }) : assert(
-         child != null || builder != null,
-         'Provide either child or builder',
-       );
+  });
 
   @override
   Widget build(BuildContext context) {
     final app = AppState.instance;
+    final c = app.colors;
+    final bool isAr = app.isArabic;
+    final double maxHeight = MediaQuery.sizeOf(context).height * maxHeightFactor;
+    final Widget? effectiveHeader = headerBuilder?.call(context, c, isAr);
+    final Widget effectiveChild = builder(context, c, isAr);
 
-    final listenables = extraListenable != null
-        ? [app.languageNotifier, extraListenable!]
-        : [app.languageNotifier];
-
-    return RepaintBoundary(
-      child: ListenableBuilder(
-        listenable: Listenable.merge(listenables),
-        builder: (context, _) {
-          final c = app.colors;
-          final bool isAr = app.isArabic;
-          final double maxHeight =
-              MediaQuery.sizeOf(context).height * maxHeightFactor;
-
-          final effectiveHeader = headerBuilder != null
-              ? headerBuilder!(context, c, isAr)
-              : header;
-
-          final Widget effectiveChild = builder != null
-              ? builder!(context, c, isAr)
-              : child!;
-
-          return Directionality(
-            textDirection: isAr ? TextDirection.rtl : TextDirection.ltr,
-            child: Dialog(
-              backgroundColor: Colors.transparent,
-              elevation: 0,
-              insetPadding: DialogTokens.dialogInsetPadding,
-              child: AppDialogEntrance(
-                child: _AppModalPanel(
-                  c: c,
-                  maxWidth: maxWidth,
-                  maxHeight: maxHeight,
-                  padding: EdgeInsets.zero,
-                  child: Column(
-                    mainAxisSize: isFixed ? MainAxisSize.max : MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      if (effectiveHeader != null || showCloseButton)
-                        Padding(
-                          padding: const EdgeInsetsDirectional.fromSTEB(
-                            AppSpace.xl,
-                            AppSpace.md,
-                            AppSpace.md,
-                            0,
-                          ),
-                          child: Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Expanded(
-                                child:
-                                    effectiveHeader ?? const SizedBox.shrink(),
-                              ),
-                              if (showCloseButton) ...[
-                                const SizedBox(width: 8),
-                                const AppCloseIconButton(),
-                              ],
-                            ],
-                          ),
-                        ),
-                      if (effectiveHeader != null)
-                        const SizedBox(height: AppSpace.sm),
-                      if (isFixed)
+    return Directionality(
+      textDirection: isAr ? TextDirection.rtl : TextDirection.ltr,
+      child: Dialog(
+        backgroundColor: Colors.transparent,
+        elevation: 0,
+        insetPadding: DialogTokens.dialogInsetPadding,
+        child: AppDialogEntrance(
+          child: _AppModalPanel(
+            c: c,
+            maxWidth: maxWidth,
+            maxHeight: maxHeight,
+            padding: EdgeInsets.zero,
+            child: Column(
+              mainAxisSize: isFixed ? MainAxisSize.max : MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (effectiveHeader != null || showCloseButton)
+                  Padding(
+                    padding: const EdgeInsetsDirectional.fromSTEB(
+                      AppSpace.xl,
+                      AppSpace.md,
+                      AppSpace.md,
+                      0,
+                    ),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
                         Expanded(
-                          child: Padding(
-                            padding: padding,
-                            child: effectiveChild,
-                          ),
-                        )
-                      else
-                        Flexible(
-                          child: Padding(
-                            padding: padding,
-                            child: effectiveChild,
-                          ),
+                          child: effectiveHeader ?? const SizedBox.shrink(),
                         ),
-                    ],
+                        if (showCloseButton) ...[
+                          const SizedBox(width: 8),
+                          const AppCloseIconButton(),
+                        ],
+                      ],
+                    ),
                   ),
-                ),
-              ),
+                if (effectiveHeader != null) const SizedBox(height: AppSpace.sm),
+                if (isFixed)
+                  Expanded(
+                    child: Padding(padding: padding, child: effectiveChild),
+                  )
+                else
+                  Flexible(
+                    child: Padding(padding: padding, child: effectiveChild),
+                  ),
+              ],
             ),
-          );
-        },
+          ),
+        ),
       ),
     );
   }

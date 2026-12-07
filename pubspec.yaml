@@ -10,8 +10,8 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
-  quran_tarteel:
-    path: ../quran_tarteel
+
+  quran_tarteel: ^1.1.0
   qvp_flutter: ^0.11.0
   url_launcher: ^6.3.2
 

@@ -22,30 +22,67 @@ import 'package:flutter/material.dart';
 import '../../core/app_state.dart';
 import '../theme/app_theme.dart';
 
-class ReaderBanner extends StatelessWidget {
+class ReaderBanner extends StatefulWidget {
   final AppBannerInfo? activeBanner;
-  final AppBannerInfo? lastBanner;
-  final double bottomSafeInset;
   final VoidCallback onDismiss;
 
   const ReaderBanner({
     super.key,
     required this.activeBanner,
-    required this.lastBanner,
-    required this.bottomSafeInset,
     required this.onDismiss,
   });
 
   @override
+  State<ReaderBanner> createState() => _ReaderBannerState();
+}
+
+class _ReaderBannerState extends State<ReaderBanner> {
+  AppBannerInfo? _renderedBanner;
+  bool _isVisible = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _syncBanner(initial: true);
+  }
+
+  @override
+  void didUpdateWidget(covariant ReaderBanner oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.activeBanner != oldWidget.activeBanner) {
+      _syncBanner();
+    }
+  }
+
+  void _syncBanner({bool initial = false}) {
+    final incoming = widget.activeBanner;
+    if (incoming != null) {
+      _renderedBanner = incoming;
+      if (initial) {
+        _isVisible = true;
+      } else {
+        // Trigger enter slide/fade smoothly even when mounted from null.
+        _isVisible = false;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted && widget.activeBanner != null) {
+            setState(() => _isVisible = true);
+          }
+        });
+      }
+    } else {
+      _isVisible = false;
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final AppBannerInfo? banner = _renderedBanner;
+    if (banner == null) return const SizedBox.shrink();
+
     final theme = AppState.instance;
     final ThemeColors c = theme.colors;
     final bool isAr = theme.isArabic;
-
-    final AppBannerInfo? banner = activeBanner ?? lastBanner;
-    if (banner == null) return const SizedBox.shrink();
-
-    final bool isVisible = activeBanner != null;
+    final double bottomSafeInset = MediaQuery.paddingOf(context).bottom;
 
     final Color accentColor =
         banner.customColor?.call(c) ??
@@ -58,15 +95,20 @@ class ReaderBanner extends StatelessWidget {
       right: AppSpace.sm,
       bottom: ReaderChrome.bannerBottomInset + bottomSafeInset,
       child: IgnorePointer(
-        ignoring: !isVisible,
+        ignoring: !_isVisible,
         child: AnimatedSlide(
           duration: AppMotion.resolve(context, AppMotion.base),
           curve: AppMotion.emphasized,
-          offset: isVisible ? Offset.zero : const Offset(0, 0.35),
+          offset: _isVisible ? Offset.zero : const Offset(0, 0.35),
           child: AnimatedOpacity(
             duration: AppMotion.resolve(context, AppMotion.fast),
             curve: AppMotion.ease,
-            opacity: isVisible ? 1.0 : 0.0,
+            opacity: _isVisible ? 1.0 : 0.0,
+            onEnd: () {
+              if (!_isVisible && widget.activeBanner == null && mounted) {
+                setState(() => _renderedBanner = null);
+              }
+            },
             child: RepaintBoundary(
               child: Center(
                 child: ConstrainedBox(
@@ -81,15 +123,15 @@ class ReaderBanner extends StatelessWidget {
                       shadowColor: Colors.black.withValues(alpha: 0.10),
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(AppRadius.lg),
-                        // Hairline edge: on the all-white page the card would
-                        // otherwise have no visible boundary at all.
                         side: BorderSide(
                           color: c.border.withValues(alpha: 0.75),
                         ),
                       ),
-                      clipBehavior: Clip.antiAlias,
                       child: InkWell(
-                        onTap: onDismiss,
+                        customBorder: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(AppRadius.lg),
+                        ),
+                        onTap: widget.onDismiss,
                         child: Padding(
                           padding: const EdgeInsetsDirectional.fromSTEB(
                             12,

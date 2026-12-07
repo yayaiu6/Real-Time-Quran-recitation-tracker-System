@@ -26,6 +26,7 @@ library;
 
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 
 import '../../core/app_state.dart';
@@ -42,13 +43,16 @@ class BottomActionBar extends StatefulWidget {
   final bool isLoadingEngine;
   final ThemeColors c;
   final VoidCallback onMic;
-  final bool isBlur;
   final VoidCallback onToggleBlur;
-  final bool isTajweed;
   final VoidCallback onToggleTajweed;
   final bool isVoiceSearching;
   final VoidCallback onVoiceSearchToggle;
-  final String surahName;
+
+  /// Effective surah number, driven by the owner. Only the surah selector
+  /// rebuilds when this changes — blur/mode/language states are listened to
+  /// locally by the controls that display them, so nothing above the leaves
+  /// rebuilds the dock as a whole.
+  final ValueListenable<int> effectiveSurah;
   final VoidCallback onSurahTap;
 
   const BottomActionBar({
@@ -57,13 +61,11 @@ class BottomActionBar extends StatefulWidget {
     this.isLoadingEngine = false,
     required this.c,
     required this.onMic,
-    required this.isBlur,
     required this.onToggleBlur,
-    required this.isTajweed,
     required this.onToggleTajweed,
     required this.isVoiceSearching,
     required this.onVoiceSearchToggle,
-    required this.surahName,
+    required this.effectiveSurah,
     required this.onSurahTap,
   });
 
@@ -149,6 +151,11 @@ class _BottomActionBarState extends State<BottomActionBar>
     super.dispose();
   }
 
+  static final Tween<Offset> _zoneSlideTween = Tween<Offset>(
+    begin: const Offset(0.05, 0),
+    end: Offset.zero,
+  );
+
   @override
   Widget build(BuildContext context) {
     final app = AppState.instance;
@@ -158,14 +165,6 @@ class _BottomActionBarState extends State<BottomActionBar>
     final bool isRecording = widget.isRecording;
 
     final Duration swapDuration = AppMotion.resolve(context, AppMotion.base);
-
-    // Smallest dock that still fits the record key + hide verses + tajweed.
-    final double collapsedWidth =
-        (ReaderChrome.dockPadding * 2) +
-        ReaderChrome.recordSize +
-        AppSpace.xs +
-        (_compactActionSize * 2) +
-        AppSpace.xxs;
 
     return SafeArea(
       top: false,
@@ -183,72 +182,56 @@ class _BottomActionBarState extends State<BottomActionBar>
             constraints: const BoxConstraints(
               maxWidth: ReaderChrome.dockMaxWidth,
             ),
-            child: LayoutBuilder(
-              builder: (context, constraints) {
-                final double fullWidth = constraints.maxWidth;
-                final double barWidth = isRecording
-                    ? math.min(collapsedWidth, fullWidth)
-                    : fullWidth;
-
-                return Align(
-                  alignment: Alignment.centerRight,
-                  child: RepaintBoundary(
-                    child: AnimatedContainer(
-                      duration: swapDuration,
-                      curve: AppMotion.emphasized,
-                      width: barWidth,
-                      height: ReaderChrome.dockHeight,
-                      // No dock surface: the page runs edge to edge and only
-                      // the controls themselves float above it.
-                      child: Directionality(
-                        // Record is always the right-most key, in both
-                        // languages.
-                        textDirection: TextDirection.rtl,
-                        child: Row(
-                          children: [
-                            _RecordButton(
-                              isRecording: isRecording,
-                              isLoading: widget.isLoadingEngine,
-                              isArabic: isAr,
-                              colors: c,
-                              pulse: _pulse,
-                              onTap: widget.onMic,
-                            ),
-                            const SizedBox(width: AppSpace.xs),
-                            Expanded(
-                              child: AnimatedSwitcher(
-                                duration: swapDuration,
-                                switchInCurve: AppMotion.emphasized,
-                                switchOutCurve: AppMotion.exit,
-                                transitionBuilder: (child, animation) {
-                                  final curved = CurvedAnimation(
-                                    parent: animation,
-                                    curve: AppMotion.emphasized,
-                                    reverseCurve: AppMotion.exit,
-                                  );
-                                  return FadeTransition(
-                                    opacity: curved,
-                                    child: SlideTransition(
-                                      position: Tween<Offset>(
-                                        begin: const Offset(0.05, 0),
-                                        end: Offset.zero,
-                                      ).animate(curved),
-                                      child: child,
-                                    ),
-                                  );
-                                },
-                                child: isRecording
-                                    ? _buildLiveZone(isAr, c)
-                                    : _buildNavigateZone(isAr, isNarrow, c),
+            child: SizedBox(
+              height: ReaderChrome.dockHeight,
+              child: RepaintBoundary(
+                child: Directionality(
+                  // Record is always the right-most key, in both languages.
+                  textDirection: TextDirection.rtl,
+                  child: Row(
+                    children: [
+                      _RecordButton(
+                        isRecording: isRecording,
+                        isLoading: widget.isLoadingEngine,
+                        isArabic: isAr,
+                        colors: c,
+                        pulse: _pulse,
+                        onTap: widget.onMic,
+                      ),
+                      const SizedBox(width: AppSpace.xs),
+                      Expanded(
+                        child: AnimatedSwitcher(
+                          duration: swapDuration,
+                          switchInCurve: AppMotion.emphasized,
+                          switchOutCurve: AppMotion.exit,
+                          layoutBuilder: (current, previous) => Stack(
+                            alignment: Alignment.centerRight,
+                            children: [
+                              ...previous,
+                              if (current != null) current,
+                            ],
+                          ),
+                          transitionBuilder: (child, animation) =>
+                              FadeTransition(
+                                opacity: animation,
+                                child: SlideTransition(
+                                  position: _zoneSlideTween.animate(animation),
+                                  child: child,
+                                ),
                               ),
-                            ),
-                          ],
+                          child: isRecording
+                              ? Align(
+                                  key: const ValueKey('mode_recording'),
+                                  alignment: Alignment.centerRight,
+                                  child: _buildLiveZone(isAr, c),
+                                )
+                              : _buildNavigateZone(isAr, isNarrow, c),
                         ),
                       ),
-                    ),
+                    ],
                   ),
-                );
-              },
+                ),
+              ),
             ),
           ),
         ),
@@ -267,12 +250,19 @@ class _BottomActionBarState extends State<BottomActionBar>
       child: Row(
         children: [
           Expanded(
-            child: _SurahSelector(
-              label: widget.surahName,
-              isArabic: isAr,
-              isNarrow: isNarrow,
-              colors: c,
-              onTap: widget.onSurahTap,
+            // Scoped to the selector only: a surah change while paging or
+            // reciting rebuilds this label, never the whole dock.
+            child: ValueListenableBuilder<int>(
+              valueListenable: widget.effectiveSurah,
+              builder: (context, surah, _) => _SurahSelector(
+                label: isAr
+                    ? QuranMetadata.getSurahNameArabic(surah)
+                    : QuranMetadata.getSurahNameEnglish(surah),
+                isArabic: isAr,
+                isNarrow: isNarrow,
+                colors: c,
+                onTap: widget.onSurahTap,
+              ),
             ),
           ),
           const SizedBox(width: AppSpace.xxs),
@@ -292,28 +282,39 @@ class _BottomActionBarState extends State<BottomActionBar>
   Widget _buildLiveZone(bool isAr, ThemeColors c) {
     return Directionality(
       textDirection: isAr ? TextDirection.rtl : TextDirection.ltr,
-      key: const ValueKey('mode_recording'),
       child: Row(
+        mainAxisSize: MainAxisSize.min,
         children: [
-          _BarAction(
-            icon: widget.isBlur
-                ? Icons.visibility_off_rounded
-                : Icons.visibility_rounded,
-            tooltip: isAr ? 'إخفاء الآيات' : 'Hide verses',
-            isActive: widget.isBlur,
-            colors: c,
-            onTap: widget.onToggleBlur,
+          // Blur state is scoped to this button alone.
+          ValueListenableBuilder<bool>(
+            valueListenable: AppState.instance.blurModeNotifier,
+            builder: (context, isBlur, _) => _BarAction(
+              icon: isBlur
+                  ? Icons.visibility_off_rounded
+                  : Icons.visibility_rounded,
+              tooltip: isAr ? 'إخفاء الآيات' : 'Hide verses',
+              isActive: isBlur,
+              colors: c,
+              onTap: widget.onToggleBlur,
+            ),
           ),
           const SizedBox(width: AppSpace.xxs),
-          _BarAction(
-            icon: widget.isTajweed
-                ? Icons.record_voice_over_rounded
-                : Icons.record_voice_over_outlined,
-            tooltip: isAr ? 'أحكام التجويد' : 'Tajweed rules',
-            hint: isAr ? 'يفتح إعدادات التجويد' : 'Opens tajweed settings',
-            isActive: widget.isTajweed,
-            colors: c,
-            onTap: widget.onToggleTajweed,
+          // Tajweed-mode state is scoped to this button alone.
+          ValueListenableBuilder<AppMode>(
+            valueListenable: AppState.instance.modeNotifier,
+            builder: (context, mode, _) {
+              final bool isTajweed = mode == AppMode.tajweed;
+              return _BarAction(
+                icon: isTajweed
+                    ? Icons.record_voice_over_rounded
+                    : Icons.record_voice_over_outlined,
+                tooltip: isAr ? 'أحكام التجويد' : 'Tajweed rules',
+                hint: isAr ? 'يفتح إعدادات التجويد' : 'Opens tajweed settings',
+                isActive: isTajweed,
+                colors: c,
+                onTap: widget.onToggleTajweed,
+              );
+            },
           ),
         ],
       ),
@@ -341,6 +342,8 @@ class _RecordButton extends StatelessWidget {
     required this.onTap,
   });
 
+  static final Tween<double> _scaleTween = Tween<double>(begin: 0.82, end: 1.0);
+
   @override
   Widget build(BuildContext context) {
     final Duration swap = AppMotion.resolve(context, AppMotion.base);
@@ -355,22 +358,42 @@ class _RecordButton extends StatelessWidget {
         colors: colors,
       );
     } else if (isRecording) {
-      content = SizedBox(
+      content = Stack(
         key: const ValueKey('record_waveform'),
-        width: 30,
-        height: 20,
-        // Own boundary: the pulse repaint (~60fps while recording) must
-        // rasterize only this 30×20 layer, not the whole dock — tile
-        // shadows and borders stay cached in theirs.
-        child: RepaintBoundary(
-          child: CustomPaint(painter: _WaveformPainter(pulse)),
-        ),
+        alignment: Alignment.center,
+        clipBehavior: Clip.none,
+        children: [
+          SizedBox(
+            width: 30,
+            height: 20,
+            // Own boundary: the pulse repaint (~60fps while recording) must
+            // rasterize only this 30×20 layer, not the whole dock — tile
+            // shadows and borders stay cached in theirs.
+            child: RepaintBoundary(
+              child: CustomPaint(painter: _WaveformPainter(pulse)),
+            ),
+          ),
+          // Small live-recording dot in the corner so the active state reads
+          // immediately without flooding the button in harsh red.
+          Positioned(
+            top: -8,
+            right: -8,
+            child: Container(
+              width: 7,
+              height: 7,
+              decoration: BoxDecoration(
+                color: colors.error,
+                shape: BoxShape.circle,
+              ),
+            ),
+          ),
+        ],
       );
     } else {
-      content = const Icon(
+      content = Icon(
         Icons.mic_rounded,
-        key: ValueKey('record_idle'),
-        color: Colors.white,
+        key: const ValueKey('record_idle'),
+        color: colors.onPrimary,
         size: AppSize.iconLg,
       );
     }
@@ -392,44 +415,52 @@ class _RecordButton extends StatelessWidget {
           curve: AppMotion.ease,
           width: ReaderChrome.recordSize,
           height: ReaderChrome.recordSize,
+          alignment: Alignment.center,
           decoration: BoxDecoration(
-            color: isRecording ? colors.error : colors.primary,
-            // Concentric with the dock: 20 (xl) - 6 (padding) = 14.
-            borderRadius: BorderRadius.circular(ReaderChrome.dockControlRadius),
+            // Keep a LinearGradient in both states so AnimatedContainer lerps
+            // smoothly without mid-transition color/gradient snapping.
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: isRecording
+                  ? [colors.text, colors.text]
+                  : [colors.gold, colors.primary],
+            ),
+            border: Border.all(
+              color: isRecording
+                  ? Colors.transparent
+                  : Colors.white.withValues(alpha: 0.22),
+              width: 1,
+            ),
+            borderRadius: BorderRadius.circular(
+              isRecording
+                  ? ReaderChrome.dockControlRadius
+                  : ReaderChrome.recordIdleRadius,
+            ),
             boxShadow: [
               BoxShadow(
-                color: (isRecording ? colors.error : colors.primary).withValues(
-                  alpha: isRecording ? 0.30 : 0.20,
+                color: (isRecording ? colors.text : colors.gold).withValues(
+                  alpha: isRecording ? 0.18 : 0.24,
                 ),
-                blurRadius: isRecording ? 18 : 12,
+                blurRadius: 14,
                 offset: const Offset(0, 6),
               ),
             ],
           ),
-          child: Stack(
-            alignment: Alignment.center,
-            children: [
-              // Mic → waveform → progress ring crossfade so the key never
-              // flickers between states mid-tap.
-              AnimatedSwitcher(
-                duration: AppMotion.resolve(context, AppMotion.slow),
-                switchInCurve: AppMotion.emphasized,
-                switchOutCurve: AppMotion.exit,
-                transitionBuilder: (child, animation) => FadeTransition(
-                  opacity: animation,
-                  child: ScaleTransition(
-                    scale: Tween<double>(begin: 0.82, end: 1.0).animate(
-                      CurvedAnimation(
-                        parent: animation,
-                        curve: AppMotion.spring,
-                      ),
-                    ),
-                    child: child,
-                  ),
-                ),
-                child: content,
+          // Mic → waveform → progress ring crossfade so the key never
+          // flickers between states mid-tap.
+          child: AnimatedSwitcher(
+            duration: AppMotion.resolve(context, AppMotion.base),
+            switchInCurve: AppMotion.emphasized,
+            switchOutCurve: AppMotion.exit,
+            transitionBuilder: (child, animation) => FadeTransition(
+              opacity: animation,
+              child: ScaleTransition(
+                scale: _scaleTween.animate(animation),
+                child: child,
               ),
-            ],
+            ),
+            child: content,
           ),
         ),
       ),
@@ -555,7 +586,6 @@ class _BarActionState extends State<_BarAction> {
                     : widget.colors.textSecondary.withValues(alpha: 0.10),
               ),
             ),
-            clipBehavior: Clip.antiAlias,
             child: InkWell(
               focusNode: _focus,
               customBorder: RoundedRectangleBorder(
@@ -640,9 +670,11 @@ class _SurahSelectorState extends State<_SurahSelector> {
                 color: colors.textSecondary.withValues(alpha: 0.10),
               ),
             ),
-            clipBehavior: Clip.antiAlias,
             child: InkWell(
               focusNode: _focus,
+              customBorder: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(AppRadius.sm),
+              ),
               onTap: () {
                 AppHaptics.select();
                 widget.onTap();
@@ -663,10 +695,11 @@ class _SurahSelectorState extends State<_SurahSelector> {
                       ),
                       const SizedBox(width: AppSpace.xs),
                       Expanded(
-                        // Crossfades when the surah advances or the reader
-                        // jumps, instead of the text snapping mid-session.
                         child: AnimatedSwitcher(
-                          duration: AppMotion.resolve(context, AppMotion.fast),
+                          duration: AppMotion.resolve(
+                            context,
+                            AppMotion.instant,
+                          ),
                           switchInCurve: AppMotion.emphasized,
                           switchOutCurve: AppMotion.exit,
                           layoutBuilder: (current, previous) => Stack(
@@ -677,23 +710,6 @@ class _SurahSelectorState extends State<_SurahSelector> {
                               if (current != null) current,
                             ],
                           ),
-                          transitionBuilder: (child, animation) {
-                            final curved = CurvedAnimation(
-                              parent: animation,
-                              curve: AppMotion.emphasized,
-                              reverseCurve: AppMotion.exit,
-                            );
-                            return FadeTransition(
-                              opacity: curved,
-                              child: SlideTransition(
-                                position: Tween<Offset>(
-                                  begin: const Offset(0, 0.30),
-                                  end: Offset.zero,
-                                ).animate(curved),
-                                child: child,
-                              ),
-                            );
-                          },
                           child: Text(
                             widget.label,
                             key: ValueKey<String>(widget.label),
@@ -738,6 +754,7 @@ class _WaveformPainter extends CustomPainter {
     ..color = Colors.white
     ..style = PaintingStyle.fill
     ..isAntiAlias = true;
+  static const Radius _barRadius = Radius.circular(2);
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -751,7 +768,7 @@ class _WaveformPainter extends CustomPainter {
       canvas.drawRRect(
         RRect.fromRectAndRadius(
           Rect.fromLTWH(x, cy - h / 2.0, barW, h),
-          const Radius.circular(2),
+          _barRadius,
         ),
         _paint,
       );
@@ -800,6 +817,7 @@ class _MushafMarkPainter extends CustomPainter {
     ..isAntiAlias = true;
 
   final Path _path = Path();
+  Size? _cachedSize;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -809,16 +827,19 @@ class _MushafMarkPainter extends CustomPainter {
       ..color = color
       ..strokeWidth = w * 0.095;
 
-    _path.reset();
-    _path
-      ..moveTo(w * 0.50, h * 0.25)
-      ..quadraticBezierTo(w * 0.31, h * 0.17, w * 0.12, h * 0.23)
-      ..lineTo(w * 0.12, h * 0.75)
-      ..quadraticBezierTo(w * 0.31, h * 0.69, w * 0.50, h * 0.79)
-      ..moveTo(w * 0.50, h * 0.25)
-      ..quadraticBezierTo(w * 0.69, h * 0.17, w * 0.88, h * 0.23)
-      ..lineTo(w * 0.88, h * 0.75)
-      ..quadraticBezierTo(w * 0.69, h * 0.69, w * 0.50, h * 0.79);
+    if (_cachedSize != size) {
+      _cachedSize = size;
+      _path.reset();
+      _path
+        ..moveTo(w * 0.50, h * 0.25)
+        ..quadraticBezierTo(w * 0.31, h * 0.17, w * 0.12, h * 0.23)
+        ..lineTo(w * 0.12, h * 0.75)
+        ..quadraticBezierTo(w * 0.31, h * 0.69, w * 0.50, h * 0.79)
+        ..moveTo(w * 0.50, h * 0.25)
+        ..quadraticBezierTo(w * 0.69, h * 0.17, w * 0.88, h * 0.23)
+        ..lineTo(w * 0.88, h * 0.75)
+        ..quadraticBezierTo(w * 0.69, h * 0.69, w * 0.50, h * 0.79);
+    }
 
     canvas.drawPath(_path, _paint);
     canvas.drawLine(

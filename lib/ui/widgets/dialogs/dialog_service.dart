@@ -48,7 +48,6 @@ abstract final class DialogService {
     BuildContext context, {
     required VoidCallback onStop,
     ValueListenable<bool>? isLoading,
-    ValueListenable<String>? asrTextNotifier,
     ValueListenable<VoiceSearchResult?>? searchResultNotifier,
     void Function(int surah, int ayah)? onSelectCandidate,
     ValueChanged<bool>? onHoldChanged,
@@ -57,7 +56,6 @@ abstract final class DialogService {
       context,
       onStop: onStop,
       isLoading: isLoading,
-      asrTextNotifier: asrTextNotifier,
       searchResultNotifier: searchResultNotifier,
       onSelectCandidate: onSelectCandidate,
       onHoldChanged: onHoldChanged,
@@ -98,20 +96,13 @@ abstract final class DialogService {
   static Future<void> showSurahPicker(
     BuildContext context, {
     required int current,
-    required bool isRecording,
-    required VoidCallback onToggleRecord,
     required void Function(int surah, {int? ayah}) onPick,
   }) {
     return showDialog<void>(
       context: context,
       barrierColor: barrierColor,
       barrierDismissible: true,
-      builder: (_) => SurahPickerSheet(
-        current: current,
-        isRecording: isRecording,
-        onToggleRecord: onToggleRecord,
-        onPick: onPick,
-      ),
+      builder: (_) => SurahPickerSheet(current: current, onPick: onPick),
     );
   }
 }

@@ -133,66 +133,84 @@ class _TajweedRulesDialogState extends State<TajweedRulesDialog> {
     final isAr = app.isArabic;
     final allSelected = _allSelected;
 
-    return Directionality(
-      textDirection: isAr ? TextDirection.rtl : TextDirection.ltr,
-      child: AppDialog(
-        maxWidth: 380,
-        padding: const EdgeInsets.fromLTRB(18, 14, 18, 16),
-        title: isAr ? 'أحكام التجويد' : 'Tajweed Rules',
-        scrollable: true,
-        primaryAction: AppDialogActionItem(
-          label: isAr ? 'تشغيل' : 'Start',
-          onPressed: _onStart,
-        ),
-        secondaryAction: AppDialogActionItem(
-          label: isAr ? 'إيقاف' : 'Stop',
-          isDestructive: true,
-          onPressed: _onTurnOff,
-        ),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            const SizedBox(height: 4),
+    return AppDialog(
+      maxWidth: 380,
+      padding: const EdgeInsets.fromLTRB(18, 18, 18, 16),
+      title: isAr ? 'أحكام التجويد' : 'Tajweed Rules',
+      showCloseButton: false,
+      scrollable: true,
+      customActions: Row(
+        // In RTL (Arabic), MainAxisAlignment.end aligns the action pair to the
+        // left edge with the primary action ("تشغيل") at the far left.
+        mainAxisAlignment: MainAxisAlignment.end,
+        children: [
+          SizedBox(
+            height: 48,
+            child: OutlinedButton(
+              onPressed: _onTurnOff,
+              style: OutlinedButton.styleFrom(
+                foregroundColor: c.error,
+                backgroundColor: c.error.withValues(alpha: 0.08),
+                side: BorderSide(color: c.error.withValues(alpha: 0.24)),
+                minimumSize: const Size(0, 48),
+                padding: const EdgeInsets.symmetric(horizontal: 22),
+                shape: const StadiumBorder(),
+                textStyle: AppType.buttonFor(isAr),
+              ),
+              child: Text(isAr ? 'إيقاف' : 'Stop'),
+            ),
+          ),
+          const SizedBox(width: AppSpace.xs),
+          AppGoldButton(
+            label: isAr ? 'تشغيل' : 'Start',
+            onPressed: _onStart,
+            height: 48,
+          ),
+        ],
+      ),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const SizedBox(height: 4),
 
-            // ── Rules card ──
-            ClipRRect(
-              borderRadius: BorderRadius.circular(AppDesign.rLg),
-              child: ColoredBox(
-                color: c.surfaceHigh.withValues(alpha: 0.45),
-                child: Column(
-                  children: [
-                    // Master switch, pinned above the individual rules.
-                    _SelectAllTile(
-                      allSelected: allSelected,
+          // ── Rules card ──
+          ClipRRect(
+            borderRadius: BorderRadius.circular(AppDesign.rLg),
+            child: ColoredBox(
+              color: c.surfaceHigh.withValues(alpha: 0.45),
+              child: Column(
+                children: [
+                  // Master switch, pinned above the individual rules.
+                  _SelectAllTile(
+                    allSelected: allSelected,
+                    isAr: isAr,
+                    onTap: _toggleAll,
+                  ),
+                  Divider(
+                    height: 1,
+                    thickness: 1,
+                    color: c.border.withValues(alpha: 0.50),
+                  ),
+                  for (var idx = 0; idx < _rules.length; idx++)
+                    _RuleTile(
+                      titleAr: _rules[idx].$2,
+                      titleEn: _rules[idx].$3,
+                      noteAr: _rules[idx].$1 == 'checkQalqalah'
+                          ? _qalqalahNoteAr
+                          : null,
+                      noteEn: _rules[idx].$1 == 'checkQalqalah'
+                          ? _qalqalahNoteEn
+                          : null,
+                      isSelected: _isChecked(_rules[idx].$1),
                       isAr: isAr,
-                      onTap: _toggleAll,
+                      onTap: () => _toggle(_rules[idx].$1),
                     ),
-                    Divider(
-                      height: 1,
-                      thickness: 1,
-                      color: c.border.withValues(alpha: 0.50),
-                    ),
-                    for (var idx = 0; idx < _rules.length; idx++)
-                      _RuleTile(
-                        titleAr: _rules[idx].$2,
-                        titleEn: _rules[idx].$3,
-                        noteAr: _rules[idx].$1 == 'checkQalqalah'
-                            ? _qalqalahNoteAr
-                            : null,
-                        noteEn: _rules[idx].$1 == 'checkQalqalah'
-                            ? _qalqalahNoteEn
-                            : null,
-                        isSelected: _isChecked(_rules[idx].$1),
-                        isAr: isAr,
-                        onTap: () => _toggle(_rules[idx].$1),
-                      ),
-                  ],
-                ),
+                ],
               ),
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
@@ -221,20 +239,14 @@ class _SelectAllTile extends StatelessWidget {
           : Colors.transparent,
       child: InkWell(
         onTap: onTap,
-        child: AnimatedContainer(
-          duration: morph,
-          curve: AppDesign.ease,
+        child: Padding(
           padding: const EdgeInsets.symmetric(
             horizontal: AppSpace.md,
             vertical: AppSpace.sm,
           ),
           child: Row(
             children: [
-              AnimatedContainer(
-                duration: morph,
-                curve: AppDesign.ease,
-                width: 22,
-                height: 22,
+              DecoratedBox(
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
                   border: Border.all(
@@ -244,17 +256,20 @@ class _SelectAllTile extends StatelessWidget {
                     width: 1.6,
                   ),
                 ),
-                child: Center(
-                  child: AnimatedScale(
-                    duration: morph,
-                    curve: AppDesign.ease,
-                    scale: allSelected ? 1 : 0,
-                    child: Container(
-                      width: 10,
-                      height: 10,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: c.primary,
+                child: SizedBox(
+                  width: 22,
+                  height: 22,
+                  child: Center(
+                    child: AnimatedScale(
+                      duration: morph,
+                      curve: AppDesign.ease,
+                      scale: allSelected ? 1 : 0,
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: c.primary,
+                        ),
+                        child: const SizedBox(width: 10, height: 10),
                       ),
                     ),
                   ),
@@ -309,20 +324,14 @@ class _RuleTile extends StatelessWidget {
           : Colors.transparent,
       child: InkWell(
         onTap: onTap,
-        child: AnimatedContainer(
-          duration: morph,
-          curve: AppDesign.ease,
+        child: Padding(
           padding: const EdgeInsets.symmetric(
             horizontal: AppSpace.md,
             vertical: AppSpace.sm,
           ),
           child: Row(
             children: [
-              AnimatedContainer(
-                duration: morph,
-                curve: AppDesign.ease,
-                width: 22,
-                height: 22,
+              DecoratedBox(
                 decoration: BoxDecoration(
                   color: isSelected ? c.primary : Colors.transparent,
                   borderRadius: BorderRadius.circular(AppRadius.xs),
@@ -333,14 +342,18 @@ class _RuleTile extends StatelessWidget {
                     width: 1.6,
                   ),
                 ),
-                child: AnimatedScale(
-                  duration: morph,
-                  curve: AppDesign.ease,
-                  scale: isSelected ? 1 : 0,
-                  child: const Icon(
-                    Icons.check_rounded,
-                    size: AppSize.iconSm,
-                    color: Colors.white,
+                child: SizedBox(
+                  width: 22,
+                  height: 22,
+                  child: AnimatedScale(
+                    duration: morph,
+                    curve: AppDesign.ease,
+                    scale: isSelected ? 1 : 0,
+                    child: const Icon(
+                      Icons.check_rounded,
+                      size: AppSize.iconSm,
+                      color: Colors.white,
+                    ),
                   ),
                 ),
               ),
@@ -350,15 +363,14 @@ class _RuleTile extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    AnimatedDefaultTextStyle(
-                      duration: morph,
+                    Text(
+                      isAr ? titleAr : titleEn,
                       style: AppType.body.copyWith(
                         color: isSelected ? c.text : c.textSecondary,
                         fontWeight: isSelected
                             ? FontWeight.w600
                             : FontWeight.w500,
                       ),
-                      child: Text(isAr ? titleAr : titleEn),
                     ),
                     if ((isAr ? noteAr : noteEn) case final String note) ...[
                       const SizedBox(height: 2),

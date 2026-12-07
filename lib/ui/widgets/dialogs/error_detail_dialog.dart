@@ -32,7 +32,7 @@ class ErrorDetailDialog extends StatelessWidget {
     this.wordIndex,
   });
 
-  static const double _focusHeight = 58;
+  static const double _focusHeight = 60;
   static const double _detailHeight = 56;
   static const double _rowGap = 10;
 
@@ -72,13 +72,17 @@ class ErrorDetailDialog extends StatelessWidget {
           AppSpace.lg,
           AppSpace.lg,
         ),
-        headerBuilder: (context, c, isAr) => Directionality(
-          textDirection: TextDirection.rtl,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 4),
-            child: Center(
-              child: FittedBox(
-                fit: BoxFit.scaleDown,
+        headerBuilder: (context, c, isAr) => Padding(
+          padding: const EdgeInsetsDirectional.only(
+            start: 28,
+            top: 2,
+            bottom: 2,
+          ),
+          child: Center(
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Directionality(
+                textDirection: TextDirection.rtl,
                 child: _buildWordDisplay(c),
               ),
             ),
@@ -277,113 +281,173 @@ class ErrorDetailDialog extends StatelessWidget {
 
     return Container(
       decoration: BoxDecoration(
-        color: c.surfaceHigh.withValues(alpha: 0.36),
+        color: c.surfaceHigh.withValues(alpha: 0.48),
         borderRadius: BorderRadius.circular(AppRadius.lg),
-        border: Border.all(color: accent.withValues(alpha: 0.16)),
+        border: Border.all(color: c.border.withValues(alpha: 0.35)),
       ),
       clipBehavior: Clip.antiAlias,
-      child: Padding(
-        padding: EdgeInsets.symmetric(
-          horizontal: compact ? 12 : 14,
-          vertical: 12,
-        ),
-        child: Column(
-          mainAxisSize: compact ? MainAxisSize.max : MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            // ── 1. Rule / error name only ──
-            Row(
-              children: [
-                Container(
-                  width: 8,
-                  height: 8,
-                  decoration: BoxDecoration(
-                    color: accent,
-                    shape: BoxShape.circle,
+      child: Column(
+        mainAxisSize: compact ? MainAxisSize.max : MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Container(
+            height: 3,
+            color: accent.withValues(alpha: 0.85),
+          ),
+          if (compact)
+            Expanded(
+              child: _buildCardBody(
+                c: c,
+                isAr: isAr,
+                compact: compact,
+                accent: accent,
+                title: title,
+                expected: expected,
+                advice: advice,
+                hasDetail: hasDetail,
+                detail: detail,
+              ),
+            )
+          else
+            _buildCardBody(
+              c: c,
+              isAr: isAr,
+              compact: compact,
+              accent: accent,
+              title: title,
+              expected: expected,
+              advice: advice,
+              hasDetail: hasDetail,
+              detail: detail,
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildCardBody({
+    required ThemeColors c,
+    required bool isAr,
+    required bool compact,
+    required Color accent,
+    required String title,
+    required String expected,
+    required String advice,
+    required bool hasDetail,
+    required Widget detail,
+  }) {
+    return Padding(
+      padding: EdgeInsets.fromLTRB(
+        compact ? 11 : 14,
+        10,
+        compact ? 11 : 14,
+        11,
+      ),
+      child: Column(
+        mainAxisSize: compact ? MainAxisSize.max : MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          // ── 1. Rule / error name only (never truncates with ...) ──
+          Row(
+            children: [
+              Container(
+                width: 7,
+                height: 7,
+                decoration: BoxDecoration(
+                  color: accent,
+                  shape: BoxShape.circle,
+                ),
+              ),
+              const SizedBox(width: 7),
+              Expanded(
+                child: Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: AlignmentDirectional.centerStart,
+                    child: Text(
+                      title,
+                      maxLines: 1,
+                      textScaler: TextScaler.noScaling,
+                      style: AppType.bodySmall.copyWith(
+                        fontSize: 13,
+                        height: 1.25,
+                        color: c.text,
+                        fontWeight: FontWeight.w700,
+                        // Tracking is Latin-only: Arabic loses its joins.
+                        letterSpacing: isAr ? 0.0 : -0.1,
+                      ),
+                    ),
                   ),
                 ),
-                const SizedBox(width: 7),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+
+          // ── 2. Target letter focus ──
+          SizedBox(
+            height: _focusHeight,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10),
+              decoration: BoxDecoration(
+                color: accent.withValues(alpha: 0.07),
+                borderRadius: BorderRadius.circular(AppRadius.md),
+                border: Border.all(color: accent.withValues(alpha: 0.14)),
+              ),
+              alignment: Alignment.center,
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  expected,
+                  maxLines: 1,
+                  textDirection: TextDirection.rtl,
+                  style: AppType.metric.copyWith(
+                    fontSize: compact ? 30 : 34,
+                    color: expected == '—' ? c.muted : c.text,
+                    fontWeight: FontWeight.bold,
+                    height: 1.25,
+                  ),
+                  textScaler: TextScaler.noScaling,
+                ),
+              ),
+            ),
+          ),
+
+          // ── 3. Duration meter or yours → correct ──
+          if (hasDetail || compact) ...[
+            const SizedBox(height: 10),
+            SizedBox(height: _detailHeight, child: detail),
+          ],
+
+          if (advice.isNotEmpty) ...[
+            if (compact) const Spacer() else const SizedBox(height: 10),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                Icon(
+                  Icons.lightbulb_outline_rounded,
+                  size: 13,
+                  color: accent,
+                ),
+                const SizedBox(width: 5),
                 Expanded(
                   child: Text(
-                    title,
-                    maxLines: 1,
+                    advice,
+                    maxLines: 2,
                     overflow: TextOverflow.ellipsis,
-                    style: AppType.bodySmall.copyWith(
-                      fontSize: 13,
-                      height: 1.25,
-                      color: c.text,
-                      fontWeight: FontWeight.w700,
-                      // Tracking is Latin-only: Arabic loses its joins.
-                      letterSpacing: isAr ? 0.0 : -0.1,
+                    style: AppType.micro.copyWith(
+                      fontSize: 11.5,
+                      color: c.textSecondary,
+                      fontWeight: FontWeight.w600,
+                      height: 1.3,
                     ),
                   ),
                 ),
               ],
             ),
-            const SizedBox(height: 10),
-
-            // ── 2. Target letter focus ──
-            SizedBox(
-              height: _focusHeight,
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10),
-                decoration: BoxDecoration(
-                  color: accent.withValues(alpha: 0.08),
-                  borderRadius: BorderRadius.circular(AppRadius.md),
-                ),
-                alignment: Alignment.center,
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: Text(
-                    expected,
-                    maxLines: 1,
-                    textDirection: TextDirection.rtl,
-                    style: AppType.metric.copyWith(
-                      fontSize: compact ? 28 : 32,
-                      color: expected == '—' ? c.muted : c.text,
-                      fontWeight: FontWeight.bold,
-                      height: 1.25,
-                    ),
-                    textScaler: TextScaler.noScaling,
-                  ),
-                ),
-              ),
-            ),
-            // ── 3. Duration meter or yours → correct ──
-            if (hasDetail || compact) ...[
-              const SizedBox(height: 10),
-              SizedBox(height: _detailHeight, child: detail),
-            ],
-
-            if (advice.isNotEmpty) ...[
-              if (compact) const Spacer() else const SizedBox(height: 10),
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.center,
-                children: [
-                  Icon(
-                    Icons.lightbulb_outline_rounded,
-                    size: 13,
-                    color: accent,
-                  ),
-                  const SizedBox(width: 5),
-                  Expanded(
-                    child: Text(
-                      advice,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: AppType.micro.copyWith(
-                        fontSize: 11.5,
-                        color: c.textSecondary,
-                        fontWeight: FontWeight.w600,
-                        height: 1.3,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ],
           ],
-        ),
+        ],
       ),
     );
   }
@@ -480,13 +544,13 @@ class ErrorDetailDialog extends StatelessWidget {
         ),
         const SizedBox(height: 8),
         SizedBox(
-          height: 7,
+          height: 6,
           child: Stack(
             alignment: AlignmentDirectional.centerStart,
             children: [
               Container(
                 decoration: BoxDecoration(
-                  color: c.border.withValues(alpha: 0.45),
+                  color: c.border.withValues(alpha: 0.3),
                   borderRadius: BorderRadius.circular(AppRadius.pill),
                 ),
               ),
@@ -522,6 +586,7 @@ class ErrorDetailDialog extends StatelessWidget {
         decoration: BoxDecoration(
           color: color.withValues(alpha: AppStateLayer.container),
           borderRadius: BorderRadius.circular(AppRadius.md),
+          border: Border.all(color: color.withValues(alpha: 0.18)),
         ),
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
@@ -569,16 +634,31 @@ class ErrorDetailDialog extends StatelessWidget {
         Expanded(child: cell(isAr ? 'نطقك' : 'Yours', predicted, c.red)),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 4),
-          child: Icon(
-            isAr ? Icons.arrow_back_rounded : Icons.arrow_forward_rounded,
-            size: 14,
-            color: c.primary,
+          child: Center(
+            child: Container(
+              width: 20,
+              height: 20,
+              decoration: BoxDecoration(
+                color: c.primary.withValues(alpha: 0.10),
+                shape: BoxShape.circle,
+              ),
+              child: Icon(
+                isAr ? Icons.arrow_back_rounded : Icons.arrow_forward_rounded,
+                size: 13,
+                color: c.primary,
+              ),
+            ),
           ),
         ),
         Expanded(child: cell(isAr ? 'الصواب' : 'Correct', expected, c.primary)),
       ],
     );
   }
+
+  static final RegExp _dedupeLetterRe = RegExp(r'([\u0621-\u064A])\1+');
+  static final RegExp _dedupeSyllableRe = RegExp(
+    r'([\u0621-\u064A][\u064B-\u065F]?)(?:\1)+',
+  );
 
   // ──────────────────────────────────────────────────────────────────────────
   // Phonetic Sanitizer Helper
@@ -644,12 +724,12 @@ class ErrorDetailDialog extends StatelessWidget {
         .replaceAll('\u200D', '');
 
     cleaned = cleaned.replaceAllMapped(
-      RegExp(r'([\u0621-\u064A])\1+'),
+      _dedupeLetterRe,
       (match) => match.group(1)!,
     );
 
     cleaned = cleaned.replaceAllMapped(
-      RegExp(r'([\u0621-\u064A][\u064B-\u065F]?)(?:\1)+'),
+      _dedupeSyllableRe,
       (match) => match.group(1)!,
     );
 
@@ -706,6 +786,8 @@ class _QvpWordPainter extends CustomPainter {
     required this.color,
   });
 
+  static final Paint _wordPaint = Paint()..isAntiAlias = true;
+
   @override
   void paint(Canvas canvas, Size size) {
     final double wordW = word.x1 - word.x0;
@@ -720,13 +802,11 @@ class _QvpWordPainter extends CustomPainter {
     canvas.translate(dx, dy);
     canvas.scale(scale);
 
-    final paint = Paint()
-      ..color = color
-      ..isAntiAlias = true;
+    _wordPaint.color = color;
 
     for (int i = 0; i < word.nPaths; i++) {
       final p = page.path(word.firstPath + i);
-      canvas.drawPath(p, paint);
+      canvas.drawPath(p, _wordPaint);
     }
     canvas.restore();
   }

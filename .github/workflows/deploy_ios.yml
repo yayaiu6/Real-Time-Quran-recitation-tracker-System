@@ -219,6 +219,8 @@ jobs:
       - name: Build and upload to TestFlight
         if: steps.cfg.outputs.action == 'testflight'
         working-directory: ios
+        env:
+          QURANLAB_KEY: ${{ secrets.QURANLAB_KEY || secrets.QURANLAB_KEY_WEB }}
         run: bundle exec fastlane ci_ship_ios
 
       - name: Distribute to internal testers
@@ -239,6 +241,8 @@ jobs:
       - name: Build unsigned (smoke test)
         if: steps.cfg.outputs.action == 'unsigned'
         working-directory: ios
+        env:
+          QURANLAB_KEY: ${{ secrets.QURANLAB_KEY || secrets.QURANLAB_KEY_WEB }}
         run: bundle exec fastlane ci_build_unsigned
 
       # --- artefacts ---

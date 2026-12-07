@@ -6,7 +6,6 @@ import '../core/highlighting_controller.dart';
 import '../core/platform_utils.dart';
 import 'widgets/dialogs/dialog_service.dart';
 import '../core/app_state.dart';
-import 'theme/app_theme.dart';
 import 'widgets/mic_bar.dart';
 import 'widgets/reader_banner.dart';
 import '../mushaf/mushaf_view.dart';
@@ -17,8 +16,6 @@ class TrackingScreen extends StatefulWidget {
   final HighlightingController controller;
   final bool isRecording;
   final bool isVoiceSearching;
-  final String voiceSearchText;
-  final ValueListenable<String>? voiceSearchTextNotifier;
   final VoidCallback onToggleRecord;
   final VoidCallback onVoiceSearchToggle;
   final bool isLoadingEngine;
@@ -32,8 +29,6 @@ class TrackingScreen extends StatefulWidget {
     required this.controller,
     required this.isRecording,
     required this.isVoiceSearching,
-    this.voiceSearchText = '',
-    this.voiceSearchTextNotifier,
     this.voiceSearchResultNotifier,
     this.onSelectVoiceCandidate,
     this.onVoiceSearchHoldChanged,
@@ -48,28 +43,21 @@ class TrackingScreen extends StatefulWidget {
 }
 
 class _TrackingScreenState extends State<TrackingScreen>
-    with TickerProviderStateMixin, WidgetsBindingObserver {
-  final ValueNotifier<String> _voiceSearchNotifier = ValueNotifier('');
+    with WidgetsBindingObserver {
   late final ValueNotifier<int> _surahNotifier;
+  late final ValueNotifier<bool> _isRecordingNotifier;
+  late Widget _mushafView;
 
-  AppBannerInfo? _lastBanner;
   int? _lastAyah;
   int? _lastSurah;
-  late final Listenable _screenThemeLanguageListenable;
-  late final Listenable _bottomBarListenable;
 
   @override
   void initState() {
     super.initState();
-    final app = AppState.instance;
     _surahNotifier = ValueNotifier<int>(_effectiveSurah);
-    _screenThemeLanguageListenable = app.languageNotifier;
-    _bottomBarListenable = Listenable.merge([
-      app.languageNotifier,
-      app.blurModeNotifier,
-      app.modeNotifier,
-      _surahNotifier,
-    ]);
+    _isRecordingNotifier = ValueNotifier<bool>(widget.isRecording);
+    _mushafView = _buildMushafView();
+
     if (!PlatformCapabilities.isWeb) {
       WidgetsBinding.instance.addObserver(this);
       SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
@@ -77,6 +65,16 @@ class _TrackingScreenState extends State<TrackingScreen>
     widget.controller.addListener(_onControllerUpdate);
     widget.controller.activeAyah.addListener(_onActiveAyahChanged);
     AppState.instance.currentMushafPage.addListener(_onMushafPageChanged);
+  }
+
+  Widget _buildMushafView() {
+    return MushafView(
+      key: const ValueKey('mushaf_view_main'),
+      controller: widget.controller,
+      isRecording: widget.isRecording,
+      isRecordingListenable: _isRecordingNotifier,
+      showBottomPageNumber: true,
+    );
   }
 
   @override
@@ -104,12 +102,10 @@ class _TrackingScreenState extends State<TrackingScreen>
 
     if (!isDesktop) {
       if (state == AppLifecycleState.resumed) {
-        // Re-assert immersive sticky fullscreen mode whenever app regains focus or is resumed
         SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
       } else if (state == AppLifecycleState.paused ||
           state == AppLifecycleState.inactive ||
           state == AppLifecycleState.hidden) {
-        // Microphone recording and voice search are suspended.
         if (widget.isRecording) {
           widget.onToggleRecord();
         }
@@ -128,7 +124,7 @@ class _TrackingScreenState extends State<TrackingScreen>
     widget.controller.removeListener(_onControllerUpdate);
     widget.controller.activeAyah.removeListener(_onActiveAyahChanged);
     AppState.instance.currentMushafPage.removeListener(_onMushafPageChanged);
-    _voiceSearchNotifier.dispose();
+    _isRecordingNotifier.dispose();
     _surahNotifier.dispose();
     super.dispose();
   }
@@ -137,7 +133,15 @@ class _TrackingScreenState extends State<TrackingScreen>
   void didUpdateWidget(TrackingScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (widget.controller != oldWidget.controller) {
+      oldWidget.controller.removeListener(_onControllerUpdate);
+      oldWidget.controller.activeAyah.removeListener(_onActiveAyahChanged);
+      widget.controller.addListener(_onControllerUpdate);
+      widget.controller.activeAyah.addListener(_onActiveAyahChanged);
       _surahNotifier.value = widget.controller.targetSurah;
+      _mushafView = _buildMushafView();
+    }
+    if (widget.isRecording != oldWidget.isRecording) {
+      _isRecordingNotifier.value = widget.isRecording;
     }
     if (widget.isRecording && !oldWidget.isRecording) {
       AppState.instance.dismissBanner();
@@ -151,8 +155,6 @@ class _TrackingScreenState extends State<TrackingScreen>
             context,
             onStop: widget.onVoiceSearchToggle,
             isLoading: widget.isVoiceSearchLoading,
-            asrTextNotifier:
-                widget.voiceSearchTextNotifier ?? _voiceSearchNotifier,
             searchResultNotifier: widget.voiceSearchResultNotifier,
             onSelectCandidate: widget.onSelectVoiceCandidate,
             onHoldChanged: widget.onVoiceSearchHoldChanged,
@@ -171,9 +173,6 @@ class _TrackingScreenState extends State<TrackingScreen>
   void _onControllerUpdate() {
     final newSurah = widget.controller.targetSurah;
     if (newSurah == _lastSurah) return;
-    // Plain field writes only: build() reads neither field (the surah shown
-    // in the bar comes from _surahNotifier), so the old setState here
-    // rebuilt the entire screen — mushaf included — for nothing.
     _lastSurah = newSurah;
     _lastAyah = null;
     _surahNotifier.value = newSurah;
@@ -215,8 +214,6 @@ class _TrackingScreenState extends State<TrackingScreen>
     DialogService.showSurahPicker(
       context,
       current: _effectiveSurah,
-      isRecording: widget.isRecording,
-      onToggleRecord: widget.onToggleRecord,
       onPick: (n, {ayah}) async {
         if (widget.isRecording) {
           widget.onToggleRecord();
@@ -228,9 +225,6 @@ class _TrackingScreenState extends State<TrackingScreen>
 
         widget.controller.selectCoordinate(n, ayah);
         MushafProvider.instance.syncPositionAndPage(n, ayah);
-
-        // Direct assignment: build() does not read _lastAyah, it only guards
-        // duplicate position saves in _onActiveAyahChanged.
         _lastAyah = ayah;
       },
     );
@@ -238,16 +232,12 @@ class _TrackingScreenState extends State<TrackingScreen>
 
   @override
   Widget build(BuildContext context) {
-    final bottom = MediaQuery.paddingOf(context).bottom;
     final app = AppState.instance;
 
-    return ListenableBuilder(
-      listenable: _screenThemeLanguageListenable,
-      // The mushaf subtree rides in the child slot: language/theme
-      // notifications reuse this exact widget instance and therefore never
-      // rebuild the page — only the chrome around it.
-      child: _buildVerseContent(),
-      builder: (context, child) {
+    return ValueListenableBuilder<AppLanguage>(
+      valueListenable: app.languageNotifier,
+      child: _mushafView,
+      builder: (context, _, mushafChild) {
         final c = app.colors;
 
         return Directionality(
@@ -258,96 +248,57 @@ class _TrackingScreenState extends State<TrackingScreen>
             body: Stack(
               fit: StackFit.expand,
               children: [
-                // Calm reading ground behind the mushaf page.
-                const Positioned.fill(child: AppBackdrop()),
+                // Cached MushafView instance: never rebuilds on recording,
+                // voice-search, engine-loading, or language/banner updates.
+                mushafChild!,
 
-                // Cached child from ListenableBuilder above (see there).
-                child!,
-
-                // Bottom action bar: record key, navigation and quiet tools.
                 Positioned(
                   left: 0,
                   right: 0,
                   bottom: 0,
-                  child: AnimatedBuilder(
-                    animation: _bottomBarListenable,
-                    builder: (context, _) {
-                      final effectiveSurah = _effectiveSurah;
-                      final surahName = _getSurahName(
-                        effectiveSurah,
-                        app.isArabic,
-                      );
-
-                      return BottomActionBar(
-                        key: const ValueKey('unified_dock_bar'),
-                        isRecording: widget.isRecording,
-                        isLoadingEngine: widget.isLoadingEngine,
-                        c: c,
-                        isVoiceSearching: widget.isVoiceSearching,
-                        onVoiceSearchToggle: widget.onVoiceSearchToggle,
-                        onMic: () {
-                          app.dismissBanner();
-                          if (widget.isVoiceSearching) {
-                            widget.onVoiceSearchToggle();
-                          } else {
-                            widget.onToggleRecord();
-                          }
-                        },
-                        isBlur: app.isBlurMode,
-                        onToggleBlur: () {
-                          app.toggleBlurMode();
-                          if (app.isBlurMode) {
-                            app.showBlurBanner(true);
-                          } else {
-                            app.dismissBanner();
-                          }
-                        },
-                        isTajweed: app.currentMode == AppMode.tajweed,
-                        onToggleTajweed: () {
-                          DialogService.showTajweedSettings(context);
-                        },
-                        surahName: surahName,
-                        onSurahTap: _showSurahPicker,
-                      );
+                  child: BottomActionBar(
+                    key: const ValueKey('unified_dock_bar'),
+                    isRecording: widget.isRecording,
+                    isLoadingEngine: widget.isLoadingEngine,
+                    c: c,
+                    isVoiceSearching: widget.isVoiceSearching,
+                    onVoiceSearchToggle: widget.onVoiceSearchToggle,
+                    onMic: () {
+                      app.dismissBanner();
+                      if (widget.isVoiceSearching) {
+                        widget.onVoiceSearchToggle();
+                      } else {
+                        widget.onToggleRecord();
+                      }
                     },
+                    onToggleBlur: () {
+                      app.toggleBlurMode();
+                      if (app.isBlurMode) {
+                        app.showBlurBanner(true);
+                      } else {
+                        app.dismissBanner();
+                      }
+                    },
+                    onToggleTajweed: () {
+                      DialogService.showTajweedSettings(context);
+                    },
+                    effectiveSurah: _surahNotifier,
+                    onSurahTap: _showSurahPicker,
                   ),
                 ),
 
-                // Floating notice banner. Scoped listener: only the banner
-                // rebuilds when a notice appears or expires.
                 ValueListenableBuilder<AppBannerInfo?>(
                   valueListenable: app.bannerNotifier,
-                  builder: (context, activeBanner, _) {
-                    if (activeBanner != null) _lastBanner = activeBanner;
-                    return ReaderBanner(
-                      activeBanner: activeBanner,
-                      lastBanner: _lastBanner,
-                      bottomSafeInset: bottom,
-                      onDismiss: app.dismissBanner,
-                    );
-                  },
+                  builder: (context, activeBanner, _) => ReaderBanner(
+                    activeBanner: activeBanner,
+                    onDismiss: app.dismissBanner,
+                  ),
                 ),
               ],
             ),
           ),
         );
       },
-    );
-  }
-
-  String _getSurahName(int surahNum, bool isArabic) {
-    if (isArabic) {
-      return QuranMetadata.getSurahNameArabic(surahNum);
-    }
-    return QuranMetadata.getSurahNameEnglish(surahNum);
-  }
-
-  Widget _buildVerseContent() {
-    return MushafView(
-      key: const ValueKey('mushaf_view_main'),
-      controller: widget.controller,
-      isRecording: widget.isRecording,
-      showBottomPageNumber: true,
     );
   }
 }

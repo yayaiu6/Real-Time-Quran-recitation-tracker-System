@@ -214,11 +214,22 @@ def flutter_sh(args)
   sh("cd #{ROOT.shellescape} && #{prefix}#{flutter.shellescape} #{args}")
 end
 
+def quranlab_key_args
+  key = ENV["QURANLAB_KEY"].to_s
+  if !key.empty?
+    " --dart-define=QURANLAB_KEY=#{key.shellescape}"
+  elsif File.exist?("#{ROOT}/quranlab.json")
+    " --dart-define-from-file=quranlab.json"
+  else
+    ""
+  end
+end
+
 def build_ios(marketing, n, export_plist: "ios/ExportOptions.plist")
   ensure_model!
 
   flutter_sh("build ipa --release --build-name=#{marketing} --build-number=#{n} " \
-             "--export-options-plist=#{export_plist}")
+             "--export-options-plist=#{export_plist}#{quranlab_key_args}")
 
   ipa = Dir["#{ROOT}/build/ios/ipa/*.ipa"].max_by { |f| File.mtime(f) }
   UI.user_error!("No IPA in build/ios/ipa/ — check Xcode signing") if ipa.nil?
@@ -566,7 +577,7 @@ end
 desc "CI: build unsigned only (no secrets needed) — compile check"
 lane :ci_build_unsigned do
   ensure_model!
-  flutter_sh("build ipa --release --no-codesign")
+  flutter_sh("build ipa --release --no-codesign#{quranlab_key_args}")
   UI.success("✅ Unsigned archive built.")
 end
 

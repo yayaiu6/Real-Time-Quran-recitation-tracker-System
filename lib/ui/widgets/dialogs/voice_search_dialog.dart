@@ -1,10 +1,22 @@
 import 'dart:math' as math;
+import 'dart:ui' as ui;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:quran_tarteel/quran_tarteel.dart'
     show AyahSearchMatch, VoiceSearchResult;
+import 'package:qvp_flutter/qvp_flutter.dart'
+    show
+        QvpPage,
+        QvpPassage,
+        QvpPassageAlign,
+        QvpPassageDraw,
+        QvpPassageLayout,
+        QvpPassageRow,
+        QvpPassageSpec,
+        paintPassage;
 import '../../../core/app_state.dart';
+import '../../../mushaf/mushaf_provider.dart';
 import '../../theme/app_theme.dart';
 import 'dialog_base.dart';
 
@@ -20,7 +32,6 @@ import 'dialog_base.dart';
 class VoiceSearchDialog extends StatefulWidget {
   final VoidCallback onStop;
   final ValueListenable<bool>? isLoading;
-  final ValueListenable<String>? asrTextNotifier;
   final ValueListenable<VoiceSearchResult?>? searchResultNotifier;
   final void Function(int surah, int ayah)? onSelectCandidate;
   final ValueChanged<bool>? onHoldChanged;
@@ -29,7 +40,6 @@ class VoiceSearchDialog extends StatefulWidget {
     super.key,
     required this.onStop,
     this.isLoading,
-    this.asrTextNotifier,
     this.searchResultNotifier,
     this.onSelectCandidate,
     this.onHoldChanged,
@@ -40,7 +50,6 @@ class VoiceSearchDialog extends StatefulWidget {
     BuildContext context, {
     required VoidCallback onStop,
     ValueListenable<bool>? isLoading,
-    ValueListenable<String>? asrTextNotifier,
     ValueListenable<VoiceSearchResult?>? searchResultNotifier,
     void Function(int surah, int ayah)? onSelectCandidate,
     ValueChanged<bool>? onHoldChanged,
@@ -52,7 +61,6 @@ class VoiceSearchDialog extends StatefulWidget {
       builder: (_) => VoiceSearchDialog(
         onStop: onStop,
         isLoading: isLoading,
-        asrTextNotifier: asrTextNotifier,
         searchResultNotifier: searchResultNotifier,
         onSelectCandidate: onSelectCandidate,
         onHoldChanged: onHoldChanged,
@@ -113,6 +121,7 @@ class _VoiceSearchDialogState extends State<VoiceSearchDialog>
 
     _currentResult = widget.searchResultNotifier?.value;
     widget.searchResultNotifier?.addListener(_onSearchResultChanged);
+    widget.isLoading?.addListener(_syncPulse);
 
     if (_currentResult != null && _currentResult!.candidates.isNotEmpty) {
       if (_currentResult!.isUnique && _currentResult!.topMatch != null) {
@@ -132,10 +141,10 @@ class _VoiceSearchDialogState extends State<VoiceSearchDialog>
 
   bool _reduceMotion = false;
 
-  /// Runs the ambient pulse only when it is meaningful: the reader has not
-  /// paused the countdown and the platform is not asking for reduced motion.
+  /// Runs the ambient pulse only when it is visible and active.
   void _syncPulse() {
-    final bool shouldRun = !_reduceMotion && !_isCountdownPaused;
+    final bool isLoading = widget.isLoading?.value ?? false;
+    final bool shouldRun = !_reduceMotion && !_isCountdownPaused && !isLoading;
     if (shouldRun) {
       if (!_pulseCtrl.isAnimating) _pulseCtrl.repeat(reverse: true);
     } else if (_pulseCtrl.isAnimating) {
@@ -152,6 +161,7 @@ class _VoiceSearchDialogState extends State<VoiceSearchDialog>
 
   @override
   void dispose() {
+    widget.isLoading?.removeListener(_syncPulse);
     widget.searchResultNotifier?.removeListener(_onSearchResultChanged);
     _pulseCtrl.dispose();
     _countdownCtrl.dispose();
@@ -171,7 +181,14 @@ class _VoiceSearchDialogState extends State<VoiceSearchDialog>
     for (var i = 0; i < a.candidates.length; i++) {
       final x = a.candidates[i];
       final y = b.candidates[i];
-      if (x.surah != y.surah || x.ayah != y.ayah) return false;
+      if (x.surah != y.surah ||
+          x.ayah != y.ayah ||
+          x.startAyah != y.startAyah ||
+          x.endAyah != y.endAyah ||
+          x.startWordIdx != y.startWordIdx ||
+          x.endWordIdx != y.endWordIdx) {
+        return false;
+      }
     }
     return true;
   }
@@ -280,7 +297,7 @@ class _VoiceSearchDialogState extends State<VoiceSearchDialog>
           maxHeightFactor: 0.82,
           showCloseButton: false,
           builder: (context, c, isAr) => Padding(
-            padding: const EdgeInsets.fromLTRB(18, 4, 18, 18),
+            padding: const EdgeInsets.fromLTRB(18, 20, 18, 18),
             child: widget.isLoading != null
                 ? ValueListenableBuilder<bool>(
                     valueListenable: widget.isLoading!,
@@ -341,18 +358,8 @@ class _VoiceSearchDialogState extends State<VoiceSearchDialog>
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        // ── Top Close Button ──
-        Align(
-          alignment: AlignmentDirectional.topEnd,
-          child: AppCloseIconButton(
-            tooltip: isAr ? 'إلغاء' : 'Cancel',
-            onPressed: _cancelSearch,
-          ),
-        ),
-
         // ── Hero Section (Listening or Candidates) ──
         if (!hasCandidates) ...[
-          const SizedBox(height: 4),
           _buildHeroListening(c, isAr),
           const SizedBox(height: 8),
         ] else ...[
@@ -452,6 +459,49 @@ class _VoiceSearchDialogState extends State<VoiceSearchDialog>
                 ),
               ),
             ],
+          ),
+        ),
+        const SizedBox(height: 18),
+
+        // Stop button shown only while no candidate verses have been added yet
+        Semantics(
+          button: true,
+          label: isAr ? 'إيقاف البحث الصوتي' : 'Stop voice search',
+          child: Material(
+            color: c.error.withValues(alpha: 0.08),
+            shape: StadiumBorder(
+              side: BorderSide(color: c.error.withValues(alpha: 0.24)),
+            ),
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
+              onTap: _cancelSearch,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(
+                  minHeight: AppSize.touchTarget,
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppSpace.lg,
+                    vertical: AppSpace.xs,
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        Icons.stop_rounded,
+                        size: AppSize.iconSm,
+                        color: c.error,
+                      ),
+                      const SizedBox(width: AppSpace.xxs),
+                      Text(
+                        isAr ? 'إيقاف' : 'Stop',
+                        style: AppType.buttonFor(isAr).copyWith(color: c.error),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
           ),
         ),
       ],
@@ -640,13 +690,13 @@ class _VoiceSearchDialogState extends State<VoiceSearchDialog>
     final surahTitle = rawTitle.isNotEmpty ? rawTitle : '${match.surah}';
 
     return Material(
-      color: Colors.transparent,
+      type: MaterialType.transparency,
       child: InkWell(
         onTap: () => _selectCandidate(match.surah, match.ayah),
-        borderRadius: BorderRadius.circular(AppDesign.rMd),
+        borderRadius: BorderRadius.circular(AppDesign.rLg),
         hoverColor: c.primary.withValues(alpha: AppStateLayer.hover),
         splashColor: c.primary.withValues(alpha: AppStateLayer.pressed),
-        child: Container(
+        child: Ink(
           padding: const EdgeInsets.fromLTRB(14, 11, 14, 12),
           decoration: BoxDecoration(
             color: isTop
@@ -694,27 +744,414 @@ class _VoiceSearchDialogState extends State<VoiceSearchDialog>
                   ],
                 ),
               ),
-              if (match.textPhoneme != null &&
-                  match.textPhoneme!.isNotEmpty) ...[
-                const SizedBox(height: AppSpace.xs),
-                Text(
-                  match.textPhoneme!,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  textDirection: TextDirection.rtl,
-                  textAlign: TextAlign.right,
-                  style: AppType.body.copyWith(
-                    height: 1.6,
-                    color: c.text.withValues(alpha: 0.80),
-                  ),
+              const SizedBox(height: AppSpace.xs),
+              _CandidateVerseText(
+                key: ValueKey(
+                  '${match.surah}:${match.startAyah}:${match.endAyah}:${match.startWordIdx}:${match.endWordIdx}',
                 ),
-              ],
+                match: match,
+                colors: c,
+              ),
             ],
           ),
         ),
       ),
     );
   }
+}
+
+/// Renders the matched ayah snippet using QVP's official Mushaf vector glyphs
+/// ([QvpPassage]) sliced to at most 2 rows around the matched words, baked
+/// into a cached [ui.Picture] so [MushafProvider] page evictions and dialog
+/// animations add zero overhead.
+class _CandidateVerseText extends StatefulWidget {
+  final AyahSearchMatch match;
+  final ThemeColors colors;
+
+  const _CandidateVerseText({
+    super.key,
+    required this.match,
+    required this.colors,
+  });
+
+  @override
+  State<_CandidateVerseText> createState() => _CandidateVerseTextState();
+}
+
+typedef _BakedPassage = ({
+  ui.Picture picture,
+  double width,
+  double height,
+  double requestedWidth,
+  int surah,
+  int startAyah,
+  int endAyah,
+  int startWordIdx,
+  int endWordIdx,
+  Color baseInk,
+  Color greenInk,
+});
+
+class _CandidateVerseTextState extends State<_CandidateVerseText> {
+  static const double _lineHeightPx = 30.0;
+  static const double _padY = 2.0;
+
+  _BakedPassage? _baked;
+  int _loadGen = 0;
+  String? _loadingKey;
+
+  @override
+  void dispose() {
+    _baked?.picture.dispose();
+    _baked = null;
+    super.dispose();
+  }
+
+  @override
+  void didUpdateWidget(covariant _CandidateVerseText old) {
+    super.didUpdateWidget(old);
+    final a = old.match;
+    final b = widget.match;
+    if (a.surah != b.surah ||
+        a.startAyah != b.startAyah ||
+        a.endAyah != b.endAyah ||
+        a.startWordIdx != b.startWordIdx ||
+        a.endWordIdx != b.endWordIdx ||
+        old.colors.text != widget.colors.text ||
+        old.colors.green != widget.colors.green) {
+      _baked?.picture.dispose();
+      _baked = null;
+      _loadingKey = null;
+      _loadGen++;
+    }
+  }
+
+  bool _matchesBaked(_BakedPassage b, double maxWidth, Color base, Color green) {
+    final m = widget.match;
+    return b.surah == m.surah &&
+        b.startAyah == m.startAyah &&
+        b.endAyah == m.endAyah &&
+        b.startWordIdx == m.startWordIdx &&
+        b.endWordIdx == m.endWordIdx &&
+        b.baseInk == base &&
+        b.greenInk == green &&
+        (b.requestedWidth - maxWidth).abs() <= 1.0;
+  }
+
+  static List<int> _pageNumbersFor(AyahSearchMatch m) {
+    final mushaf = MushafProvider.instance;
+    final int? startPage = mushaf.getPageForAyah(m.surah, m.startAyah);
+    if (startPage == null) return const [];
+    final int endPage = mushaf.getPageForAyah(m.surah, m.endAyah) ?? startPage;
+    return [for (int p = startPage; p <= endPage && p <= 604; p++) p];
+  }
+
+  static bool _needsNextPage(QvpPage page, AyahSearchMatch m) {
+    if (page.words.isEmpty) return false;
+    final last = page.words.last;
+    if (last.surah != m.surah || last.ayah > m.endAyah) return false;
+    final int? nextAyahPage = MushafProvider.instance.getPageForAyah(
+      m.surah,
+      m.endAyah + 1,
+    );
+    return nextAyahPage == null || nextAyahPage > page.page;
+  }
+
+  static List<QvpPage>? _tryCachedPages(AyahSearchMatch m) {
+    final mushaf = MushafProvider.instance;
+    if (!mushaf.isReady) return null;
+    final initial = _pageNumbersFor(m);
+    if (initial.isEmpty) return null;
+
+    final pages = <QvpPage>[];
+    int p = initial.first;
+    while (p <= 604) {
+      final page = mushaf.getCachedPage(p);
+      if (page == null || page.isDisposed) return null;
+      pages.add(page);
+      if (p >= initial.last && !_needsNextPage(page, m)) break;
+      p++;
+    }
+    return pages;
+  }
+
+  Future<void> _loadAndBake(
+    AyahSearchMatch m,
+    double maxWidth,
+    Color baseInk,
+    Color greenInk,
+    String reqKey,
+  ) async {
+    if (_loadingKey == reqKey) return;
+    _loadingKey = reqKey;
+    final int gen = ++_loadGen;
+
+    final mushaf = MushafProvider.instance;
+    if (!mushaf.isReady) await mushaf.loadData();
+    if (!mounted || gen != _loadGen) return;
+
+    final initial = _pageNumbersFor(m);
+    if (initial.isEmpty) return;
+
+    final pages = <QvpPage>[];
+    int p = initial.first;
+    while (p <= 604) {
+      final cached = mushaf.getCachedPage(p);
+      final page = (cached != null && !cached.isDisposed)
+          ? cached
+          : await mushaf.getPage(p);
+      if (!mounted || gen != _loadGen) return;
+      if (page == null || page.isDisposed) break;
+      pages.add(page);
+      if (p >= initial.last && !_needsNextPage(page, m)) break;
+      p++;
+    }
+    if (!mounted || gen != _loadGen || pages.isEmpty) return;
+
+    final baked = _bakePassage(pages, m, maxWidth, baseInk, greenInk);
+    if (!mounted || gen != _loadGen) {
+      baked?.picture.dispose();
+      return;
+    }
+    setState(() {
+      _baked?.picture.dispose();
+      _baked = baked;
+      _loadingKey = null;
+    });
+  }
+
+  static bool _isMatchedWord(int surah, int ayah, int word1, AyahSearchMatch m) {
+    final int idx0 = word1 - 1;
+    if (surah != m.surah ||
+        idx0 < 0 ||
+        ayah < m.startAyah ||
+        ayah > m.endAyah) {
+      return false;
+    }
+    if (m.startAyah == m.endAyah) {
+      return idx0 >= m.startWordIdx && idx0 <= m.endWordIdx;
+    }
+    if (ayah == m.startAyah) return idx0 >= m.startWordIdx;
+    if (ayah == m.endAyah) return idx0 <= m.endWordIdx;
+    return true;
+  }
+
+  static _BakedPassage? _bakePassage(
+    List<QvpPage> pages,
+    AyahSearchMatch m,
+    double maxWidth,
+    Color baseInk,
+    Color greenInk,
+  ) {
+    if (m.surah < 1 || m.startAyah < 1 || m.endAyah < m.startAyah) return null;
+
+    final QvpPassage passage;
+    try {
+      passage = QvpPassage.load(pages, m.surah, m.startAyah, to: m.endAyah);
+    } catch (_) {
+      return null;
+    }
+
+    try {
+      final double scale = passage.lineSpacing > 0
+          ? (_lineHeightPx / passage.lineSpacing)
+          : 1.0;
+      final QvpPassageLayout? layout = passage.layout(
+        QvpPassageSpec(
+          width: maxWidth,
+          scale: scale,
+          padding: 2,
+          align: QvpPassageAlign.right,
+          maxRows: 0,
+        ),
+      );
+      if (layout == null || layout.rows.isEmpty) return null;
+
+      int firstMatchedRow = 0;
+      final wordRow = <(int, int, int, int), int>{};
+      bool foundMatch = false;
+      for (final pw in layout.words) {
+        wordRow[(pw.page, pw.surah, pw.ayah, pw.word)] = pw.row;
+        if (!foundMatch && _isMatchedWord(pw.surah, pw.ayah, pw.word, m)) {
+          firstMatchedRow = pw.row;
+          foundMatch = true;
+        }
+      }
+
+      final int totalRows = layout.rows.length;
+      final int startRow = totalRows <= 2
+          ? 0
+          : firstMatchedRow.clamp(0, totalRows - 2);
+      final int endRow = math.min(startRow + 1, totalRows - 1);
+      final QvpPassageRow topRow = layout.rows[startRow];
+      final QvpPassageRow botRow = layout.rows[endRow];
+
+      final double yOffset = topRow.y0 - _padY;
+      final double sliceHeight = math.max(
+        1.0,
+        (botRow.y1 - topRow.y0) + _padY * 2,
+      );
+
+      final pageMap = <int, QvpPage>{};
+      final matchedPathsByPage = <int, Set<int>>{};
+      final pathRowByPage = <int, Map<int, int>>{};
+      for (final page in pages) {
+        if (page.isDisposed) continue;
+        pageMap[page.page] = page;
+        final matched = <int>{};
+        final pathRow = <int, int>{};
+        for (final w in page.words) {
+          if (w.surah != m.surah ||
+              w.ayah < m.startAyah ||
+              w.ayah > m.endAyah) {
+            continue;
+          }
+          final int? r = wordRow[(page.page, w.surah, w.ayah, w.word)];
+          final bool hit = _isMatchedWord(w.surah, w.ayah, w.word, m);
+          if (r == null && !hit) continue;
+          for (int p = w.firstPath; p < w.firstPath + w.nPaths; p++) {
+            if (hit) matched.add(p);
+            if (r != null) pathRow[p] = r;
+          }
+        }
+        matchedPathsByPage[page.page] = matched;
+        pathRowByPage[page.page] = pathRow;
+      }
+
+      final recorder = ui.PictureRecorder();
+      final canvas = ui.Canvas(
+        recorder,
+        ui.Rect.fromLTWH(0, 0, layout.width, sliceHeight),
+      );
+      canvas.translate(0, -yOffset);
+
+      final normalDraws = <QvpPassageDraw>[];
+      final matchedDraws = <QvpPassageDraw>[];
+      final places = layout.placements;
+      final double s = layout.scale;
+
+      for (final d in layout.draws) {
+        final page = pageMap[d.page];
+        if (page == null || page.isDisposed) continue;
+        if (totalRows > 2) {
+          final int? wr = pathRowByPage[d.page]?[d.path];
+          if (wr != null) {
+            if (wr < startRow || wr > endRow) continue;
+          } else {
+            final q = d.placement < places.length ? places[d.placement] : null;
+            final double cy = q == null
+                ? 0
+                : s * (q.ky * page.path(d.path).getBounds().center.dy + q.dy);
+            if (cy < topRow.y0 - 1.0 || cy > botRow.y1 + 1.0) continue;
+          }
+        }
+        if (matchedPathsByPage[d.page]?.contains(d.path) ?? false) {
+          matchedDraws.add(d);
+        } else {
+          normalDraws.add(d);
+        }
+      }
+
+      if (normalDraws.isNotEmpty) {
+        paintPassage(canvas, layout, pageMap, baseInk, draws: normalDraws);
+      }
+      if (matchedDraws.isNotEmpty) {
+        paintPassage(canvas, layout, pageMap, greenInk, draws: matchedDraws);
+      }
+
+      return (
+        picture: recorder.endRecording(),
+        width: layout.width,
+        height: sliceHeight,
+        requestedWidth: maxWidth,
+        surah: m.surah,
+        startAyah: m.startAyah,
+        endAyah: m.endAyah,
+        startWordIdx: m.startWordIdx,
+        endWordIdx: m.endWordIdx,
+        baseInk: baseInk,
+        greenInk: greenInk,
+      );
+    } finally {
+      passage.dispose();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final ThemeColors c = widget.colors;
+    final Color baseInk = c.text.withValues(alpha: 0.85);
+    final Color greenInk = c.green;
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final double maxWidth = constraints.maxWidth.isFinite
+            ? constraints.maxWidth
+            : 280.0;
+        var baked = _baked;
+        if (baked == null ||
+            !_matchesBaked(baked, maxWidth, baseInk, greenInk)) {
+          final cachedPages = _tryCachedPages(widget.match);
+          if (cachedPages != null) {
+            final fresh = _bakePassage(
+              cachedPages,
+              widget.match,
+              maxWidth,
+              baseInk,
+              greenInk,
+            );
+            if (fresh != null) {
+              _baked?.picture.dispose();
+              _baked = fresh;
+              _loadingKey = null;
+              baked = fresh;
+            }
+          }
+          if (baked == null ||
+              !_matchesBaked(baked, maxWidth, baseInk, greenInk)) {
+            final m = widget.match;
+            final String reqKey =
+                '${m.surah}:${m.startAyah}:${m.endAyah}:${m.startWordIdx}:${m.endWordIdx}:${maxWidth.round()}:${baseInk.toARGB32()}:${greenInk.toARGB32()}';
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              if (mounted) {
+                _loadAndBake(m, maxWidth, baseInk, greenInk, reqKey);
+              }
+            });
+          }
+        }
+
+        if (baked == null) {
+          return const SizedBox(height: _lineHeightPx * 1.8);
+        }
+
+        return SizedBox(
+          width: double.infinity,
+          child: Align(
+            alignment: Alignment.centerRight,
+            child: CustomPaint(
+              size: ui.Size(baked.width, baked.height),
+              painter: _QvpPassagePicturePainter(baked.picture),
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _QvpPassagePicturePainter extends CustomPainter {
+  final ui.Picture picture;
+
+  const _QvpPassagePicturePainter(this.picture);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.drawPicture(picture);
+  }
+
+  @override
+  bool shouldRepaint(_QvpPassagePicturePainter oldDelegate) =>
+      oldDelegate.picture != picture;
 }
 
 class _VoiceWaveBarsPainter extends CustomPainter {
@@ -732,11 +1169,12 @@ class _VoiceWaveBarsPainter extends CustomPainter {
     required this.color,
   }) : super(repaint: animation);
 
+  static final Paint _paint = Paint()..style = PaintingStyle.fill;
+  static const Radius _barRadius = Radius.circular(2);
+
   @override
   void paint(Canvas canvas, Size size) {
-    final paint = Paint()
-      ..color = color
-      ..style = PaintingStyle.fill;
+    _paint.color = color;
 
     const double barWidth = 3.0;
     const double margin = 2.0;
@@ -744,7 +1182,6 @@ class _VoiceWaveBarsPainter extends CustomPainter {
     final double totalWidth = count * step;
     double startX = (size.width - totalWidth) / 2 + margin;
     final double centerY = size.height / 2;
-    const rrectRadius = Radius.circular(2);
 
     for (int i = 0; i < count; i++) {
       final double h =
@@ -755,9 +1192,9 @@ class _VoiceWaveBarsPainter extends CustomPainter {
 
       final rect = RRect.fromRectAndRadius(
         Rect.fromLTWH(startX, centerY - (h / 2), barWidth, h),
-        rrectRadius,
+        _barRadius,
       );
-      canvas.drawRRect(rect, paint);
+      canvas.drawRRect(rect, _paint);
       startX += step;
     }
   }
@@ -857,24 +1294,25 @@ class _CountdownTrackPainter extends CustomPainter {
     required this.isRtl,
   }) : super(repaint: animation);
 
+  static final Paint _paint = Paint()..style = PaintingStyle.fill;
+
   @override
   void paint(Canvas canvas, Size size) {
     final Radius radius = Radius.circular(size.height / 2);
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(Offset.zero & size, radius),
-      Paint()..color = colors.surfaceVariant,
-    );
+    _paint.color = colors.surfaceVariant;
+    canvas.drawRRect(RRect.fromRectAndRadius(Offset.zero & size, radius), _paint);
 
     final double fraction = (1.0 - animation.value).clamp(0.0, 1.0);
     if (fraction <= 0) return;
 
     final double width = size.width * fraction;
+    _paint.color = colors.primary;
     canvas.drawRRect(
       RRect.fromRectAndRadius(
         Rect.fromLTWH(isRtl ? size.width - width : 0, 0, width, size.height),
         radius,
       ),
-      Paint()..color = colors.primary,
+      _paint,
     );
   }
 
@@ -891,15 +1329,16 @@ class _PulseHaloPainter extends CustomPainter {
 
   _PulseHaloPainter(this.animation, this.color) : super(repaint: animation);
 
+  static final Paint _paint = Paint()..style = PaintingStyle.fill;
+
   @override
   void paint(Canvas canvas, Size size) {
     final double t = animation.value;
     final Offset center = size.center(Offset.zero);
-    final Paint paint = Paint()..style = PaintingStyle.fill;
 
     void halo(double diameter, double growth, double alpha) {
-      paint.color = color.withValues(alpha: alpha * (1.0 - t));
-      canvas.drawCircle(center, (diameter * (1.0 + t * growth)) / 2, paint);
+      _paint.color = color.withValues(alpha: alpha * (1.0 - t));
+      canvas.drawCircle(center, (diameter * (1.0 + t * growth)) / 2, _paint);
     }
 
     halo(88, 0.16, 0.08);

@@ -47,7 +47,6 @@ class SurahListTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = colors;
     final isAr = isArabic;
-    final Duration morph = AppMotion.resolve(context, AppMotion.fast);
 
     return Padding(
       padding: const EdgeInsets.symmetric(
@@ -60,9 +59,7 @@ class SurahListTile extends StatelessWidget {
           AppHaptics.select();
           onTap();
         },
-        child: AnimatedContainer(
-          duration: morph,
-          curve: AppDesign.ease,
+        child: Container(
           height: 64.0,
           padding: const EdgeInsets.symmetric(horizontal: AppSpace.xs),
           decoration: BoxDecoration(
@@ -73,8 +70,7 @@ class SurahListTile extends StatelessWidget {
           ),
           child: Row(
             children: [
-              AnimatedContainer(
-                duration: morph,
+              Container(
                 width: 38.0,
                 height: 38.0,
                 decoration: BoxDecoration(
@@ -84,40 +80,21 @@ class SurahListTile extends StatelessWidget {
                   borderRadius: BorderRadius.circular(AppRadius.md),
                 ),
                 alignment: Alignment.center,
-                child: AnimatedSwitcher(
-                  duration: morph,
-                  switchInCurve: AppMotion.emphasized,
-                  switchOutCurve: AppMotion.exit,
-                  transitionBuilder: (child, animation) => FadeTransition(
-                    opacity: animation,
-                    child: ScaleTransition(
-                      scale: Tween<double>(begin: 0.8, end: 1.0).animate(
-                        CurvedAnimation(
-                          parent: animation,
-                          curve: AppMotion.spring,
-                        ),
+                child: isSelected
+                    ? const Icon(
+                        Icons.check_rounded,
+                        color: Colors.white,
+                        size: AppSize.icon,
+                      )
+                    : Text(
+                        isAr ? arabicDigits : '$surahNumber',
+                        style: (isAr ? AppType.button : AppType.dockTitle)
+                            .copyWith(
+                              color: c.text,
+                              fontWeight: FontWeight.w800,
+                              height: 1.0,
+                            ),
                       ),
-                      child: child,
-                    ),
-                  ),
-                  child: isSelected
-                      ? const Icon(
-                          Icons.check_rounded,
-                          key: ValueKey('surah_selected'),
-                          color: Colors.white,
-                          size: AppSize.icon,
-                        )
-                      : Text(
-                          isAr ? arabicDigits : '$surahNumber',
-                          key: const ValueKey('surah_number'),
-                          style: (isAr ? AppType.button : AppType.dockTitle)
-                              .copyWith(
-                                color: c.text,
-                                fontWeight: FontWeight.w800,
-                                height: 1.0,
-                              ),
-                        ),
-                ),
               ),
               const SizedBox(width: AppSpace.sm),
               Expanded(
@@ -164,19 +141,15 @@ class SurahListTile extends StatelessWidget {
 // 2. SURAH PICKER MODAL BOTTOM SHEET
 // ══════════════════════════════════════════════════════════════════════════════
 
-/// Ultra-responsive Surah Navigator Sheet with instant search and voice trigger.
+/// Ultra-responsive Surah Navigator Sheet with instant search.
 class SurahPickerSheet extends StatefulWidget {
   final int current;
   final void Function(int surah, {int? ayah}) onPick;
-  final bool isRecording;
-  final VoidCallback onToggleRecord;
 
   const SurahPickerSheet({
     super.key,
     required this.current,
     required this.onPick,
-    required this.isRecording,
-    required this.onToggleRecord,
   });
 
   @override
@@ -216,12 +189,10 @@ class _SurahPickerSheetState extends State<SurahPickerSheet> {
   final ValueNotifier<String> _queryNotifier = ValueNotifier('');
   final TextEditingController _searchCtrl = TextEditingController();
   late final ScrollController _scrollCtrl;
-  late final List<SurahUiEntry> _surahs;
 
   @override
   void initState() {
     super.initState();
-    _surahs = _allSurahs;
     final int targetIdx = (widget.current - 1).clamp(0, 113);
     final double initialOffset = (targetIdx > 0
         ? (targetIdx - 1) * _itemExtent
@@ -239,12 +210,12 @@ class _SurahPickerSheetState extends State<SurahPickerSheet> {
 
   void _ensureSearchCache() {
     if (_cachedNormalizedAr == null ||
-        _cachedNormalizedAr!.length != _surahs.length) {
-      final norm = List<String>.filled(_surahs.length, '');
-      final lower = List<String>.filled(_surahs.length, '');
-      for (int i = 0; i < _surahs.length; i++) {
-        norm[i] = _normalizeArabicFast(_surahs[i].surahName);
-        lower[i] = _surahs[i].surahNameEn.toLowerCase();
+        _cachedNormalizedAr!.length != _allSurahs.length) {
+      final norm = List<String>.filled(_allSurahs.length, '');
+      final lower = List<String>.filled(_allSurahs.length, '');
+      for (int i = 0; i < _allSurahs.length; i++) {
+        norm[i] = _normalizeArabicFast(_allSurahs[i].surahName);
+        lower[i] = _allSurahs[i].surahNameEn.toLowerCase();
       }
       _cachedNormalizedAr = norm;
       _cachedLowerEn = lower;
@@ -258,7 +229,7 @@ class _SurahPickerSheetState extends State<SurahPickerSheet> {
     final normQuery = _normalizeArabicFast(trimmedQuery);
     final lowerQuery = trimmedQuery.toLowerCase();
     final filtered = <int>[];
-    for (int i = 0; i < _surahs.length; i++) {
+    for (int i = 0; i < _allSurahs.length; i++) {
       final sNum = i + 1;
       if (_cachedNormalizedAr![i].contains(normQuery) ||
           _cachedLowerEn![i].contains(lowerQuery) ||
@@ -396,7 +367,7 @@ class _SurahPickerSheetState extends State<SurahPickerSheet> {
                     final int idx = items[i];
                     final int sNum = idx + 1;
                     final bool isSel = widget.current == sNum;
-                    final SurahUiEntry surahMeta = _surahs[idx];
+                    final SurahUiEntry surahMeta = _allSurahs[idx];
 
                     return SurahListTile(
                       surahNumber: sNum,

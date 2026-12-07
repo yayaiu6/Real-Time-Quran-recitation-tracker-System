@@ -197,15 +197,13 @@ class _InnerCard extends StatelessWidget {
 
 /// Dialog asking the user before downloading the on-device speech model.
 class ModelDownloadDialog extends StatelessWidget {
-  final bool? allowLater;
-
-  const ModelDownloadDialog({super.key, this.allowLater});
+  const ModelDownloadDialog({super.key});
 
   @override
   Widget build(BuildContext context) {
     final bool isAr = AppState.instance.isArabic;
     final ThemeColors c = AppState.instance.colors;
-    final bool showLater = allowLater ?? !PlatformCapabilities.isWeb;
+    final bool showLater = !PlatformCapabilities.isWeb;
 
     return AppDialog(
       maxWidth: 395,

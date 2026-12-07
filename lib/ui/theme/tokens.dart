@@ -22,13 +22,6 @@ abstract final class AppSpace {
   static const double lg = 20.0;
   static const double xl = 24.0;
   static const double xxl = 32.0;
-  static const double xxxl = 40.0;
-
-  static const EdgeInsets screenHorizontal = EdgeInsets.symmetric(
-    horizontal: sm,
-  );
-  static const EdgeInsets dialog = EdgeInsets.fromLTRB(24, 20, 24, 24);
-  static const EdgeInsets sheet = EdgeInsets.fromLTRB(20, 4, 20, 20);
 }
 
 /// Shared corner radii.
@@ -40,36 +33,15 @@ abstract final class AppRadius {
   static const double xl = 20.0;
   static const double sheet = 28.0;
   static const double pill = 999.0;
-
-  /// Concentric inner radius for a surface nested inside [outer] with
-  /// [padding] of visible inset.
-  ///
-  /// Material 3 "optical roundness" and the GitLab Pajamas rule agree:
-  /// `outer radius - padding = inner radius`. Nested corners of equal radius
-  /// read as unbalanced. Past ~24dp of padding the layers are separate
-  /// surfaces and each keeps its own token.
-  static double inner(double outer, double padding) =>
-      (outer - padding).clamp(0, outer);
 }
 
-/// State-layer opacities from Material 3
-/// (m3.material.io/foundations/interaction/states/state-layers).
-///
-/// A state layer is the *content* colour painted over a surface at a fixed
-/// opacity. Two extra roles cover the app's tonal surfaces, which M3 would
-/// express with container colour roles rather than a single accent.
+/// State-layer opacities from Material 3.
 abstract final class AppStateLayer {
   /// Pointer over an interactive surface.
   static const double hover = 0.08;
 
-  /// Keyboard focus ring / focused overlay.
-  static const double focus = 0.10;
-
   /// Held down.
   static const double pressed = 0.10;
-
-  /// Moving (drag / reorder).
-  static const double dragged = 0.16;
 
   /// Quiet tonal fill for cards, badges, info banners and empty states.
   static const double container = 0.08;
@@ -99,14 +71,6 @@ abstract final class AppType {
   static const TextStyle title = TextStyle(
     fontFamily: family,
     fontSize: 22,
-    fontWeight: FontWeight.w700,
-    height: 1.3,
-  );
-
-  /// 18 — sheet header, section headline.
-  static const TextStyle titleSmall = TextStyle(
-    fontFamily: family,
-    fontSize: 18,
     fontWeight: FontWeight.w700,
     height: 1.3,
   );
@@ -182,14 +146,6 @@ abstract final class AppType {
     height: 1.2,
   );
 
-  /// 11 — dock meta: page, ayah, elapsed clock.
-  static const TextStyle dockMeta = TextStyle(
-    fontFamily: family,
-    fontSize: 11,
-    fontWeight: FontWeight.w600,
-    height: 1.2,
-  );
-
   /// 11 — chips and badges.
   static const TextStyle micro = TextStyle(
     fontFamily: family,
@@ -229,54 +185,35 @@ abstract final class AppType {
 
 /// Fixed sizes for the reader chrome and modal surfaces.
 abstract final class AppSize {
-  static const double buttonHeight = 52;
-  static const double dialogActionHeight = 48;
   static const double dialogMaxWidth = 420;
-  static const double sheetMaxWidth = 500;
 
   /// Minimum comfortable touch target.
   static const double touchTarget = 48;
 
   // ── Icon scale ─────────────────────────────────────────────────────────
-  // Material 3 draws icons on a 20/24 grid; the intermediate steps are the
-  // only other sizes allowed. Mixing 19/21/22 in one bar makes the stroke
-  // weight read inconsistently even when each icon looks fine alone.
   static const double iconXs = 14;
   static const double iconSm = 16;
   static const double iconRow = 18;
   static const double icon = 20;
   static const double iconLg = 24;
   static const double iconXl = 28;
-  static const double iconHero = 32;
 }
 
 /// Layout contract for the reader chrome.
 ///
-/// The Mushaf reserves vertical space for the bottom dock. Keep these numbers
-/// in one place so the Mushaf and the UI cannot drift apart.
-///
-/// Current contract:
-///   dock height (56) + bottom margin (10) = 66 logical pixels.
-///   Mushaf page reserve = dock inset + 8 = 74 logical pixels, which leaves
-///   room for the page-number badge *between* the last ayah and the dock.
-///
 /// `MushafView` reserves `safeBottom + [mushafBottomInset]`. Keep both in sync.
 abstract final class ReaderChrome {
-  /// Floating controls have no shared surface any more, so the dock is only as
-  /// tall as the record key.
   static const double dockHeight = 56.0;
   static const double dockBottomMargin = 10.0;
   static const double dockInset = dockHeight + dockBottomMargin; // 66
   static const double dockMaxWidth = 520.0;
-
-  /// The floating cluster has no inner surface padding; kept for callers that
-  /// still compute a collapsed width.
-  static const double dockPadding = 0.0;
   static const double recordSize = 56.0;
 
-  /// Rounded-square radius for the floating record key.
-  static const double dockControlRadius = 18.0;
-  static const double actionSize = AppSize.touchTarget;
+  /// Circle radius for the floating record key when idle.
+  static const double recordIdleRadius = recordSize / 2;
+
+  /// Rounded-square radius for the floating record key when recording.
+  static const double dockControlRadius = 16.0;
 
   /// Gap between the bottom dock and the floating notice banner.
   static const double bannerGap = 8.0;

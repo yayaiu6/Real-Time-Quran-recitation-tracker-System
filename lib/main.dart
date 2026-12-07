@@ -283,8 +283,7 @@ class _OrchestratorState extends State<_Orchestrator> {
   bool _isVoiceSearching = false;
   bool _isVoiceSearchPaused = false;
   bool _voiceSearchCancelRequested = false;
-  final ValueNotifier<String> _voiceSearchAsrNotifier = ValueNotifier('');
-  String get _voiceSearchAsrText => _voiceSearchAsrNotifier.value;
+  String _voiceSearchAsrText = '';
   StreamSubscription? _transcriptionSub;
 
   @override
@@ -340,7 +339,7 @@ class _OrchestratorState extends State<_Orchestrator> {
     // Global subscription for Voice Search text and Endpoint auto-stopping
     _transcriptionSub = _engine.onTranscript.listen((res) {
       if (_isVoiceSearching && !_isVoiceSearchPaused && mounted) {
-        _voiceSearchAsrNotifier.value = res.text;
+        _voiceSearchAsrText = res.text;
 
         // REAL-TIME SEARCH EVALUATION
         _engine.processRealtimeSearch(res.text).then((target) {
@@ -663,7 +662,6 @@ class _OrchestratorState extends State<_Orchestrator> {
     _audio.dispose();
     _ctrl?.dispose();
     _engine.destroy();
-    _voiceSearchAsrNotifier.dispose();
     super.dispose();
   }
 
@@ -1005,7 +1003,7 @@ class _OrchestratorState extends State<_Orchestrator> {
           _isVoiceSearching = true;
         });
       }
-      _voiceSearchAsrNotifier.value = '';
+      _voiceSearchAsrText = '';
 
       await _engine.startSearch();
       if (_voiceSearchCancelRequested || !mounted) {
@@ -1119,9 +1117,8 @@ class _OrchestratorState extends State<_Orchestrator> {
     }
     return Scaffold(
       backgroundColor: c.bg,
-      body: AppBackdrop(
-        child: Center(
-          child: Column(
+      body: Center(
+        child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
               const Spacer(flex: 3),
@@ -1182,7 +1179,6 @@ class _OrchestratorState extends State<_Orchestrator> {
             ],
           ),
         ),
-      ),
     );
   }
 
@@ -1194,8 +1190,6 @@ class _OrchestratorState extends State<_Orchestrator> {
       isRecording: _isRecording,
       isLoadingEngine: _isEngineLoading,
       isVoiceSearching: _isVoiceSearching,
-      voiceSearchText: _voiceSearchAsrText,
-      voiceSearchTextNotifier: _voiceSearchAsrNotifier,
       voiceSearchResultNotifier: _voiceSearchResultNotifier,
       onToggleRecord: _toggleRecord,
       onVoiceSearchToggle: _toggleVoiceSearch,
