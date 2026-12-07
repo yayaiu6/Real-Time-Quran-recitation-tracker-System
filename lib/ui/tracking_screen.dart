@@ -1,6 +1,5 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 
 import '../core/highlighting_controller.dart';
@@ -87,9 +86,20 @@ class _TrackingScreenState extends State<TrackingScreen>
     final bool isDesktop = PlatformCapabilities.isDesktop;
 
     if (state == AppLifecycleState.detached) {
+      AppState.instance.saveMushafPage(
+        AppState.instance.currentMushafPage.value,
+      );
       if (widget.isRecording) widget.onToggleRecord();
       if (widget.isVoiceSearching) widget.onVoiceSearchToggle();
       return;
+    }
+
+    if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.inactive ||
+        state == AppLifecycleState.hidden) {
+      AppState.instance.saveMushafPage(
+        AppState.instance.currentMushafPage.value,
+      );
     }
 
     if (!isDesktop) {
@@ -131,8 +141,7 @@ class _TrackingScreenState extends State<TrackingScreen>
     }
     if (widget.isRecording && !oldWidget.isRecording) {
       AppState.instance.dismissBanner();
-      final int targetAyah = widget.controller.activeAyah.value ?? 1;
-      _lastAyah = targetAyah;
+      _lastAyah = widget.controller.activeAyah.value;
     }
 
     if (widget.isVoiceSearching && !oldWidget.isVoiceSearching) {
@@ -160,24 +169,14 @@ class _TrackingScreenState extends State<TrackingScreen>
   }
 
   void _onControllerUpdate() {
-    if (widget.controller.targetSurah != _lastSurah) {
-      final newSurah = widget.controller.targetSurah;
-      _surahNotifier.value = newSurah;
-      void applyUpdate() {
-        if (!mounted) return;
-        setState(() {
-          _lastSurah = newSurah;
-          _lastAyah = null;
-        });
-      }
-
-      if (SchedulerBinding.instance.schedulerPhase ==
-          SchedulerPhase.persistentCallbacks) {
-        SchedulerBinding.instance.addPostFrameCallback((_) => applyUpdate());
-      } else {
-        applyUpdate();
-      }
-    }
+    final newSurah = widget.controller.targetSurah;
+    if (newSurah == _lastSurah) return;
+    // Plain field writes only: build() reads neither field (the surah shown
+    // in the bar comes from _surahNotifier), so the old setState here
+    // rebuilt the entire screen — mushaf included — for nothing.
+    _lastSurah = newSurah;
+    _lastAyah = null;
+    _surahNotifier.value = newSurah;
   }
 
   void _onActiveAyahChanged() {
@@ -227,13 +226,12 @@ class _TrackingScreenState extends State<TrackingScreen>
         }
         if (!mounted) return;
 
-        final targetAyah = ayah ?? 1;
-        widget.controller.selectCoordinate(n, targetAyah);
-        MushafProvider.instance.syncPositionAndPage(n, targetAyah);
+        widget.controller.selectCoordinate(n, ayah);
+        MushafProvider.instance.syncPositionAndPage(n, ayah);
 
-        setState(() {
-          _lastAyah = null;
-        });
+        // Direct assignment: build() does not read _lastAyah, it only guards
+        // duplicate position saves in _onActiveAyahChanged.
+        _lastAyah = ayah;
       },
     );
   }
@@ -245,6 +243,10 @@ class _TrackingScreenState extends State<TrackingScreen>
 
     return ListenableBuilder(
       listenable: _screenThemeLanguageListenable,
+      // The mushaf subtree rides in the child slot: language/theme
+      // notifications reuse this exact widget instance and therefore never
+      // rebuild the page — only the chrome around it.
+      child: _buildVerseContent(),
       builder: (context, child) {
         final c = app.colors;
 
@@ -259,7 +261,8 @@ class _TrackingScreenState extends State<TrackingScreen>
                 // Calm reading ground behind the mushaf page.
                 const Positioned.fill(child: AppBackdrop()),
 
-                _buildVerseContent(),
+                // Cached child from ListenableBuilder above (see there).
+                child!,
 
                 // Bottom action bar: record key, navigation and quiet tools.
                 Positioned(

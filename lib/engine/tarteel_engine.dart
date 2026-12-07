@@ -98,30 +98,28 @@ class TarteelRecitationEngine extends RecitationEngine {
     }
 
     if (_pageAnchor.isArmed) {
-      unawaited(_resolvePageAnchor(res));
+      unawaited(_applyResolvedAnchor(_pageAnchor.evaluateDiscovery(res)));
       return;
     }
 
     if (_scorer.isInitialized) {
       _scorer.feedTranscript(res);
       if (_pageAnchor.activeScope != null) {
-        unawaited(_resolveStalledJump(res));
+        unawaited(
+          _applyResolvedAnchor(
+            _pageAnchor.evaluateStallRecovery(
+              res,
+              currentSurah: _lockedSurah,
+              currentAyah: _lockedAyah,
+            ),
+          ),
+        );
       }
     }
   }
 
-  Future<void> _resolvePageAnchor(TranscriptionResult res) async {
-    final resolution = await _pageAnchor.evaluateDiscovery(res);
-    if (_disposed || resolution == null) return;
-    _applyAnchorResolution(resolution);
-  }
-
-  Future<void> _resolveStalledJump(TranscriptionResult res) async {
-    final resolution = await _pageAnchor.evaluateStallRecovery(
-      res,
-      currentSurah: _lockedSurah,
-      currentAyah: _lockedAyah,
-    );
+  Future<void> _applyResolvedAnchor(Future<PageAnchorResolution?> pending) async {
+    final resolution = await pending;
     if (_disposed || resolution == null) return;
     _applyAnchorResolution(resolution);
   }
@@ -389,7 +387,8 @@ class TarteelRecitationEngine extends RecitationEngine {
       if (surah != null && surah >= 1 && surah <= 114) {
         final int? validAyah = _sanitizeTargetAyah(surah, ayah);
         _lockedSurah = surah;
-        _lockedAyah = validAyah ?? 1;
+        _lockedAyah = validAyah ?? 0;
+        _pageAnchor.noteScorerProgress();
         _scorer.setTarget(surah: surah, ayah: validAyah);
       }
     }
@@ -428,7 +427,7 @@ class TarteelRecitationEngine extends RecitationEngine {
     _resetTakeAyahRange();
     final int? validAyah = _sanitizeTargetAyah(surah, ayah);
     _lockedSurah = surah;
-    _lockedAyah = validAyah ?? 1;
+    _lockedAyah = validAyah ?? 0;
     _pageAnchor.noteScorerProgress();
     if (repository.isLoaded && _scorer.isInitialized) {
       _scorer.setTarget(surah: surah, ayah: validAyah);
@@ -439,9 +438,9 @@ class TarteelRecitationEngine extends RecitationEngine {
 
   int? _sanitizeTargetAyah(int surah, int? ayah) {
     if (ayah == null) return null;
-    if (!repository.isLoaded) return ayah >= 1 ? ayah : 1;
+    if (!repository.isLoaded) return ayah >= 1 ? ayah : null;
     final int maxAyah = repository.getSurah(surah).length;
-    return (ayah >= 1 && ayah <= maxAyah) ? ayah : 1;
+    return (ayah >= 1 && ayah <= maxAyah) ? ayah : null;
   }
 
   @override

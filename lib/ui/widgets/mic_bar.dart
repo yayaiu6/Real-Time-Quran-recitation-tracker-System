@@ -37,8 +37,6 @@ import 'common/app_controls.dart' show AppFocusRing, AppHaptics, AppPressable;
 /// only larger control in the bar.
 const double _compactActionSize = 40.0;
 
-enum MicBarMode { recording, normal }
-
 class BottomActionBar extends StatefulWidget {
   final bool isRecording;
   final bool isLoadingEngine;
@@ -68,8 +66,6 @@ class BottomActionBar extends StatefulWidget {
     required this.surahName,
     required this.onSurahTap,
   });
-
-  MicBarMode get mode => isRecording ? MicBarMode.recording : MicBarMode.normal;
 
   @override
   State<BottomActionBar> createState() => _BottomActionBarState();
@@ -363,7 +359,12 @@ class _RecordButton extends StatelessWidget {
         key: const ValueKey('record_waveform'),
         width: 30,
         height: 20,
-        child: CustomPaint(painter: _WaveformPainter(pulse)),
+        // Own boundary: the pulse repaint (~60fps while recording) must
+        // rasterize only this 30×20 layer, not the whole dock — tile
+        // shadows and borders stay cached in theirs.
+        child: RepaintBoundary(
+          child: CustomPaint(painter: _WaveformPainter(pulse)),
+        ),
       );
     } else {
       content = const Icon(

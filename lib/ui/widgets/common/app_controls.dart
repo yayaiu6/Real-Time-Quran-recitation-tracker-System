@@ -12,7 +12,6 @@ import 'package:flutter/services.dart';
 
 import '../../../core/app_state.dart';
 import '../../theme/motion.dart';
-import '../../theme/tokens.dart';
 
 /// Small, intentional haptic vocabulary. Calls are fire-and-forget so a
 /// platform without haptics can never block a gesture.
@@ -22,68 +21,6 @@ abstract final class AppHaptics {
   static void impact() => unawaited(HapticFeedback.lightImpact());
 
   static void confirm() => unawaited(HapticFeedback.mediumImpact());
-}
-
-/// Accessible icon-only action with a stable 48dp target.
-///
-/// Uses [IconButton] so the semantics, tooltip, ripple and focus behaviour stay
-/// consistent with the platform.
-class AppIconButton extends StatelessWidget {
-  final IconData icon;
-  final String tooltip;
-  final VoidCallback? onTap;
-  final bool isActive;
-  final Color? tint;
-  final double size;
-  final double iconSize;
-  final bool haptic;
-
-  const AppIconButton({
-    super.key,
-    required this.icon,
-    required this.tooltip,
-    required this.onTap,
-    this.isActive = false,
-    this.tint,
-    this.size = AppSize.touchTarget,
-    this.iconSize = 21,
-    this.haptic = true,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final ThemeColors c = AppState.instance.colors;
-    final Color accent = tint ?? c.primary;
-    final bool enabled = onTap != null;
-
-    return IconButton(
-      onPressed: enabled
-          ? () {
-              if (haptic) AppHaptics.select();
-              onTap!();
-            }
-          : null,
-      tooltip: tooltip,
-      icon: Icon(icon, size: iconSize),
-      style: IconButton.styleFrom(
-        fixedSize: Size.square(size),
-        minimumSize: Size.square(size),
-        maximumSize: Size.square(size),
-        padding: EdgeInsets.zero,
-        backgroundColor: isActive
-            ? accent.withValues(alpha: AppStateLayer.selected)
-            : Colors.transparent,
-        foregroundColor: enabled
-            ? (isActive ? accent : c.textSecondary)
-            : c.muted.withValues(alpha: 0.55),
-        disabledForegroundColor: c.muted.withValues(alpha: 0.55),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(AppRadius.md),
-        ),
-        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-      ),
-    );
-  }
 }
 
 /// Inset focus ring for controls built on [InkWell].
@@ -141,21 +78,22 @@ class _AppFocusRingState extends State<AppFocusRing> {
 
   @override
   Widget build(BuildContext context) {
+    // No ring in the tree at all until keyboard focus arrives: an always-on
+    // opacity layer per control is raster overhead every time a surrounding
+    // repaint boundary repaints (e.g. the recording waveform).
+    if (!_visible) return widget.child;
+
     return Stack(
       children: [
         widget.child,
         Positioned.fill(
           child: IgnorePointer(
-            child: AnimatedOpacity(
-              duration: AppMotion.resolve(context, AppMotion.instant),
-              opacity: _visible ? 1 : 0,
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(widget.radius),
-                  border: Border.all(
-                    color: AppState.instance.colors.text,
-                    width: 2,
-                  ),
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(widget.radius),
+                border: Border.all(
+                  color: AppState.instance.colors.text,
+                  width: 2,
                 ),
               ),
             ),

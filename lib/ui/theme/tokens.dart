@@ -289,29 +289,3 @@ abstract final class ReaderChrome {
   /// dock instead of overlapping the text.
   static const double mushafBottomInset = dockInset + 8.0; // 74
 }
-
-/// Locale-aware numerals.
-///
-/// Arabic interfaces use either Western or Arabic-Indic digits depending on
-/// the market (W3C alreq; CLDR 49 gives ar-SA Arabic-Indic, ar-AE Western).
-/// The product decision here is Arabic-Indic for Arabic UI, matching the surah
-/// index, and Western digits for English. What is *not* allowed is mixing the
-/// two in one screen, which is what happened when only the surah list was
-/// localized.
-///
-/// Digits inside a number always keep their order in both directions.
-abstract final class AppDigits {
-  static const String _arabicIndic = '٠١٢٣٤٥٦٧٨٩';
-
-  /// Rewrites ASCII digits in [value] to the digit set for [isArabic].
-  /// Everything else (separators, units, Latin words) is left untouched.
-  static String localize(String value, {required bool isArabic}) {
-    if (!isArabic) return value;
-    final StringBuffer out = StringBuffer();
-    for (final int unit in value.codeUnits) {
-      final bool isDigit = unit >= 0x30 && unit <= 0x39;
-      out.writeCharCode(isDigit ? _arabicIndic.codeUnitAt(unit - 0x30) : unit);
-    }
-    return out.toString();
-  }
-}

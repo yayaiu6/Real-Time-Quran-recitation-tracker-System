@@ -209,81 +209,6 @@ class AppGoldButton extends StatelessWidget {
   }
 }
 
-/// Secondary tonal action. No outline; a soft accent tint communicates rank.
-class AppQuietButton extends StatelessWidget {
-  final String label;
-  final IconData? icon;
-  final VoidCallback? onPressed;
-  final bool expand;
-  final double height;
-  final bool destructive;
-
-  const AppQuietButton({
-    super.key,
-    required this.label,
-    this.icon,
-    required this.onPressed,
-    this.expand = false,
-    this.height = 52,
-    this.destructive = false,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final ThemeColors c = AppState.instance.colors;
-    final Color accent = destructive ? c.error : c.primary;
-    final bool enabled = onPressed != null;
-
-    final Widget button = Material(
-      color: enabled
-          ? accent.withValues(alpha: AppStateLayer.selected)
-          : c.surfaceVariant.withValues(alpha: 0.6),
-      borderRadius: BorderRadius.circular(AppDesign.rPill),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onPressed,
-        child: SizedBox(
-          height: height,
-          child: Padding(
-            padding: icon == null
-                ? const EdgeInsetsDirectional.symmetric(horizontal: AppSpace.lg)
-                : const EdgeInsetsDirectional.only(
-                    start: AppSpace.md,
-                    end: AppSpace.lg,
-                  ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                if (icon != null) ...[
-                  Icon(
-                    icon,
-                    size: AppSize.iconRow,
-                    color: enabled ? accent : c.muted,
-                  ),
-                  const SizedBox(width: 8),
-                ],
-                Flexible(
-                  child: Text(
-                    label,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: AppType.buttonFor(
-                      AppState.instance.isArabic,
-                    ).copyWith(color: enabled ? accent : c.muted),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-
-    return expand ? SizedBox(width: double.infinity, child: button) : button;
-  }
-}
-
 /// Soft tonal icon container used in lists, dialogs and settings rows.
 class AppIconBadge extends StatelessWidget {
   final IconData? icon;
@@ -314,47 +239,6 @@ class AppIconBadge extends StatelessWidget {
       ),
       alignment: Alignment.center,
       child: child ?? Icon(icon, size: size * 0.52, color: color),
-    );
-  }
-}
-
-/// Rounded progress track used by downloads and countdown surfaces.
-class AppGoldProgress extends StatelessWidget {
-  final double? value;
-  final double height;
-
-  const AppGoldProgress({super.key, required this.value, this.height = 5});
-
-  @override
-  Widget build(BuildContext context) {
-    final ThemeColors c = AppState.instance.colors;
-    final double fraction = (value ?? 0).clamp(0.0, 1.0);
-
-    return SizedBox(
-      height: height,
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
-          DecoratedBox(
-            decoration: BoxDecoration(
-              color: c.surfaceVariant,
-              borderRadius: BorderRadius.circular(AppRadius.pill),
-            ),
-          ),
-          Align(
-            alignment: AlignmentDirectional.centerStart,
-            child: FractionallySizedBox(
-              widthFactor: fraction,
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  color: c.primary,
-                  borderRadius: BorderRadius.circular(AppRadius.pill),
-                ),
-              ),
-            ),
-          ),
-        ],
-      ),
     );
   }
 }

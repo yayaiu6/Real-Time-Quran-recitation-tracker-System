@@ -412,28 +412,19 @@ class _OrchestratorState extends State<_Orchestrator> {
     _engine.updateConfig(AppState.instance.trackerConfig);
   }
 
-  (int surah, int? ayah) _resolveTargetCoordinate({int? surah}) {
-    final int targetSurah = QuranMetadata.clampSurah(
-      surah ?? (_ctrl?.targetSurah ?? AppState.instance.lastSurah),
-    );
-    int? targetAyah;
-    if (_ctrl != null && _ctrl!.targetSurah == targetSurah) {
-      targetAyah = _ctrl!.activeAyah.value;
-    }
-    if (targetAyah == null && AppState.instance.lastSurah == targetSurah) {
-      targetAyah = AppState.instance.lastAyah;
-    }
-    if (targetAyah != null &&
-        !QuranMetadata.isValidAyah(targetSurah, targetAyah)) {
-      targetAyah = 1;
-    }
-    return (targetSurah, targetAyah);
-  }
-
   Future<void> _syncEngineWithController({int? surah, bool syncTarget = true}) {
-    final (int? targetSurah, int? targetAyah) = syncTarget
-        ? _resolveTargetCoordinate(surah: surah)
-        : (null, null);
+    final int? targetSurah = syncTarget
+        ? QuranMetadata.clampSurah(
+            surah ??
+                (_ctrl != null && _ctrl!.targetSurah != 0
+                    ? _ctrl!.targetSurah
+                    : AppState.instance.lastSurah),
+          )
+        : null;
+    final int? targetAyah =
+        syncTarget && _ctrl != null && _ctrl!.targetSurah == targetSurah
+        ? _ctrl!.activeAyah.value
+        : null;
     return _engine.prepareTracker(
       surah: targetSurah,
       ayah: targetAyah,
@@ -464,8 +455,8 @@ class _OrchestratorState extends State<_Orchestrator> {
     );
 
     final (int curSurah, int? curAyah) = _ctrl!.recitationCoordinate;
-    if (curSurah != prevSurah || curAyah != prevAyah) {
-      AppState.instance.saveLastPosition(curSurah, curAyah ?? 1);
+    if (curAyah != null && (curSurah != prevSurah || curAyah != prevAyah)) {
+      AppState.instance.saveLastPosition(curSurah, curAyah);
     }
 
     if (ayahCompleted &&
@@ -586,6 +577,9 @@ class _OrchestratorState extends State<_Orchestrator> {
     if (!QuranMetadata.isValidPage(pageNumber)) {
       return null;
     }
+    if (!MushafProvider.instance.isReady) {
+      await MushafProvider.instance.loadData();
+    }
     final coords = <({int surah, int ayah})>[];
     final cached = MushafProvider.instance.getCachedPage(pageNumber);
     final page =
@@ -682,16 +676,14 @@ class _OrchestratorState extends State<_Orchestrator> {
       if (mounted) setState(() => _initStatus = 'Loading Quran database…');
       MushafProvider.instance.preloadData();
       final initialSurah = AppState.instance.lastSurah;
-      final initialAyah = AppState.instance.lastAyah;
 
-      _ctrl = HighlightingController(
-        initialSurah: initialSurah,
-        initialAyah: initialAyah,
-      );
+      _ctrl = HighlightingController(initialSurah: initialSurah);
       _ctrl!.onCoordinateSelected = (surah, ayah) {
         _clearOnFirstPageAnchor = false;
         _engine.setTarget(surah: surah, ayah: ayah);
-        AppState.instance.saveLastPosition(surah, ayah ?? 1);
+        if (ayah != null) {
+          AppState.instance.saveLastPosition(surah, ayah);
+        }
         if (_isRecording) {
           unawaited(
             _syncActivePageScope(AppState.instance.currentMushafPage.value),
@@ -950,15 +942,7 @@ class _OrchestratorState extends State<_Orchestrator> {
               _clearOnFirstPageAnchor = true;
               _armPageAnchor(pageScope, fallbackSurah: latestSurah);
             } else {
-              // Defensive fallback if page metadata is unavailable.
-              final firstOnPage = MushafProvider.instance.getFirstAyahOnPage(
-                targetPage,
-              );
-              _startTargetTracking(
-                surah: firstOnPage?.$1 ?? latestSurah,
-                ayah: firstOnPage?.$2 ?? 1,
-                page: targetPage,
-              );
+              _engine.cancelPageAnchor();
             }
           }
 
@@ -1103,9 +1087,12 @@ class _OrchestratorState extends State<_Orchestrator> {
         _ctrl!.selectCoordinate(target.surah, target.ayah);
         MushafProvider.instance.syncPositionAndPage(target.surah, target.ayah);
       } else {
-        // Fallback: resume previous state if no Ayah was found
-        final (fallbackSurah, fallbackAyah) = _resolveTargetCoordinate();
-        _engine.setTarget(surah: fallbackSurah, ayah: fallbackAyah);
+        if (_ctrl != null) {
+          final int currentSurah = _ctrl!.targetSurah != 0
+              ? _ctrl!.targetSurah
+              : AppState.instance.lastSurah;
+          _engine.setTarget(surah: currentSurah, ayah: _ctrl!.activeAyah.value);
+        }
 
         AppState.instance.showAyahNotFoundBanner();
       }

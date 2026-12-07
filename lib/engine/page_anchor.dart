@@ -69,11 +69,13 @@ class PageAnchorScope {
     );
   }
 
-  /// Resolves the anchor word index for [match] using midpoint semantics on
-  /// multi-ayah spans so playback locks safely into the matched passage.
+  /// Resolves the anchor coordinate to the start of the matched [match] span
+  /// so playback highlights from the first matched word (including across
+  /// multi-ayah Mutashabihat passages).
   static PageAnchorCoord extractAnchorCoord(AyahSearchMatch match) {
-    final int w = match.isMultiAyah ? match.wordIdx : match.startWordIdx;
-    return (surah: match.surah, ayah: match.ayah, wordInAyah: w < 0 ? 0 : w);
+    final int ayah = match.startAyah > 0 ? match.startAyah : match.ayah;
+    final int w = match.startWordIdx < 0 ? 0 : match.startWordIdx;
+    return (surah: match.surah, ayah: ayah, wordInAyah: w);
   }
 }
 
@@ -99,6 +101,10 @@ class PageAnchorCoordinator {
   bool _armed = false;
   int _generation = 0;
   int _scorerProgressSeq = 0;
+  int? _latestSeenEpoch;
+  int _latestSeenChars = 0;
+  int? _consumedEpoch;
+  int _consumedChars = 0;
   bool _disposed = false;
 
   PageAnchorCoordinator({
@@ -123,7 +129,11 @@ class PageAnchorCoordinator {
   /// Arms one-shot hands-free discovery scoped strictly to [scope].
   void arm(PageAnchorScope scope) {
     if (_disposed) return;
-    _setScope(scope.isEmpty ? null : scope, armed: !scope.isEmpty);
+    _setScope(
+      scope.isEmpty ? null : scope,
+      armed: !scope.isEmpty,
+      resetProgress: true,
+    );
     if (_armed) unawaited(_ensureIndexReady());
   }
 
@@ -131,35 +141,64 @@ class PageAnchorCoordinator {
   /// cross-surah jumps can recover if `QuranScorer` stalls.
   void setLockedScope(PageAnchorScope? scope) {
     if (_disposed) return;
-    _setScope(scope == null || scope.isEmpty ? null : scope, armed: false);
+    if (scope == null || scope.isEmpty) {
+      _setScope(null, armed: false, resetProgress: true);
+      return;
+    }
+    if (!_armed &&
+        _scope != null &&
+        _scope!.pageNumber == scope.pageNumber &&
+        _scope!.ayahs.length == scope.ayahs.length) {
+      _scope = scope;
+      return;
+    }
+    _setScope(scope, armed: false, resetProgress: false);
   }
 
   /// Clears armed discovery and active scope completely.
   void disarm() {
     if (_disposed) return;
-    _setScope(null, armed: false);
+    _setScope(null, armed: false, resetProgress: true);
   }
 
   /// Clears buffered transcripts while preserving armed state and scope.
   void resetBuffers() {
     if (_disposed) return;
-    _generation++;
-    _pendingEpochs.clear();
-    _search.clear();
+    _clearBuffers(resetProgress: true);
   }
 
   /// Marks active `QuranScorer` progress so stall recovery resets and yields.
   void noteScorerProgress() {
     _scorerProgressSeq++;
-    if (!_armed) _pendingEpochs.clear();
+    if (!_armed) {
+      if (_latestSeenEpoch != null) {
+        _consumedEpoch = _latestSeenEpoch;
+        _consumedChars = _latestSeenChars;
+      }
+      _pendingEpochs.clear();
+    }
   }
 
-  void _setScope(PageAnchorScope? scope, {required bool armed}) {
+  void _clearBuffers({required bool resetProgress}) {
     _generation++;
-    _armed = armed;
-    _scope = scope;
     _pendingEpochs.clear();
     _search.clear();
+    if (resetProgress) {
+      _latestSeenEpoch = null;
+      _latestSeenChars = 0;
+      _consumedEpoch = null;
+      _consumedChars = 0;
+    }
+  }
+
+  void _setScope(
+    PageAnchorScope? scope, {
+    required bool armed,
+    required bool resetProgress,
+  }) {
+    _armed = armed;
+    _scope = scope;
+    _clearBuffers(resetProgress: resetProgress);
   }
 
   Future<bool> _ensureIndexReady() async {
@@ -237,11 +276,26 @@ class PageAnchorCoordinator {
     final phonemes = extractPhonemes(res);
     if (phonemes.isEmpty) return null;
 
+    if (isStall && _consumedEpoch != null) {
+      if (res.streamEpoch < _consumedEpoch!) return null;
+      if (_pendingEpochs.isEmpty &&
+          res.streamEpoch == _consumedEpoch! &&
+          phonemes.length <= _consumedChars) {
+        return null;
+      }
+    }
+
+    _latestSeenEpoch = res.streamEpoch;
+    _latestSeenChars = phonemes.length;
     _recordEpoch(res, phonemes);
     final combined = _combinedPhonemes();
-    final int stripChars = computePrefixStripLength(combined, scope);
+    final int epochSkip = isStall ? _consumedOffsetInPending() : 0;
+    final String unconsumed =
+        epochSkip < combined.length ? combined.substring(epochSkip) : '';
+    final int prefixStrip = computePrefixStripLength(unconsumed, scope);
+    final int stripChars = epochSkip + prefixStrip;
     final String query =
-        stripChars < combined.length ? combined.substring(stripChars) : '';
+        prefixStrip < unconsumed.length ? unconsumed.substring(prefixStrip) : '';
 
     if (query.isEmpty) {
       if (!isStall && res.isFinal && stripChars > 0) _pendingEpochs.clear();
@@ -281,6 +335,8 @@ class PageAnchorCoordinator {
     }
 
     final replay = [for (final e in _pendingEpochs) e.result];
+    _consumedEpoch = _latestSeenEpoch;
+    _consumedChars = _latestSeenChars;
     _armed = false;
     _generation++;
     _pendingEpochs.clear();
@@ -342,6 +398,13 @@ class PageAnchorCoordinator {
     }
   }
 
+  int _consumedOffsetInPending() {
+    if (_pendingEpochs.isEmpty || _consumedEpoch == null) return 0;
+    final first = _pendingEpochs.first;
+    if (first.streamEpoch != _consumedEpoch) return 0;
+    return min(_consumedChars, first.phonemes.length);
+  }
+
   String _combinedPhonemes() {
     if (_pendingEpochs.isEmpty) return '';
     if (_pendingEpochs.length == 1) return _pendingEpochs.first.phonemes;
@@ -386,7 +449,7 @@ class PageAnchorCoordinator {
     _generation++;
     _armed = false;
     _scope = null;
-    _pendingEpochs.clear();
+    _clearBuffers(resetProgress: true);
     _search.dispose();
   }
 }

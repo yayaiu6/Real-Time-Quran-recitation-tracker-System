@@ -158,9 +158,28 @@ class _VoiceSearchDialogState extends State<VoiceSearchDialog>
     super.dispose();
   }
 
+  /// Partial ASR results arrive many times per second, often with identical
+  /// candidates. Rebuilding the whole dialog for each one burns frames for
+  /// zero visual change, so unchanged results are dropped here.
+  bool _sameResult(VoiceSearchResult? a, VoiceSearchResult? b) {
+    if (identical(a, b)) return true;
+    if (a == null || b == null) return false;
+    if (a.isUnique != b.isUnique ||
+        a.candidates.length != b.candidates.length) {
+      return false;
+    }
+    for (var i = 0; i < a.candidates.length; i++) {
+      final x = a.candidates[i];
+      final y = b.candidates[i];
+      if (x.surah != y.surah || x.ayah != y.ayah) return false;
+    }
+    return true;
+  }
+
   void _onSearchResultChanged() {
     if (!mounted || _hasSelected || _isCountdownPaused) return;
     final res = widget.searchResultNotifier?.value;
+    if (_sameResult(res, _currentResult)) return;
     setState(() => _currentResult = res);
 
     if (res != null && res.candidates.isNotEmpty) {

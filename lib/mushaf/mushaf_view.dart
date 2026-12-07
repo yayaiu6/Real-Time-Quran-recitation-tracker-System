@@ -44,7 +44,6 @@ class _MushafViewState extends State<MushafView> {
   QvpPage? _currentPageObject;
   bool _isLoading = true;
   final FocusNode _focusNode = FocusNode();
-  Timer? _savePositionDebounce;
   int? _lastProgressRev;
   int? _lastHandledAyah;
   int? _lastHandledSurah;
@@ -116,6 +115,9 @@ class _MushafViewState extends State<MushafView> {
     super.initState();
     final provider = MushafProvider.instance;
     _currentPage = _findInitialPage();
+    final coord = widget.controller.recitationCoordinate;
+    _lastHandledSurah = coord.$1;
+    _lastHandledAyah = coord.$2;
     _pageController = PageController(initialPage: _currentPage - 1);
     _isLoading = !provider.isReady;
 
@@ -192,13 +194,7 @@ class _MushafViewState extends State<MushafView> {
     }
   }
 
-  int _findInitialPage() {
-    final coord = widget.controller.recitationCoordinate;
-    return MushafProvider.instance.resolveInitialPage(
-      surah: coord.$1,
-      ayah: coord.$2,
-    );
-  }
+  int _findInitialPage() => MushafProvider.instance.resolveInitialPage();
 
   Future<void> _initMushafData() async {
     await MushafProvider.instance.loadData();
@@ -217,17 +213,6 @@ class _MushafViewState extends State<MushafView> {
     }
   }
 
-  void _debouncedSavePosition(int pageNum, [int? surah, int? ayah]) {
-    _savePositionDebounce?.cancel();
-    _savePositionDebounce = Timer(const Duration(milliseconds: 400), () {
-      if (!mounted || pageNum != _currentPage) return;
-      AppState.instance.saveMushafPage(pageNum);
-      if (surah != null && ayah != null) {
-        AppState.instance.saveLastPosition(surah, ayah);
-      }
-    });
-  }
-
   @override
   void dispose() {
     _clearPageVisuals(_currentPageObject);
@@ -238,7 +223,6 @@ class _MushafViewState extends State<MushafView> {
     AppModalRouteObserver.instance.activeModalsNotifier.removeListener(
       _onModalStateChanged,
     );
-    _savePositionDebounce?.cancel();
     widget.controller.removeListener(_onControllerProgress);
     final app = AppState.instance;
     app.currentMushafPage.removeListener(_onExternalPageChanged);
@@ -340,7 +324,6 @@ class _MushafViewState extends State<MushafView> {
   void _stepPage(int dir) {
     final target = QuranMetadata.clampPage(_currentPage + dir);
     if (target == _currentPage) return;
-    _savePositionDebounce?.cancel();
     _goToPage(target);
   }
 
@@ -349,7 +332,6 @@ class _MushafViewState extends State<MushafView> {
   void _prevPage() => _stepPage(-1);
 
   void _goToPage(int page, {bool animated = true}) {
-    _savePositionDebounce?.cancel();
     final clamped = QuranMetadata.clampPage(page);
     if (clamped == _currentPage && _currentPageObject != null) return;
 
@@ -397,7 +379,6 @@ class _MushafViewState extends State<MushafView> {
 
   void _onPageChangedFromScroll(int index) {
     if (_isProgrammaticScroll) return;
-    _savePositionDebounce?.cancel();
     final targetPage = index + 1;
     if (targetPage == _currentPage) return;
     _currentPage = targetPage;
@@ -412,8 +393,8 @@ class _MushafViewState extends State<MushafView> {
 
   void _settleOnPage(int pageNumber) {
     if (!mounted) return;
+    AppState.instance.saveMushafPage(pageNumber);
     _loadCurrentPage(pageNumber);
-    _debouncedSavePosition(pageNumber);
   }
 
   Future<void> _loadCurrentPage(
