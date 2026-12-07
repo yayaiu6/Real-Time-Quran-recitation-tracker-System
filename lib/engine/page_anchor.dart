@@ -1,314 +1,377 @@
-import 'dart:math' show min;
+import 'dart:async';
+import 'dart:math' show max, min;
 
 import 'package:quran_tarteel/quran_tarteel.dart';
-// Reuse AutoReanchorFinder & findNearMatches directly without modifying quran_tarteel.
-// ignore: implementation_imports
-import 'package:quran_tarteel/src/dictation/auto_reanchor.dart';
-// ignore: implementation_imports
-import 'package:quran_tarteel/src/search/fuzzy_matcher.dart';
 
-typedef PageAnchorMatch = ({
-  int surah,
-  int ayah,
-  int wordInAyah,
-  int probeOffset,
-  int dist,
-  int wordIndex,
-});
+/// Coordinate resolved when hands-free page discovery or stall recovery locks
+/// onto a verse on the visible Mushaf page.
+typedef PageAnchorCoord = ({int surah, int ayah, int wordInAyah});
 
-/// Page-scoped phonetic reference used for one-shot initial ayah anchoring
-/// when recording starts without a selected ayah on the current Mushaf page.
-class PageAnchorReference {
+/// Result produced by [PageAnchorCoordinator] once a verse on the active Mushaf
+/// page is uniquely identified.
+class PageAnchorResolution {
+  final PageAnchorCoord target;
+  final int stripLeadingChars;
+  final List<TranscriptionResult> replayTranscripts;
+  final bool isStallRecovery;
+
+  const PageAnchorResolution({
+    required this.target,
+    required this.stripLeadingChars,
+    required this.replayTranscripts,
+    this.isStallRecovery = false,
+  });
+}
+
+/// Immutable scope of `(surah, ayah)` coordinates visible on a Mushaf page.
+class PageAnchorScope {
   final int pageNumber;
-  final String fullPhonemes;
-  final List<int> wordBoundaries;
-  final List<({int surah, int ayah, int wordInAyah})> coords;
+  final Set<(int surah, int ayah)> ayahs;
 
-  /// Phonemes of Basmalah (`1:1`), populated only when this page starts at least
-  /// one non-Fatihah/non-Tawbah surah whose Basmalah header is not in `coords`.
-  final String? basmalahPhonemes;
+  /// True when the page opens at least one non-Fatihah, non-Tawbah surah and
+  /// does not contain `1:1` (so spoken Basmalah is a header, not a verse).
+  final bool stripBasmalahPrefix;
 
-  const PageAnchorReference({
+  const PageAnchorScope({
     required this.pageNumber,
-    required this.fullPhonemes,
-    required this.wordBoundaries,
-    required this.coords,
-    this.basmalahPhonemes,
+    required this.ayahs,
+    this.stripBasmalahPrefix = false,
   });
 
-  int get wordCount => coords.length;
-  bool get isEmpty => coords.isEmpty || fullPhonemes.isEmpty;
+  bool get isEmpty => ayahs.isEmpty;
+  bool contains(int surah, int ayah) => ayahs.contains((surah, ayah));
 
-  /// Builds a [PageAnchorReference] from an ordered list of `(surah, ayah, wordInAyah)`
-  /// word coordinates on [pageNumber] using [repository].
-  factory PageAnchorReference.fromWordCoords({
+  /// Builds a deduplicated [PageAnchorScope] from visible `(surah, ayah)` pairs.
+  factory PageAnchorScope.fromAyahs({
     required int pageNumber,
-    required Iterable<({int surah, int ayah, int wordInAyah})> words,
-    required QuranRepository repository,
+    required Iterable<({int surah, int ayah})> coords,
   }) {
-    final StringBuffer phonemeBuffer = StringBuffer();
-    final List<int> boundaries = <int>[0];
-    final List<({int surah, int ayah, int wordInAyah})> validCoords = [];
-    final Map<(int, int), QuranVerse> verseCache = {};
-    bool hasNonFatihahSurahStart = false;
-
-    for (final w in words) {
-      if (w.surah <= 0 || w.ayah <= 0 || w.wordInAyah < 0) continue;
-      final verse = verseCache.putIfAbsent(
-        (w.surah, w.ayah),
-        () => repository.getVerse(w.surah, w.ayah),
-      );
-      if (w.wordInAyah >= verse.phonemeWords.length) continue;
-      final String ph = verse.phonemeWords[w.wordInAyah];
-      if (ph.isEmpty) continue;
-      if (w.surah != 1 && w.surah != 9 && w.ayah == 1 && w.wordInAyah == 0) {
-        hasNonFatihahSurahStart = true;
-      }
-      phonemeBuffer.write(ph);
-      boundaries.add(phonemeBuffer.length);
-      validCoords.add(w);
+    final set = <(int, int)>{};
+    bool hasSurahStart = false;
+    for (final c in coords) {
+      if (c.surah <= 0 || c.ayah <= 0) continue;
+      set.add((c.surah, c.ayah));
+      if (c.ayah == 1 && c.surah != 1 && c.surah != 9) hasSurahStart = true;
     }
-
-    String? basmalah;
-    if (hasNonFatihahSurahStart && repository.isLoaded) {
-      final b = repository.getVerse(1, 1).textPhoneme;
-      if (b.isNotEmpty) basmalah = b;
-    }
-
-    return PageAnchorReference(
+    return PageAnchorScope(
       pageNumber: pageNumber,
-      fullPhonemes: phonemeBuffer.toString(),
-      wordBoundaries: boundaries,
-      coords: validCoords,
-      basmalahPhonemes: basmalah,
+      ayahs: set,
+      stripBasmalahPrefix: hasSurahStart && !set.contains((1, 1)),
     );
   }
 
-  /// Maps [spokenPhonemes] already consumed starting at [startWordIndex] to the
-  /// enclosing word coordinate on this page.
-  ({int surah, int ayah, int wordInAyah}) coordAfterPhonemes(
-    int startWordIndex,
-    int spokenPhonemes,
-  ) {
-    final safeStart = startWordIndex.clamp(0, coords.length - 1);
-    if (spokenPhonemes <= 0) return coords[safeStart];
-    final targetChar =
-        (wordBoundaries[safeStart] + spokenPhonemes).clamp(0, fullPhonemes.length);
-    final idx = AutoReanchorFinder.findWordIndexAtPhonemeOffset(
-      wordBoundaries,
-      wordCount,
-      targetChar,
-    ).clamp(0, coords.length - 1);
-    return coords[idx];
+  /// Resolves the anchor word index for [match] using midpoint semantics on
+  /// multi-ayah spans so playback locks safely into the matched passage.
+  static PageAnchorCoord extractAnchorCoord(AyahSearchMatch match) {
+    final int w = match.isMultiAyah ? match.wordIdx : match.startWordIdx;
+    return (surah: match.surah, ayah: match.ayah, wordInAyah: w < 0 ? 0 : w);
   }
+}
 
-  /// Searches this page's words using [AutoReanchorFinder] from word 0 onward,
-  /// plus app-side handling for long Mutashabihat (>64 chars), finalized short
-  /// ayahs/Fawatih (<18 chars), and non-Fatihah Basmalah headers.
-  PageAnchorMatch? findMatch(
-    String rawQuery, {
-    required TrackerConfig config,
-    bool isFinal = false,
-  }) {
-    if (isEmpty || rawQuery.isEmpty) return null;
+/// Coordinates page-scoped [VoiceSearchController] discovery and locked
+/// backward/cross-surah stall recovery using `quran_tarteel` APIs only.
+class PageAnchorCoordinator {
+  static final RegExp _controlOrSpacePattern = RegExp(r'<[^>]+>|\||\s+');
+  static const int _maxPendingEpochs = 5;
+  static const int _maxPendingChars = 120;
+  static const int _realtimeMinLength = 6;
+  static const int _finalMinLength = 2;
+  static const int _stallPartialMinChars = 30;
+  static const int _stallFinalMinChars = 18;
 
-    PageAnchorMatch? probeAfter(int prefixEnd) {
-      if (prefixEnd <= 0 || prefixEnd >= rawQuery.length) return null;
-      final after = _probeStrategies(
-        rawQuery.substring(prefixEnd),
-        config: config,
-        isFinal: isFinal,
-      );
-      return after == null ? null : _withOffset(after, prefixEnd);
-    }
+  final QuranRepository repository;
+  final List<String> ignorePrefixes;
+  final VoiceSearchController _search;
 
-    // On pages opening a non-Fatihah/non-Tawbah surah, strip a leading
-    // Basmalah first so AutoReanchorFinder's tail probe cannot bleed into the
-    // end of the preceding verse on multi-surah pages.
-    final leadingBasmalahEnd = _findBasmalahMatchEnd(
-      rawQuery,
-      config: config,
-      requireAtQueryStart: true,
-    );
-    final afterLeading = probeAfter(leadingBasmalahEnd);
-    if (afterLeading != null) return afterLeading;
+  final List<({int streamEpoch, TranscriptionResult result, String phonemes})>
+      _pendingEpochs = [];
 
-    final direct = _probeStrategies(
-      rawQuery,
-      config: config,
-      isFinal: isFinal,
-    );
-    if (direct != null) return direct;
+  PageAnchorScope? _scope;
+  bool _armed = false;
+  int _generation = 0;
+  int _scorerProgressSeq = 0;
+  bool _disposed = false;
 
-    // Fallback: Isti'adha + Basmalah + short/normal Ayah 1.
-    final laterBasmalahEnd = _findBasmalahMatchEnd(
-      rawQuery,
-      config: config,
-      requireAtQueryStart: false,
-    );
-    if (laterBasmalahEnd <= leadingBasmalahEnd) return null;
-    return probeAfter(laterBasmalahEnd);
-  }
-
-  PageAnchorMatch _withOffset(PageAnchorMatch m, int extraOffset) => (
-        surah: m.surah,
-        ayah: m.ayah,
-        wordInAyah: m.wordInAyah,
-        probeOffset: m.probeOffset + extraOffset,
-        dist: m.dist,
-        wordIndex: m.wordIndex,
-      );
-
-  PageAnchorMatch? _probeStrategies(
-    String query, {
-    required TrackerConfig config,
-    required bool isFinal,
-  }) {
-    PageAnchorMatch? runFinder(
-      String subQuery, {
-      TrackerConfig? overrideConfig,
-      int extraOffset = 0,
-    }) {
-      final candidate = AutoReanchorFinder.findForwardReanchor(
-        rawQuery: subQuery,
-        fullPhonemes: fullPhonemes,
-        wordBoundaries: wordBoundaries,
-        wordCount: wordCount,
-        targetWordCursor: -1,
-        config: overrideConfig ?? config,
-      );
-      return candidate == null
-          ? null
-          : _toMatch(candidate, extraOffset: extraOffset);
-    }
-
-    // 1. Standard AutoReanchorFinder pass (front + full up to 64 + tail 28).
-    final direct = runFinder(query);
-    if (direct != null) return direct;
-
-    // 2. Sliding 64-char window when shared Mutashabihat opening > fullQueryMaxLen.
-    final int maxFull = config.reanchor.fullQueryMaxLen;
-    if (query.length > maxFull && maxFull > 0) {
-      final int slideOffset = query.length - maxFull;
-      final slid = runFinder(
-        query.substring(slideOffset),
-        extraOffset: slideOffset,
-      );
-      if (slid != null) return slid;
-    }
-
-    // 3. Finalized short verses (<18 chars): only when ASR segment has settled.
-    if (isFinal) {
-      final int minDefault = config.reanchorStallThreshold > 0
-          ? min(config.reanchor.maxMinQueryLen, config.reanchorStallThreshold)
-          : config.reanchor.minQueryLen;
-
-      if (query.length >= 8 && query.length < minDefault) {
-        final strictShortConfig = config.copyWith(
-          reanchorStallThreshold: 0,
-          reanchor: ReanchorPolicy(
-            minQueryLen: 8,
-            maxMinQueryLen: 8,
-            maxDistRatio: 0.08, // 0 edits for 8..12 chars; <=1 for 13..17 chars
-            ambiguityWordGap: config.reanchor.ambiguityWordGap,
-            ambiguityDistGap: config.reanchor.ambiguityDistGap,
-          ),
+  PageAnchorCoordinator({
+    required this.repository,
+    this.ignorePrefixes = const [],
+  }) : _search = VoiceSearchController(
+          repository: repository,
+          ignorePrefixes: ignorePrefixes,
+          useAdaptiveErrorRatio: true,
+          allowSuffixFallback: true,
         );
-        final shortCandidate = runFinder(
-          query,
-          overrideConfig: strictShortConfig,
-        );
-        if (shortCandidate != null) return shortCandidate;
-      } else if (query.length >= 2 && query.length < 8) {
-        return _findExactShortAyahMatch(query);
+
+  PageAnchorScope? get activeScope => _scope;
+  bool get isArmed => _armed && _scope != null && !_scope!.isEmpty;
+
+  /// Arms one-shot hands-free discovery scoped strictly to [scope].
+  void arm(PageAnchorScope scope) {
+    if (_disposed) return;
+    _setScope(scope.isEmpty ? null : scope, armed: !scope.isEmpty);
+    if (_armed) unawaited(_ensureIndexReady());
+  }
+
+  /// Updates the active Mushaf page while already locked so backward or
+  /// cross-surah jumps can recover if `QuranScorer` stalls.
+  void setLockedScope(PageAnchorScope? scope) {
+    if (_disposed) return;
+    _setScope(scope == null || scope.isEmpty ? null : scope, armed: false);
+  }
+
+  /// Clears armed discovery and active scope completely.
+  void disarm() {
+    if (_disposed) return;
+    _setScope(null, armed: false);
+  }
+
+  /// Clears buffered transcripts while preserving armed state and scope.
+  void resetBuffers() {
+    if (_disposed) return;
+    _generation++;
+    _pendingEpochs.clear();
+    _search.clear();
+  }
+
+  /// Marks active `QuranScorer` progress so stall recovery resets and yields.
+  void noteScorerProgress() {
+    _scorerProgressSeq++;
+    if (!_armed) _pendingEpochs.clear();
+  }
+
+  void _setScope(PageAnchorScope? scope, {required bool armed}) {
+    _generation++;
+    _armed = armed;
+    _scope = scope;
+    _pendingEpochs.clear();
+    _search.clear();
+  }
+
+  Future<bool> _ensureIndexReady() async {
+    if (_disposed || !repository.isLoaded) return false;
+    if (_search.isLoaded) return true;
+    try {
+      await _search.preloadIndex();
+    } catch (_) {
+      return false;
+    }
+    return !_disposed && _search.isLoaded;
+  }
+
+  /// Extracts raw phoneme text from [res] without ASR control tokens.
+  static String extractPhonemes(TranscriptionResult res) {
+    if (res.tokens.isEmpty) {
+      return res.text.replaceAll(_controlOrSpacePattern, '');
+    }
+    final buf = StringBuffer();
+    for (final tok in res.tokens) {
+      if (!PhoneticSymbols.isControlToken(tok)) buf.write(tok);
+    }
+    return buf.toString();
+  }
+
+  /// Returns leading non-verse prefix chars (Isti'adha and conditional Basmalah).
+  int computePrefixStripLength(String query, PageAnchorScope scope) {
+    if (query.isEmpty) return 0;
+    int offset = 0;
+    for (final p in ignorePrefixes) {
+      final next = _matchPrefixEnd(query, offset, p);
+      if (next > offset) {
+        offset = next;
+        break;
       }
     }
+    if (scope.stripBasmalahPrefix && repository.isLoaded) {
+      final basmalah = repository.getVerse(1, 1).textPhoneme;
+      offset = _matchPrefixEnd(query, offset, basmalah);
+    }
+    return offset;
+  }
 
+  /// Evaluates a transcript chunk for armed hands-free page discovery.
+  Future<PageAnchorResolution?> evaluateDiscovery(TranscriptionResult res) =>
+      _evaluate(res, isStall: false);
+
+  /// Evaluates a transcript chunk while locked, recovering backward or
+  /// cross-surah jumps on the page when `QuranScorer` stalls without interfering
+  /// with `AutoReanchorFinder` forward recovery within the current surah.
+  Future<PageAnchorResolution?> evaluateStallRecovery(
+    TranscriptionResult res, {
+    required int currentSurah,
+    required int currentAyah,
+  }) =>
+      _evaluate(
+        res,
+        isStall: true,
+        currentSurah: currentSurah,
+        currentAyah: currentAyah,
+      );
+
+  Future<PageAnchorResolution?> _evaluate(
+    TranscriptionResult res, {
+    required bool isStall,
+    int currentSurah = 0,
+    int currentAyah = 0,
+  }) async {
+    final scope = _scope;
+    if (_disposed || _armed == isStall || scope == null || scope.isEmpty) {
+      return null;
+    }
+    if (!repository.isLoaded) return null;
+
+    final phonemes = extractPhonemes(res);
+    if (phonemes.isEmpty) return null;
+
+    _recordEpoch(res, phonemes);
+    final combined = _combinedPhonemes();
+    final int stripChars = computePrefixStripLength(combined, scope);
+    final String query =
+        stripChars < combined.length ? combined.substring(stripChars) : '';
+
+    if (query.isEmpty) {
+      if (!isStall && res.isFinal && stripChars > 0) _pendingEpochs.clear();
+      return null;
+    }
+    if (isStall) {
+      final threshold =
+          res.isFinal ? _stallFinalMinChars : _stallPartialMinChars;
+      if (query.length < threshold) return null;
+    }
+
+    final int evalGen = _generation;
+    final int seqBefore = _scorerProgressSeq;
+    final VoiceSearchResult? searchRes = await _queryScoped(
+      query: query,
+      scope: scope,
+      isFinal: res.isFinal,
+    );
+
+    if (_disposed ||
+        _armed == isStall ||
+        evalGen != _generation ||
+        (isStall && seqBefore != _scorerProgressSeq)) {
+      return null;
+    }
+    if (searchRes == null || !searchRes.isUnique || searchRes.topMatch == null) {
+      return null;
+    }
+
+    final target = PageAnchorScope.extractAnchorCoord(searchRes.topMatch!);
+    // Let QuranScorer's forward AutoReanchorFinder own same-surah forward jumps.
+    if (isStall &&
+        currentSurah > 0 &&
+        target.surah == currentSurah &&
+        target.ayah >= currentAyah) {
+      return null;
+    }
+
+    final replay = [for (final e in _pendingEpochs) e.result];
+    _armed = false;
+    _generation++;
+    _pendingEpochs.clear();
+    _search.clear();
+
+    return PageAnchorResolution(
+      target: target,
+      stripLeadingChars: stripChars,
+      replayTranscripts: replay,
+      isStallRecovery: isStall,
+    );
+  }
+
+  Future<VoiceSearchResult?> _queryScoped({
+    required String query,
+    required PageAnchorScope scope,
+    required bool isFinal,
+  }) async {
+    if (!await _ensureIndexReady() || _disposed) return null;
+    if (query.length >= _realtimeMinLength) {
+      final partial = await _search.processRealtime(
+        query,
+        minLength: _realtimeMinLength,
+        ayahFilter: scope.contains,
+      );
+      if (partial != null && partial.isUnique && partial.topMatch != null) {
+        return partial;
+      }
+    }
+    if (isFinal && query.length >= _finalMinLength) {
+      return _search.stopSearch(
+        query,
+        minLength: _finalMinLength,
+        requireUnique: true,
+        ayahFilter: scope.contains,
+      );
+    }
     return null;
   }
 
-  PageAnchorMatch? _toMatch(
-    ReanchorCandidate candidate, {
-    int extraOffset = 0,
-  }) {
-    if (candidate.wordIndex < 0 || candidate.wordIndex >= coords.length) {
-      return null;
-    }
-    final coord = coords[candidate.wordIndex];
-    return (
-      surah: coord.surah,
-      ayah: coord.ayah,
-      wordInAyah: coord.wordInAyah,
-      probeOffset: candidate.probeOffset + extraOffset,
-      dist: candidate.dist,
-      wordIndex: candidate.wordIndex,
+  void _recordEpoch(TranscriptionResult res, String phonemes) {
+    final entry = (
+      streamEpoch: res.streamEpoch,
+      result: res,
+      phonemes: phonemes,
     );
+    if (_pendingEpochs.isNotEmpty &&
+        _pendingEpochs.last.streamEpoch == res.streamEpoch) {
+      _pendingEpochs[_pendingEpochs.length - 1] = entry;
+    } else {
+      _pendingEpochs.add(entry);
+    }
+    while (_pendingEpochs.length > _maxPendingEpochs) {
+      _pendingEpochs.removeAt(0);
+    }
+    int total = _pendingEpochs.fold<int>(0, (s, e) => s + e.phonemes.length);
+    while (_pendingEpochs.length > 1 && total > _maxPendingChars) {
+      total -= _pendingEpochs.removeAt(0).phonemes.length;
+    }
   }
 
-  PageAnchorMatch? _findExactShortAyahMatch(String query) {
-    PageAnchorMatch? uniqueMatch;
-    int i = 0;
-    while (i < coords.length) {
-      final s = coords[i].surah;
-      final a = coords[i].ayah;
-      int end = i + 1;
-      while (end < coords.length &&
-          coords[end].surah == s &&
-          coords[end].ayah == a) {
-        end++;
-      }
-      if (coords[i].wordInAyah == 0) {
-        final ayahPhonemes = fullPhonemes.substring(
-          wordBoundaries[i],
-          wordBoundaries[end],
-        );
-        if (ayahPhonemes == query) {
-          if (uniqueMatch != null) return null; // Ambiguous short ayah on page.
-          uniqueMatch = (
-            surah: s,
-            ayah: a,
-            wordInAyah: 0,
-            probeOffset: 0,
-            dist: 0,
-            wordIndex: i,
-          );
-        }
-      }
-      i = end;
-    }
-    return uniqueMatch;
+  String _combinedPhonemes() {
+    if (_pendingEpochs.isEmpty) return '';
+    if (_pendingEpochs.length == 1) return _pendingEpochs.first.phonemes;
+    return [for (final e in _pendingEpochs) e.phonemes].join();
   }
 
-  int _findBasmalahMatchEnd(
-    String rawQuery, {
-    required TrackerConfig config,
-    required bool requireAtQueryStart,
-  }) {
-    final basmalah = basmalahPhonemes;
-    if (basmalah == null || basmalah.isEmpty) return 0;
-    if (rawQuery.length <= basmalah.length ~/ 2) return 0;
-    if (requireAtQueryStart &&
-        rawQuery.startsWith(basmalah) &&
-        rawQuery.length > basmalah.length) {
-      return basmalah.length;
-    }
+  static int _matchPrefixEnd(String text, int start, String prefix) {
+    final int avail = text.length - start;
+    if (prefix.isEmpty || avail <= 0) return start;
+    if (text.startsWith(prefix, start)) return start + prefix.length;
+    if (avail < (prefix.length * 0.78).floor()) return start;
 
-    final int maxDist = (basmalah.length * config.reanchor.maxDistRatio).toInt();
-    final int prefixLen = requireAtQueryStart
-        ? min(rawQuery.length, basmalah.length + 6)
-        : min(rawQuery.length, basmalah.length + 36);
-    final matches = findNearMatches(
-      basmalah,
-      rawQuery.substring(0, prefixLen),
-      maxDist,
-    );
-    int bestEnd = 0;
-    for (final m in matches) {
-      if (requireAtQueryStart && m.start > 4) continue;
-      if (m.end < rawQuery.length && m.end > bestEnd) {
-        bestEnd = m.end;
+    final int maxDist = max(1, (prefix.length * 0.20).floor());
+    final int win = min(avail, prefix.length + maxDist);
+    var prev = List<int>.generate(win + 1, (j) => j);
+    var curr = List<int>.filled(win + 1, 0);
+    for (var i = 1; i <= prefix.length; i++) {
+      curr[0] = i;
+      final pc = prefix.codeUnitAt(i - 1);
+      for (var j = 1; j <= win; j++) {
+        final cost = pc == text.codeUnitAt(start + j - 1) ? 0 : 1;
+        curr[j] = min(min(prev[j] + 1, curr[j - 1] + 1), prev[j - 1] + cost);
+      }
+      final tmp = prev;
+      prev = curr;
+      curr = tmp;
+    }
+    int bestDist = maxDist + 1;
+    int bestLen = 0;
+    for (var j = 1; j <= win; j++) {
+      if (prev[j] <= bestDist) {
+        bestDist = prev[j];
+        bestLen = j;
       }
     }
-    return bestEnd;
+    return bestDist <= maxDist ? start + bestLen : start;
+  }
+
+  void dispose() {
+    if (_disposed) return;
+    _disposed = true;
+    _generation++;
+    _armed = false;
+    _scope = null;
+    _pendingEpochs.clear();
+    _search.dispose();
   }
 }

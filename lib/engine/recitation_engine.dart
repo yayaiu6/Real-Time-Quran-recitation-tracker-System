@@ -23,7 +23,8 @@ abstract class RecitationEngine {
   VoiceSearchResult? get currentSearchResult;
 
   bool get isPageAnchorArmed;
-  void armPageAnchor(PageAnchorReference reference);
+  void armPageAnchor(PageAnchorScope scope);
+  void updateActivePageScope(PageAnchorScope? scope);
   void cancelPageAnchor();
 
   Future<bool> isModelCached();

@@ -499,7 +499,7 @@ class _OrchestratorState extends State<_Orchestrator> {
     );
   }
 
-  void _onPageAnchored(({int surah, int ayah, int wordInAyah}) e) {
+  void _onPageAnchored(PageAnchorCoord e) {
     if (!mounted || _ctrl == null || !_isRecording) return;
     if (e.surah <= 0 || e.ayah <= 0) return;
     _ctrl!.setCoordinate(
@@ -510,38 +510,64 @@ class _OrchestratorState extends State<_Orchestrator> {
       clearTargetSurah: false,
       notifyCoordinator: false,
     );
-    MushafProvider.instance.syncPositionAndPage(
-      e.surah,
-      e.ayah,
-      preferredPage: AppState.instance.currentMushafPage.value,
-    );
+    final int page =
+        MushafProvider.instance.syncPositionAndPage(
+          e.surah,
+          e.ayah,
+          preferredPage: AppState.instance.currentMushafPage.value,
+        ) ??
+        AppState.instance.currentMushafPage.value;
     _ctrl!.clearHighlightsForwardFrom(e.surah, e.ayah);
+    unawaited(_syncActivePageScope(page));
     _log(
       'PAGE_ANCHOR',
-      'Anchored on page ${AppState.instance.currentMushafPage.value} '
-          '-> ${e.surah}:${e.ayah} word ${e.wordInAyah}',
+      'Anchored on page $page -> ${e.surah}:${e.ayah} word ${e.wordInAyah}',
     );
+  }
+
+  Future<void> _syncActivePageScope(int pageNumber) async {
+    if (!mounted || !_isRecording || _engine.isPageAnchorArmed) return;
+    final scope = await _buildPageAnchorScope(pageNumber);
+    if (!mounted ||
+        !_isRecording ||
+        _engine.isPageAnchorArmed ||
+        AppState.instance.currentMushafPage.value != pageNumber) {
+      return;
+    }
+    _engine.updateActivePageScope(scope);
   }
 
   Future<void> _onPageChangedWhileRecording() async {
-    if (!mounted || !_isRecording || !_engine.isPageAnchorArmed) return;
+    if (!mounted || !_isRecording) return;
     final int page = AppState.instance.currentMushafPage.value;
-    final ref = await _buildPageAnchorReference(page);
+    final bool stayingOnTrackedAyah =
+        !_engine.isPageAnchorArmed &&
+        _ctrl != null &&
+        _ctrl!.activeAyah.value != null &&
+        MushafProvider.instance.isAyahOnPage(
+          pageNumber: page,
+          surah: _ctrl!.targetSurah,
+          ayah: _ctrl!.activeAyah.value!,
+        );
+    final scope = await _buildPageAnchorScope(page);
     if (!mounted ||
         !_isRecording ||
-        !_engine.isPageAnchorArmed ||
-        AppState.instance.currentMushafPage.value != page) {
+        AppState.instance.currentMushafPage.value != page ||
+        scope == null ||
+        scope.isEmpty) {
       return;
     }
-    if (ref != null && !ref.isEmpty) {
-      _engine.resetBuffer();
-      _armPageAnchor(ref);
+    if (stayingOnTrackedAyah && !_engine.isPageAnchorArmed) {
+      _engine.updateActivePageScope(scope);
+      return;
     }
+    _engine.resetBuffer();
+    _armPageAnchor(scope);
   }
 
-  void _armPageAnchor(PageAnchorReference ref, {int? fallbackSurah}) {
+  void _armPageAnchor(PageAnchorScope scope, {int? fallbackSurah}) {
     final int? targetSurah =
-        MushafProvider.instance.getDominantSurahOnPage(ref.pageNumber) ??
+        MushafProvider.instance.getDominantSurahOnPage(scope.pageNumber) ??
         fallbackSurah;
     if (targetSurah != null && _ctrl != null) {
       _ctrl!.setCoordinate(
@@ -552,11 +578,11 @@ class _OrchestratorState extends State<_Orchestrator> {
         notifyCoordinator: false,
       );
     }
-    _engine.armPageAnchor(ref);
+    _engine.armPageAnchor(scope);
     _log(
       'PAGE_ANCHOR',
-      'Armed one-shot page anchor for page ${ref.pageNumber} '
-          '(${ref.wordCount} words)',
+      'Armed hands-free page anchor for page ${scope.pageNumber} '
+          '(${scope.ayahs.length} ayahs)',
     );
   }
 
@@ -585,13 +611,14 @@ class _OrchestratorState extends State<_Orchestrator> {
     _ctrl!.clearHighlightsForwardFrom(surah, ayah);
 
     _engine.setTarget(surah: surah, ayah: ayah);
+    unawaited(_syncActivePageScope(page));
   }
 
-  Future<PageAnchorReference?> _buildPageAnchorReference(int pageNumber) async {
-    if (!_repo.isLoaded || !QuranMetadata.isValidPage(pageNumber)) {
+  Future<PageAnchorScope?> _buildPageAnchorScope(int pageNumber) async {
+    if (!QuranMetadata.isValidPage(pageNumber)) {
       return null;
     }
-    final coords = <({int surah, int ayah, int wordInAyah})>[];
+    final coords = <({int surah, int ayah})>[];
     final cached = MushafProvider.instance.getCachedPage(pageNumber);
     final page =
         (cached != null && !cached.isDisposed && cached.words.isNotEmpty)
@@ -599,10 +626,10 @@ class _OrchestratorState extends State<_Orchestrator> {
         : await MushafProvider.instance.getPage(pageNumber);
 
     if (page != null && !page.isDisposed && page.words.isNotEmpty) {
-      ({int surah, int ayah, int wordInAyah})? prev;
+      ({int surah, int ayah})? prev;
       for (final w in page.words) {
-        if (w.surah <= 0 || w.ayah <= 0 || w.word <= 0) continue;
-        final coord = (surah: w.surah, ayah: w.ayah, wordInAyah: w.word - 1);
+        if (w.surah <= 0 || w.ayah <= 0) continue;
+        final coord = (surah: w.surah, ayah: w.ayah);
         if (coord == prev) continue;
         prev = coord;
         coords.add(coord);
@@ -614,10 +641,7 @@ class _OrchestratorState extends State<_Orchestrator> {
         int a = range.first.$2;
         while (s < range.last.$1 ||
             (s == range.last.$1 && a <= range.last.$2)) {
-          final wc = _repo.getAyahWordCount(s, a);
-          for (int w = 0; w < wc; w++) {
-            coords.add((surah: s, ayah: a, wordInAyah: w));
-          }
+          coords.add((surah: s, ayah: a));
           final next = QuranMetadata.getNextAyah(s, a);
           if (next == null) break;
           s = next.$1;
@@ -627,10 +651,9 @@ class _OrchestratorState extends State<_Orchestrator> {
     }
 
     if (coords.isEmpty) return null;
-    return PageAnchorReference.fromWordCoords(
+    return PageAnchorScope.fromAyahs(
       pageNumber: pageNumber,
-      words: coords,
-      repository: _repo,
+      coords: coords,
     );
   }
 
@@ -646,8 +669,11 @@ class _OrchestratorState extends State<_Orchestrator> {
       clearTargetSurah: false,
       notifyCoordinator: false,
     );
-    MushafProvider.instance.syncPositionAndPage(nextSurah, 1);
+    final int? page = MushafProvider.instance.syncPositionAndPage(nextSurah, 1);
     _engine.setTarget(surah: nextSurah, ayah: 1);
+    if (page != null) {
+      unawaited(_syncActivePageScope(page));
+    }
   }
 
   static bool _isCorruptModelError(TajweedError err) =>
@@ -699,6 +725,11 @@ class _OrchestratorState extends State<_Orchestrator> {
       _ctrl!.onCoordinateSelected = (surah, ayah) {
         _engine.setTarget(surah: surah, ayah: ayah);
         AppState.instance.saveLastPosition(surah, ayah ?? 1);
+        if (_isRecording) {
+          unawaited(
+            _syncActivePageScope(AppState.instance.currentMushafPage.value),
+          );
+        }
       };
       if (!_repo.isLoaded) {
         unawaited(_repo.loadAsset());
@@ -918,12 +949,12 @@ class _OrchestratorState extends State<_Orchestrator> {
             );
           } else {
             var targetPage = currentPage;
-            var pageAnchorRef = await _buildPageAnchorReference(targetPage);
+            var pageScope = await _buildPageAnchorScope(targetPage);
             if (!mounted || _ctrl == null) return;
             final int latestPage = AppState.instance.currentMushafPage.value;
             if (latestPage != targetPage) {
               targetPage = latestPage;
-              pageAnchorRef = await _buildPageAnchorReference(targetPage);
+              pageScope = await _buildPageAnchorScope(targetPage);
               if (!mounted || _ctrl == null) return;
             }
             final int? latestAyah = _ctrl!.activeAyah.value;
@@ -941,8 +972,8 @@ class _OrchestratorState extends State<_Orchestrator> {
                 ayah: latestAyah,
                 page: targetPage,
               );
-            } else if (pageAnchorRef != null && !pageAnchorRef.isEmpty) {
-              _armPageAnchor(pageAnchorRef, fallbackSurah: latestSurah);
+            } else if (pageScope != null && !pageScope.isEmpty) {
+              _armPageAnchor(pageScope, fallbackSurah: latestSurah);
             } else {
               // Defensive fallback if page metadata is unavailable.
               final firstOnPage = MushafProvider.instance.getFirstAyahOnPage(
@@ -958,6 +989,11 @@ class _OrchestratorState extends State<_Orchestrator> {
 
           if (mounted) setState(() => _isRecording = true);
           await _startAudioRecordingStream();
+          if (mounted && _isRecording && !_engine.isPageAnchorArmed) {
+            unawaited(
+              _syncActivePageScope(AppState.instance.currentMushafPage.value),
+            );
+          }
         }
       }
     } catch (e) {

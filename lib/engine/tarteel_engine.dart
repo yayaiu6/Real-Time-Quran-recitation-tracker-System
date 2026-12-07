@@ -3,9 +3,6 @@ import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:quran_tarteel/quran_tarteel.dart';
-// Reuse TranscriptNormalizer directly without modifying the quran_tarteel package.
-// ignore: implementation_imports
-import 'package:quran_tarteel/src/dictation/transcript_normalizer.dart';
 
 import 'sdk_runner.dart';
 import 'recitation_engine.dart';
@@ -16,20 +13,20 @@ class TarteelRecitationEngine extends RecitationEngine {
   final AppSdkRunner _sdk;
   final QuranScorer _scorer;
   final VoiceSearchController _search;
+  final PageAnchorCoordinator _pageAnchor;
 
   final _transcriptCtrl =
       StreamController<({String text, bool isFinal})>.broadcast();
-  final _pageAnchorCtrl =
-      StreamController<({int surah, int ayah, int wordInAyah})>.broadcast(
-        sync: true,
-      );
+  final _pageAnchorCtrl = StreamController<PageAnchorCoord>.broadcast(
+    sync: true,
+  );
   final _errorCtrl = StreamController<Object>.broadcast();
   StreamSubscription<TranscriptionResult>? _transcriptSub;
-  PageAnchorReference? _pageAnchor;
-  int? _anchorSkipEpoch;
-  int _anchorSkipChars = 0;
-  String _pendingAnchorPhonemes = '';
-  static const int _maxPendingAnchorPhonemes = 120;
+  StreamSubscription<WordMatchedEvent>? _scorerProgressSub;
+  StreamSubscription<AutoReanchorEvent>? _reanchorProgressSub;
+
+  int _lockedSurah = 0;
+  int _lockedAyah = 0;
   bool _disposed = false;
 
   TarteelRecitationEngine({
@@ -48,40 +45,122 @@ class TarteelRecitationEngine extends RecitationEngine {
         _search = VoiceSearchController(
           repository: repository,
           ignorePrefixes: ignoreSearchPrefixes,
+        ),
+        _pageAnchor = PageAnchorCoordinator(
+          repository: repository,
+          ignorePrefixes: ignoreSearchPrefixes,
         ) {
+    _scorerProgressSub = _scorer.onWordEvaluated.listen((e) {
+      if (e.surah > 0 && e.ayah > 0) {
+        _lockedSurah = e.surah;
+        _lockedAyah = e.ayah;
+      }
+      _pageAnchor.noteScorerProgress();
+    });
+    _reanchorProgressSub = _scorer.onAutoReanchored.listen((e) {
+      if (e.surah > 0 && e.ayah > 0) {
+        _lockedSurah = e.surah;
+        _lockedAyah = e.ayah;
+      }
+      _pageAnchor.noteScorerProgress();
+    });
     _transcriptSub = _sdk.transcriptionStream.listen(
-      (res) {
-        if (!res.isFinal && res.streamEpoch != _sdk.currentStreamEpoch) return;
-        if (!_transcriptCtrl.isClosed) {
-          _transcriptCtrl.add((text: res.text, isFinal: res.isFinal));
-        }
-        var justAnchored = false;
-        if (_pageAnchor != null) {
-          justAnchored = _tryResolvePageAnchor(res);
-          if (!justAnchored) {
-            return;
-          }
-          // Fall through immediately to score the anchored transcript!
-        }
-        if (_scorer.isInitialized) {
-          final TranscriptionResult toFeed =
-              (_anchorSkipChars > 0 && _anchorSkipEpoch == res.streamEpoch)
-              ? trimLeadingPhonemes(res, _anchorSkipChars)
-              : res;
-          if (toFeed.text.isNotEmpty || toFeed.tokens.isNotEmpty) {
-            _scorer.feedTranscript(toFeed);
-            if (justAnchored && toFeed.isFinal) {
-              _scorer.resetBuffer();
-            }
-          }
-        }
-      },
+      _handleTranscription,
       onError: (Object error, StackTrace stackTrace) {
         if (!_disposed && !_errorCtrl.isClosed) {
           _errorCtrl.add(error);
         }
       },
     );
+  }
+
+  void _handleTranscription(TranscriptionResult res) {
+    if (!res.isFinal && res.streamEpoch != _sdk.currentStreamEpoch) return;
+    if (!_transcriptCtrl.isClosed) {
+      _transcriptCtrl.add((text: res.text, isFinal: res.isFinal));
+    }
+
+    if (_pageAnchor.isArmed) {
+      unawaited(_resolvePageAnchor(res));
+      return;
+    }
+
+    if (_scorer.isInitialized) {
+      _scorer.feedTranscript(res);
+      if (_pageAnchor.activeScope != null) {
+        unawaited(_resolveStalledJump(res));
+      }
+    }
+  }
+
+  Future<void> _resolvePageAnchor(TranscriptionResult res) async {
+    final resolution = await _pageAnchor.evaluateDiscovery(res);
+    if (_disposed || resolution == null) return;
+    _applyAnchorResolution(resolution);
+  }
+
+  Future<void> _resolveStalledJump(TranscriptionResult res) async {
+    final resolution = await _pageAnchor.evaluateStallRecovery(
+      res,
+      currentSurah: _lockedSurah,
+      currentAyah: _lockedAyah,
+    );
+    if (_disposed || resolution == null) return;
+    _applyAnchorResolution(resolution);
+  }
+
+  void _applyAnchorResolution(PageAnchorResolution resolution) {
+    if (_disposed || !repository.isLoaded || !_scorer.isInitialized) return;
+    final target = resolution.target;
+    _lockedSurah = target.surah;
+    _lockedAyah = target.ayah;
+    _pageAnchor.noteScorerProgress();
+
+    // Notify synchronously first so UI can sync controller state & clear forward
+    // highlights before scorer emits WordMatchedEvents.
+    if (!_pageAnchorCtrl.isClosed) {
+      _pageAnchorCtrl.add(target);
+    }
+
+    _scorer.setTargetWord(
+      surah: target.surah,
+      ayah: target.ayah,
+      wordIndex: target.wordInAyah,
+    );
+    replayResolvedTranscripts(
+      resolution.replayTranscripts,
+      stripLeadingChars: resolution.stripLeadingChars,
+      feed: _scorer.feedTranscript,
+      onFinalFlushed: _scorer.resetBuffer,
+    );
+  }
+
+  @visibleForTesting
+  static void replayResolvedTranscripts(
+    List<TranscriptionResult> transcripts, {
+    required int stripLeadingChars,
+    required void Function(TranscriptionResult result) feed,
+    required void Function() onFinalFlushed,
+  }) {
+    int remainingStrip = stripLeadingChars;
+    for (final raw in transcripts) {
+      TranscriptionResult toFeed = raw;
+      if (remainingStrip > 0) {
+        final int len = PageAnchorCoordinator.extractPhonemes(raw).length;
+        if (remainingStrip >= len) {
+          remainingStrip -= len;
+          continue;
+        }
+        toFeed = trimLeadingPhonemes(raw, remainingStrip);
+        remainingStrip = 0;
+      }
+      if (toFeed.text.isNotEmpty || toFeed.tokens.isNotEmpty) {
+        feed(toFeed);
+        if (toFeed.isFinal) {
+          onFinalFlushed();
+        }
+      }
+    }
   }
 
   @override
@@ -97,8 +176,7 @@ class TarteelRecitationEngine extends RecitationEngine {
   @override
   Stream<AutoReanchorEvent> get onAutoReanchored => _scorer.onAutoReanchored;
   @override
-  Stream<({int surah, int ayah, int wordInAyah})> get onPageAnchored =>
-      _pageAnchorCtrl.stream;
+  Stream<PageAnchorCoord> get onPageAnchored => _pageAnchorCtrl.stream;
   @override
   Stream<bool> get onSearchLoadingChanged => _search.onIndexLoadingChanged;
   @override
@@ -109,150 +187,26 @@ class TarteelRecitationEngine extends RecitationEngine {
   VoiceSearchResult? get currentSearchResult => _search.currentResult;
 
   @override
-  bool get isPageAnchorArmed => _pageAnchor != null;
+  bool get isPageAnchorArmed => _pageAnchor.isArmed;
 
   @override
-  void armPageAnchor(PageAnchorReference reference) {
+  void armPageAnchor(PageAnchorScope scope) {
     if (_disposed) return;
-    _pageAnchor = reference.isEmpty ? null : reference;
-    _clearAnchorSkip();
+    _pageAnchor.arm(scope);
     if (_scorer.isInitialized) {
       _scorer.resetBuffer();
     }
   }
 
   @override
+  void updateActivePageScope(PageAnchorScope? scope) {
+    if (_disposed || _pageAnchor.isArmed) return;
+    _pageAnchor.setLockedScope(scope);
+  }
+
+  @override
   void cancelPageAnchor() {
-    _pageAnchor = null;
-    _clearAnchorSkip();
-  }
-
-  void _clearAnchorSkip() {
-    _anchorSkipEpoch = null;
-    _anchorSkipChars = 0;
-    _pendingAnchorPhonemes = '';
-  }
-
-  /// Resolves one page-anchor step across epochs, returning either the resolved
-  /// target coordinate + current-epoch skip count or the updated pending buffer.
-  @visibleForTesting
-  static ({
-    bool matched,
-    ({int surah, int ayah, int wordInAyah})? target,
-    int skipCharsInCurrent,
-    String nextPendingPhonemes,
-  }) resolveAnchorStep({
-    required PageAnchorReference reference,
-    required String priorPhonemes,
-    required String currentQuery,
-    required TrackerConfig config,
-    required bool isFinal,
-  }) {
-    if (currentQuery.isEmpty) {
-      return (
-        matched: false,
-        target: null,
-        skipCharsInCurrent: 0,
-        nextPendingPhonemes: priorPhonemes,
-      );
-    }
-
-    final combined = '$priorPhonemes$currentQuery';
-    final match = reference.findMatch(
-      combined,
-      config: config,
-      isFinal: isFinal,
-    );
-    if (match == null) {
-      final bounded = combined.length > _maxPendingAnchorPhonemes
-          ? combined.substring(combined.length - _maxPendingAnchorPhonemes)
-          : combined;
-      return (
-        matched: false,
-        target: null,
-        skipCharsInCurrent: 0,
-        nextPendingPhonemes: isFinal ? bounded : priorPhonemes,
-      );
-    }
-
-    final int priorLen = priorPhonemes.length;
-    if (match.probeOffset >= priorLen) {
-      return (
-        matched: true,
-        target: (
-          surah: match.surah,
-          ayah: match.ayah,
-          wordInAyah: match.wordInAyah,
-        ),
-        skipCharsInCurrent: match.probeOffset - priorLen,
-        nextPendingPhonemes: '',
-      );
-    }
-
-    final int alreadySpokenChars = priorLen - match.probeOffset;
-    final targetCoord = reference.coordAfterPhonemes(
-      match.wordIndex,
-      alreadySpokenChars,
-    );
-    return (
-      matched: true,
-      target: targetCoord,
-      skipCharsInCurrent: 0,
-      nextPendingPhonemes: '',
-    );
-  }
-
-  bool _tryResolvePageAnchor(TranscriptionResult res) {
-    final ref = _pageAnchor;
-    if (ref == null || !repository.isLoaded || !_scorer.isInitialized) {
-      return false;
-    }
-
-    final query = _normalizeQuery(res);
-    if (query.isEmpty) return false;
-
-    final step = resolveAnchorStep(
-      reference: ref,
-      priorPhonemes: _pendingAnchorPhonemes,
-      currentQuery: query,
-      config: _scorer.config,
-      isFinal: res.isFinal,
-    );
-    if (!step.matched || step.target == null) {
-      _pendingAnchorPhonemes = step.nextPendingPhonemes;
-      return false;
-    }
-
-    final target = step.target!;
-
-    // One-shot: disarm immediately once matched on this page.
-    _pageAnchor = null;
-    _pendingAnchorPhonemes = '';
-    if (step.skipCharsInCurrent > 0) {
-      _anchorSkipEpoch = res.streamEpoch;
-      _anchorSkipChars = step.skipCharsInCurrent;
-    } else {
-      _anchorSkipEpoch = null;
-      _anchorSkipChars = 0;
-    }
-
-    // Notify synchronously first so UI can sync controller state & clear forward
-    // highlights before scorer emits WordMatchedEvents.
-    if (!_pageAnchorCtrl.isClosed) {
-      _pageAnchorCtrl.add(target);
-    }
-
-    _scorer.setTargetWord(
-      surah: target.surah,
-      ayah: target.ayah,
-      wordIndex: target.wordInAyah,
-    );
-    return true;
-  }
-
-  String _normalizeQuery(TranscriptionResult res) {
-    if (res.tokens.isEmpty) return res.text.trim();
-    return TranscriptNormalizer(config: _scorer.config).normalize(res).text;
+    _pageAnchor.disarm();
   }
 
   @visibleForTesting
@@ -262,7 +216,9 @@ class TarteelRecitationEngine extends RecitationEngine {
   ) {
     if (skipChars <= 0) return res;
     if (res.tokens.isEmpty) {
-      final text = res.text.trim();
+      final text = (res.text.contains('<') || res.text.contains('|'))
+          ? PageAnchorCoordinator.extractPhonemes(res)
+          : res.text.trim();
       return TranscriptionResult(
         text: text.length > skipChars ? text.substring(skipChars) : '',
         isFinal: res.isFinal,
@@ -278,16 +234,20 @@ class TarteelRecitationEngine extends RecitationEngine {
     final keptAcoustics = <TokenNeuralAcoustics>[];
     var remaining = skipChars;
 
+    void appendKept(String tok, double dur, int idx) {
+      keptTokens.add(tok);
+      if (idx < res.timestamps.length) keptTimestamps.add(res.timestamps[idx]);
+      if (idx < res.durations.length) keptDurations.add(dur);
+      if (idx < res.neuralAcoustics.length) {
+        keptAcoustics.add(res.neuralAcoustics[idx]);
+      }
+    }
+
     for (var i = 0; i < res.tokens.length; i++) {
       final tok = res.tokens[i];
       if (PhoneticSymbols.isControlToken(tok)) {
         if (remaining == 0) {
-          keptTokens.add(tok);
-          if (i < res.timestamps.length) keptTimestamps.add(res.timestamps[i]);
-          if (i < res.durations.length) keptDurations.add(res.durations[i]);
-          if (i < res.neuralAcoustics.length) {
-            keptAcoustics.add(res.neuralAcoustics[i]);
-          }
+          appendKept(tok, i < res.durations.length ? res.durations[i] : 0.0, i);
         }
         continue;
       }
@@ -301,13 +261,7 @@ class TarteelRecitationEngine extends RecitationEngine {
           ? dur * (keptTok.length / tok.length)
           : dur;
       remaining = 0;
-
-      keptTokens.add(keptTok);
-      if (i < res.timestamps.length) keptTimestamps.add(res.timestamps[i]);
-      if (i < res.durations.length) keptDurations.add(scaledDur);
-      if (i < res.neuralAcoustics.length) {
-        keptAcoustics.add(res.neuralAcoustics[i]);
-      }
+      appendKept(keptTok, scaledDur, i);
     }
 
     return TranscriptionResult(
@@ -356,6 +310,8 @@ class TarteelRecitationEngine extends RecitationEngine {
         _scorer.isInitialized &&
         surah != null &&
         surah > 0) {
+      _lockedSurah = surah;
+      _lockedAyah = ayah ?? 1;
       _scorer.updateConfig(config);
       _scorer.setTajweedMode(isTajweed);
       _scorer.setTarget(surah: surah, ayah: ayah);
@@ -368,13 +324,13 @@ class TarteelRecitationEngine extends RecitationEngine {
 
   @override
   void resetBuffer() {
-    _clearAnchorSkip();
+    _pageAnchor.resetBuffers();
     _sdk.resetBuffer();
   }
 
   @override
   void flushThenReset() {
-    final bool wasArmed = _pageAnchor != null;
+    final bool wasArmed = _pageAnchor.isArmed;
     cancelPageAnchor();
     if (wasArmed) {
       _sdk.resetBuffer();
@@ -386,6 +342,9 @@ class TarteelRecitationEngine extends RecitationEngine {
   @override
   void setTarget({required int surah, int? ayah}) {
     cancelPageAnchor();
+    _lockedSurah = surah;
+    _lockedAyah = ayah ?? 1;
+    _pageAnchor.noteScorerProgress();
     if (repository.isLoaded && _scorer.isInitialized) {
       _scorer.setTarget(surah: surah, ayah: ayah);
     }
@@ -437,6 +396,11 @@ class TarteelRecitationEngine extends RecitationEngine {
     _disposed = true;
     await _transcriptSub?.cancel();
     _transcriptSub = null;
+    await _scorerProgressSub?.cancel();
+    _scorerProgressSub = null;
+    await _reanchorProgressSub?.cancel();
+    _reanchorProgressSub = null;
+    _pageAnchor.dispose();
     _search.dispose();
     _scorer.dispose();
     await _sdk.destroyAsync(closeClient: closeClient);
