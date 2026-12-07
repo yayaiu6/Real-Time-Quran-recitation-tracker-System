@@ -35,6 +35,7 @@ class TarteelRecitationEngine extends RecitationEngine {
   TajweedConfig _requestedTajweedConfig;
   double? _calibratedQalqalahTau;
   Future<void>? _repoLoadFuture;
+  Future<void>? _scorerInitFuture;
   bool _disposed = false;
 
   TarteelRecitationEngine({
@@ -381,7 +382,9 @@ class TarteelRecitationEngine extends RecitationEngine {
     }
     if (_disposed) return;
     if (!_scorer.isInitialized && repository.isLoaded) {
-      await _scorer.initialize();
+      await (_scorerInitFuture ??= _scorer.initialize().whenComplete(() {
+        _scorerInitFuture = null;
+      }));
     }
     if (_disposed) return;
     if (repository.isLoaded && _scorer.isInitialized) {

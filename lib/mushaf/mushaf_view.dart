@@ -465,7 +465,7 @@ class _MushafViewState extends State<MushafView> {
 
     final app = AppState.instance;
     final ctrl = widget.controller;
-    final bool isSessionActive = widget.isRecording;
+    final bool isSessionActive = _isRecording;
     final bool isBlurEffective = app.isBlurEffective(
       isRecording: isSessionActive,
     );
