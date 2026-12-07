@@ -74,6 +74,8 @@ class AppSdkRunner {
   TajweedModel? _model;
   TajweedSession? _session;
   TajweedTakeDecoder? _decoder;
+  double? _calibratedQalqalahTau;
+  ({int surah, int ayahFrom, int ayahTo})? _activeTakeRecitedRange;
   StreamSubscription<TajweedChunk>? _chunkSub;
   StreamSubscription<TajweedEvent>? _eventSub;
 
@@ -123,8 +125,30 @@ class AppSdkRunner {
 
   bool get isInitialized => _model != null && !_disposed;
   int get currentStreamEpoch => _streamEpoch;
+  double? get calibratedQalqalahTau => _calibratedQalqalahTau;
   TajweedClient? get client => _client;
   TajweedSharing? get sharing => _client?.sharing;
+
+  /// Records the recited `(surah, ayahFrom..ayahTo)` range for the active take
+  /// so SDK 4.1+ skips redundant post-take ayah searching.
+  void setActiveTakeRecitedRange({
+    required int surah,
+    required int ayahFrom,
+    required int ayahTo,
+  }) {
+    if (surah < 1 || surah > 114 || ayahFrom < 1 || ayahTo < ayahFrom) {
+      return;
+    }
+    _activeTakeRecitedRange = (
+      surah: surah,
+      ayahFrom: ayahFrom,
+      ayahTo: ayahTo,
+    );
+  }
+
+  void clearActiveTakeRecitedRange() {
+    _activeTakeRecitedRange = null;
+  }
 
   Stream<TranscriptionResult> get transcriptionStream =>
       _transcriptController.stream;
@@ -177,6 +201,8 @@ class AppSdkRunner {
         final client = await _ensureClientLocked();
         _model = null;
         _decoder = null;
+        _calibratedQalqalahTau = null;
+        _activeTakeRecitedRange = null;
         await client.removeModels().timeout(_storageTimeout);
       });
     } catch (_) {}
@@ -255,6 +281,9 @@ class AppSdkRunner {
       }
       _model = model;
       _decoder = TajweedTakeDecoder(vocab: model.tokens);
+      _calibratedQalqalahTau = TajweedTakeDecoder.resolveValidatedQalqalahTau(
+        model,
+      );
       return model;
     });
   }
@@ -462,6 +491,19 @@ class AppSdkRunner {
 
     if (session == null) return;
     if (flush) {
+      final range = _activeTakeRecitedRange;
+      _activeTakeRecitedRange = null;
+      if (range != null) {
+        try {
+          await session
+              .reportRecited(
+                surah: range.surah,
+                ayahFrom: range.ayahFrom,
+                ayahTo: range.ayahTo,
+              )
+              .timeout(_finishTimeout);
+        } catch (_) {}
+      }
       try {
         final heads = await session.finish().timeout(_finishTimeout);
         if (!_sawFinalChunk &&
@@ -482,6 +524,7 @@ class AppSdkRunner {
         } catch (_) {}
       }
     } else {
+      _activeTakeRecitedRange = null;
       try {
         await session.cancel().timeout(_closeTimeout);
       } catch (_) {}
@@ -611,6 +654,8 @@ class AppSdkRunner {
     final model = _model;
     _model = null;
     _decoder = null;
+    _calibratedQalqalahTau = null;
+    _activeTakeRecitedRange = null;
     final client = _client;
     if (closeClient) {
       _client = null;

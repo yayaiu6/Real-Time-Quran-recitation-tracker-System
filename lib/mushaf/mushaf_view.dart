@@ -680,7 +680,7 @@ class _MushafViewState extends State<MushafView> {
         ? (safeBottom + 27.0)
         : (safeBottom + 60.0);
 
-    final double bottomPadding = safeBottom + 74.0;
+    final double bottomPadding = safeBottom + ReaderChrome.mushafBottomInset;
 
     return Directionality(
       textDirection: TextDirection.rtl,
@@ -762,7 +762,11 @@ class _MushafViewState extends State<MushafView> {
                     ),
                   ),
                   if (widget.showBottomPageNumber)
-                    Positioned(
+                    // Recording: the badge drops into the left clearance below
+                    // the ayah. Stopping lifts it back above the dock.
+                    AnimatedPositioned(
+                      duration: const Duration(milliseconds: 320),
+                      curve: Curves.easeInOutCubic,
                       left: pageLabelLeft,
                       bottom: pageLabelBottom,
                       child: ValueListenableBuilder<int>(

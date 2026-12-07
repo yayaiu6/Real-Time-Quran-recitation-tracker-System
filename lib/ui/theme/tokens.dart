@@ -256,29 +256,38 @@ abstract final class AppSize {
 /// in one place so the Mushaf and the UI cannot drift apart.
 ///
 /// Current contract:
-///   dock height (68) + bottom margin (6) = 74 logical pixels
-///   above the safe-area inset.
+///   dock height (56) + bottom margin (10) = 66 logical pixels.
+///   Mushaf page reserve = dock inset + 8 = 74 logical pixels, which leaves
+///   room for the page-number badge *between* the last ayah and the dock.
 ///
-/// `MushafView` currently reserves `safeBottom + 74`, which matches
-/// [inset]. If this value changes, the Mushaf padding must change with it.
+/// `MushafView` reserves `safeBottom + [mushafBottomInset]`. Keep both in sync.
 abstract final class ReaderChrome {
-  static const double dockHeight = 68.0;
-  static const double dockBottomMargin = 6.0;
-  static const double dockInset = dockHeight + dockBottomMargin; // 74
+  /// Floating controls have no shared surface any more, so the dock is only as
+  /// tall as the record key.
+  static const double dockHeight = 56.0;
+  static const double dockBottomMargin = 10.0;
+  static const double dockInset = dockHeight + dockBottomMargin; // 66
   static const double dockMaxWidth = 520.0;
-  static const double dockPadding = 6.0;
+
+  /// The floating cluster has no inner surface padding; kept for callers that
+  /// still compute a collapsed width.
+  static const double dockPadding = 0.0;
   static const double recordSize = 56.0;
 
-  /// Radius for any control nested in the dock: 20 - 6 = 14.
-  /// Concentric with [AppRadius.xl] at [dockPadding] inset.
-  static const double dockControlRadius = AppRadius.xl - dockPadding;
+  /// Rounded-square radius for the floating record key.
+  static const double dockControlRadius = 18.0;
   static const double actionSize = AppSize.touchTarget;
 
   /// Gap between the bottom dock and the floating notice banner.
   static const double bannerGap = 8.0;
 
   /// Banner bottom offset measured from the safe-area edge.
-  static const double bannerBottomInset = dockInset + bannerGap; // 82
+  static const double bannerBottomInset = dockInset + bannerGap; // 74
+
+  /// Space the Mushaf page reserves below the last ayah: the dock plus room
+  /// for the page-number badge, so the badge sits between the ayah and the
+  /// dock instead of overlapping the text.
+  static const double mushafBottomInset = dockInset + 8.0; // 74
 }
 
 /// Locale-aware numerals.

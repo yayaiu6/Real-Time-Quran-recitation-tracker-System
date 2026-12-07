@@ -27,6 +27,11 @@ class TarteelRecitationEngine extends RecitationEngine {
 
   int _lockedSurah = 0;
   int _lockedAyah = 0;
+  int _takeSurah = 0;
+  int _takeMinAyah = 0;
+  int _takeMaxAyah = 0;
+  TajweedConfig _requestedTajweedConfig;
+  double? _calibratedQalqalahTau;
   bool _disposed = false;
 
   TarteelRecitationEngine({
@@ -37,6 +42,7 @@ class TarteelRecitationEngine extends RecitationEngine {
     required bool initialTajweed,
     List<String> ignoreSearchPrefixes = const [],
   })  : _sdk = AppSdkRunner(apiKey: apiKey, clientOptions: clientOptions),
+        _requestedTajweedConfig = initialConfig.tajweed,
         _scorer = QuranScorer(
           repository: repository,
           config: initialConfig,
@@ -54,6 +60,7 @@ class TarteelRecitationEngine extends RecitationEngine {
       if (e.surah > 0 && e.ayah > 0) {
         _lockedSurah = e.surah;
         _lockedAyah = e.ayah;
+        _recordTakeAyah(e.surah, e.ayah);
       }
       _pageAnchor.noteScorerProgress();
     });
@@ -61,6 +68,7 @@ class TarteelRecitationEngine extends RecitationEngine {
       if (e.surah > 0 && e.ayah > 0) {
         _lockedSurah = e.surah;
         _lockedAyah = e.ayah;
+        _recordTakeAyah(e.surah, e.ayah);
       }
       _pageAnchor.noteScorerProgress();
     });
@@ -277,11 +285,44 @@ class TarteelRecitationEngine extends RecitationEngine {
     );
   }
 
+  void _recordTakeAyah(int surah, int ayah) {
+    if (_takeSurah != surah) {
+      _takeSurah = surah;
+      _takeMinAyah = ayah;
+      _takeMaxAyah = ayah;
+    } else {
+      if (ayah < _takeMinAyah) _takeMinAyah = ayah;
+      if (ayah > _takeMaxAyah) _takeMaxAyah = ayah;
+    }
+    _sdk.setActiveTakeRecitedRange(
+      surah: _takeSurah,
+      ayahFrom: _takeMinAyah,
+      ayahTo: _takeMaxAyah,
+    );
+  }
+
+  void _resetTakeAyahRange() {
+    _takeSurah = 0;
+    _takeMinAyah = 0;
+    _takeMaxAyah = 0;
+    _sdk.clearActiveTakeRecitedRange();
+  }
+
+  TajweedConfig _resolveTajweedConfig(TajweedConfig base) {
+    if (base.qalqalahTau != null || _calibratedQalqalahTau == null) {
+      return base;
+    }
+    return base.copyWith(qalqalahTau: _calibratedQalqalahTau);
+  }
+
   @override
   Future<bool> isModelCached() => _sdk.isModelCached();
 
   @override
-  Future<void> removeCachedModels() => _sdk.removeCachedModels();
+  Future<void> removeCachedModels() {
+    _calibratedQalqalahTau = null;
+    return _sdk.removeCachedModels();
+  }
 
   @override
   Future<void> cancelPendingDownload() => _sdk.cancelPendingDownload();
@@ -289,8 +330,15 @@ class TarteelRecitationEngine extends RecitationEngine {
   @override
   Future<void> initialize({
     void Function(int done, int total)? onDownloadProgress,
-  }) =>
-      _sdk.initialize(onDownloadProgress: onDownloadProgress);
+  }) async {
+    await _sdk.initialize(onDownloadProgress: onDownloadProgress);
+    _calibratedQalqalahTau = _sdk.calibratedQalqalahTau;
+    if (!_disposed && _calibratedQalqalahTau != null) {
+      _scorer.updateTajweedConfig(
+        _resolveTajweedConfig(_requestedTajweedConfig),
+      );
+    }
+  }
 
   @override
   Future<void> prepareTracker({
@@ -300,6 +348,7 @@ class TarteelRecitationEngine extends RecitationEngine {
     required bool isTajweed,
   }) async {
     if (_disposed) return;
+    _requestedTajweedConfig = config.tajweed;
     if (!repository.isLoaded) await repository.loadAsset();
     if (_disposed) return;
     if (!_scorer.isInitialized && repository.isLoaded) {
@@ -312,7 +361,9 @@ class TarteelRecitationEngine extends RecitationEngine {
         surah > 0) {
       _lockedSurah = surah;
       _lockedAyah = ayah ?? 1;
-      _scorer.updateConfig(config);
+      _scorer.updateConfig(
+        config.copyWith(tajweed: _resolveTajweedConfig(config.tajweed)),
+      );
       _scorer.setTajweedMode(isTajweed);
       _scorer.setTarget(surah: surah, ayah: ayah);
     }
@@ -324,6 +375,7 @@ class TarteelRecitationEngine extends RecitationEngine {
 
   @override
   void resetBuffer() {
+    _resetTakeAyahRange();
     _pageAnchor.resetBuffers();
     _sdk.resetBuffer();
   }
@@ -333,15 +385,20 @@ class TarteelRecitationEngine extends RecitationEngine {
     final bool wasArmed = _pageAnchor.isArmed;
     cancelPageAnchor();
     if (wasArmed) {
+      _resetTakeAyahRange();
       _sdk.resetBuffer();
     } else {
       _sdk.flushThenReset();
+      _takeSurah = 0;
+      _takeMinAyah = 0;
+      _takeMaxAyah = 0;
     }
   }
 
   @override
   void setTarget({required int surah, int? ayah}) {
     cancelPageAnchor();
+    _resetTakeAyahRange();
     _lockedSurah = surah;
     _lockedAyah = ayah ?? 1;
     _pageAnchor.noteScorerProgress();
@@ -355,16 +412,24 @@ class TarteelRecitationEngine extends RecitationEngine {
   @override
   void finalize() {
     cancelPageAnchor();
+    _resetTakeAyahRange();
     _sdk.resetBuffer();
     _scorer.resetBuffer();
   }
 
   @override
-  void updateConfig(TrackerConfig config) => _scorer.updateConfig(config);
+  void updateConfig(TrackerConfig config) {
+    _requestedTajweedConfig = config.tajweed;
+    _scorer.updateConfig(
+      config.copyWith(tajweed: _resolveTajweedConfig(config.tajweed)),
+    );
+  }
 
   @override
-  void updateTajweedConfig(TajweedConfig config) =>
-      _scorer.updateTajweedConfig(config);
+  void updateTajweedConfig(TajweedConfig config) {
+    _requestedTajweedConfig = config;
+    _scorer.updateTajweedConfig(_resolveTajweedConfig(config));
+  }
 
   @override
   void setTajweedMode(bool active) => _scorer.setTajweedMode(active);

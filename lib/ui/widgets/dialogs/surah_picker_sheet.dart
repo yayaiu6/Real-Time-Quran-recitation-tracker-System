@@ -303,77 +303,43 @@ class _SurahPickerSheetState extends State<SurahPickerSheet> {
     return AppFloatingModal(
       maxHeightFactor: 0.78,
       isFixed: true,
-      headerBuilder: (context, c, isAr) => Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Padding(
-            padding: const EdgeInsets.only(
-              top: AppSpace.xxs,
-              right: AppSpace.xxs,
-              left: AppSpace.xxs,
+      // No close button of its own: tapping the scrim outside dismisses the
+      // sheet, and the search field's inline clear "✕" was removed too.
+      showCloseButton: false,
+      // No title row and no "114" chip: the search field is the header.
+      headerBuilder: (context, c, isAr) => Container(
+        height: 48,
+        decoration: BoxDecoration(
+          color: c.surfaceHigh.withValues(alpha: 0.50),
+          borderRadius: BorderRadius.circular(AppDesign.rMd),
+        ),
+        child: TextField(
+          controller: _searchCtrl,
+          // Desktop and web users expect to type immediately after opening
+          // an index; phones get the field focused without forcing a
+          // keyboard over the list.
+          autofocus:
+              PlatformCapabilities.isDesktop || PlatformCapabilities.isWeb,
+          onChanged: (v) => setState(() => _query = v),
+          textAlignVertical: TextAlignVertical.center,
+          style: AppType.body.copyWith(color: c.text),
+          decoration: InputDecoration(
+            hintText: isAr
+                ? 'ابحث باسم السورة أو رقمها…'
+                : 'Search by name or number…',
+            hintStyle: AppType.bodySmall.copyWith(color: c.textSecondary),
+            prefixIcon: Icon(
+              Icons.search_rounded,
+              color: c.primary,
+              size: AppSize.icon,
             ),
-            child: Row(
-              children: [
-                Text(
-                  isAr ? 'فهرس السور' : 'Surah Index',
-                  style: AppType.titleSmall.copyWith(color: c.text),
-                ),
-                const Spacer(),
-                AppChip('114', icon: Icons.menu_book_rounded, dense: true),
-              ],
-            ),
-          ),
-          const SizedBox(height: AppSpace.sm),
-          Container(
-            height: 48,
-            decoration: BoxDecoration(
-              color: c.surfaceHigh.withValues(alpha: 0.50),
-              borderRadius: BorderRadius.circular(AppDesign.rMd),
-            ),
-            child: TextField(
-              controller: _searchCtrl,
-              // Desktop and web users expect to type immediately after opening
-              // an index; phones get the field focused without forcing a
-              // keyboard over the list.
-              autofocus:
-                  PlatformCapabilities.isDesktop || PlatformCapabilities.isWeb,
-              onChanged: (v) => setState(() => _query = v),
-              textAlignVertical: TextAlignVertical.center,
-              style: AppType.body.copyWith(color: c.text),
-              decoration: InputDecoration(
-                hintText: isAr
-                    ? 'Ø§Ø¨Ø­Ø« Ø¨Ø§Ø³Ù Ø§ÙØ³ÙØ±Ø© Ø£Ù Ø±ÙÙÙØ§…'
-                    : 'Search by name or number…',
-                hintStyle: AppType.bodySmall.copyWith(color: c.textSecondary),
-                prefixIcon: Icon(
-                  Icons.search_rounded,
-                  color: c.primary,
-                  size: AppSize.icon,
-                ),
-                suffixIcon: _query.isNotEmpty
-                    ? IconButton(
-                        icon: const Icon(
-                          Icons.close_rounded,
-                          size: AppSize.iconRow,
-                        ),
-                        color: c.textSecondary,
-                        onPressed: () {
-                          _searchCtrl.clear();
-                          setState(() => _query = '');
-                        },
-                      )
-                    : null,
-                border: InputBorder.none,
-                contentPadding: const EdgeInsets.symmetric(
-                  horizontal: AppSpace.md,
-                  vertical: 12,
-                ),
-              ),
+            border: InputBorder.none,
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: AppSpace.md,
+              vertical: 12,
             ),
           ),
-          const SizedBox(height: AppSpace.xs),
-        ],
+        ),
       ),
       builder: (context, c, isAr) => items.isEmpty
           ? Center(
