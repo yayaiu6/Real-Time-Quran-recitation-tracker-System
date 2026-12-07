@@ -95,12 +95,18 @@ class PageAnchorCoordinator {
   PageAnchorCoordinator({
     required this.repository,
     this.ignorePrefixes = const [],
+    bool enableDebugLogs = false,
   }) : _search = VoiceSearchController(
           repository: repository,
           ignorePrefixes: ignorePrefixes,
           useAdaptiveErrorRatio: true,
           allowSuffixFallback: true,
+          enableDebugLogs: enableDebugLogs,
         );
+
+  Stream<QuranTarteelLog> get onLog => _search.onLog;
+  bool get enableDebugLogs => _search.enableDebugLogs;
+  set enableDebugLogs(bool value) => _search.enableDebugLogs = value;
 
   PageAnchorScope? get activeScope => _scope;
   bool get isArmed => _armed && _scope != null && !_scope!.isEmpty;

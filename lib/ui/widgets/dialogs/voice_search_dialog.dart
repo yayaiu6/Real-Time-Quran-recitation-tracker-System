@@ -301,9 +301,7 @@ class _VoiceSearchDialogState extends State<VoiceSearchDialog>
           ),
           const SizedBox(height: 20),
           Text(
-            isAr
-                ? 'جارٍ تجهيز البحث الصوتي…'
-                : 'Preparing voice search index…',
+            isAr ? 'جارٍ تجهيز البحث الصوتي…' : 'Preparing voice search index…',
             textAlign: TextAlign.center,
             style: AppType.subtitle.copyWith(
               height: 1.4,
@@ -428,9 +426,7 @@ class _VoiceSearchDialogState extends State<VoiceSearchDialog>
               ),
               const SizedBox(width: 8),
               Text(
-                isAr
-                    ? 'في انتظار تلاوتك…'
-                    : 'Listening to recitation…',
+                isAr ? 'في انتظار تلاوتك…' : 'Listening to recitation…',
                 style: AppType.caption.copyWith(
                   color: c.primary,
                   fontWeight: FontWeight.w700,
