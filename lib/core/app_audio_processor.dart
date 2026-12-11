@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 import 'dart:typed_data';
 import 'package:record/record.dart';
 
@@ -28,6 +29,11 @@ class AppAudioProcessor {
   AudioRecorder? _recorder;
   StreamSubscription<Uint8List>? _subscription;
   Future<void>? _activeOp;
+
+  /// Wall clock and sample window for the local-cue gate.
+  final Stopwatch _cueClock = Stopwatch()..start();
+  int _muteFromMs = 0;
+  int _muteUntilMs = 0;
 
   Future<bool> hasPermission() async {
     final recorder = AudioRecorder();
@@ -60,6 +66,7 @@ class AppAudioProcessor {
         (Uint8List rawData) {
           final samples = _decodePcm16Le(rawData);
           if (samples != null) {
+            _applyCueMute(samples);
             onChunk(samples, false);
           }
         },
@@ -100,6 +107,35 @@ class AppAudioProcessor {
     _carryByte = null;
   }
 
+  /// Zeroes only the next [duration] of captured audio (plus a 120ms tail) so
+  /// a locally played cue never reaches the recognizer. Mirrors the reference
+  /// cue-mute without touching any recognition audio setting.
+  void muteFor(Duration duration) {
+    final int now = _cueClock.elapsedMilliseconds;
+    _muteFromMs = now > _muteUntilMs ? now : _muteFromMs;
+    final int until = now + duration.inMilliseconds + 120;
+    if (until > _muteUntilMs) _muteUntilMs = until;
+  }
+
+  void _applyCueMute(Int16List samples) {
+    if (_muteUntilMs == 0) return;
+    const int samplesPerMs = recordSampleRate ~/ 1000;
+    final int end = _cueClock.elapsedMilliseconds;
+    final int start = end - samples.length ~/ samplesPerMs;
+    if (start >= _muteUntilMs) {
+      _muteFromMs = 0;
+      _muteUntilMs = 0;
+      return;
+    }
+    if (end <= _muteFromMs) return;
+    final int first = math.max(0, (_muteFromMs - start) * samplesPerMs);
+    final int last = math.min(
+      samples.length,
+      (_muteUntilMs - start) * samplesPerMs,
+    );
+    if (first < last) samples.fillRange(first, last, 0);
+  }
+
   Future<void> stop() async {
     while (_activeOp != null) {
       await _activeOp;
@@ -131,6 +167,8 @@ class AppAudioProcessor {
       } catch (_) {}
       _recorder = null;
       _carryByte = null;
+      _muteFromMs = 0;
+      _muteUntilMs = 0;
     }
   }
 

@@ -209,6 +209,9 @@ abstract final class ReaderChrome {
   static const double dockMaxWidth = 520.0;
   static const double recordSize = 56.0;
 
+  /// Edge size of the compact, non-record dock controls and status pills.
+  static const double dockControlSize = 40.0;
+
   /// Circle radius for the floating record key when idle.
   static const double recordIdleRadius = recordSize / 2;
 

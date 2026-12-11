@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart'
-    show debugPrint, kDebugMode, visibleForTesting;
+    show ValueListenable, debugPrint, kDebugMode, visibleForTesting;
 import 'package:quran_tarteel/quran_tarteel.dart';
 
 import 'sdk_runner.dart';
@@ -215,6 +215,9 @@ class TarteelRecitationEngine extends RecitationEngine {
 
   @override
   bool get isPageAnchorArmed => _pageAnchor.isArmed;
+  @override
+  ValueListenable<bool> get pageAnchorArmedListenable =>
+      _pageAnchor.armedListenable;
 
   @override
   void armPageAnchor(PageAnchorScope scope) {

@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 
 import '../core/highlighting_controller.dart';
 import '../core/platform_utils.dart';
+import 'notifications/dock_notice.dart';
 import 'widgets/dialogs/dialog_service.dart';
 import '../core/app_state.dart';
 import 'widgets/mic_bar.dart';
@@ -16,6 +17,7 @@ class TrackingScreen extends StatefulWidget {
   final HighlightingController controller;
   final bool isRecording;
   final bool isVoiceSearching;
+  final ValueListenable<DockNotice?> dockNoticeListenable;
   final VoidCallback onToggleRecord;
   final VoidCallback onVoiceSearchToggle;
   final bool isLoadingEngine;
@@ -29,6 +31,7 @@ class TrackingScreen extends StatefulWidget {
     required this.controller,
     required this.isRecording,
     required this.isVoiceSearching,
+    required this.dockNoticeListenable,
     this.voiceSearchResultNotifier,
     this.onSelectVoiceCandidate,
     this.onVoiceSearchHoldChanged,
@@ -260,6 +263,7 @@ class _TrackingScreenState extends State<TrackingScreen>
                     key: const ValueKey('unified_dock_bar'),
                     isRecording: widget.isRecording,
                     isLoadingEngine: widget.isLoadingEngine,
+                    noticeListenable: widget.dockNoticeListenable,
                     c: c,
                     isVoiceSearching: widget.isVoiceSearching,
                     onVoiceSearchToggle: widget.onVoiceSearchToggle,

@@ -10,7 +10,9 @@
 ///
 ///  The record key never moves. While idle the centre zone shows navigation
 ///  (surah selector + voice search). While recording the cluster *collapses* to
-///  the smallest width that fits the record key, hide verses and tajweed.
+///  the smallest width that fits the record key, hide verses and tajweed, and
+///  steps aside for one [DockNotice] when the engine has something to say
+///  (waiting for a page anchor, a skipped word, a tajweed hint).
 ///  No session clock or surah label is shown while recording.
 ///
 ///  Engineering contract:
@@ -31,12 +33,14 @@ import 'package:flutter/material.dart';
 
 import '../../core/app_state.dart';
 import '../../core/platform_utils.dart' show AppModalRouteObserver;
+import '../notifications/dock_notice.dart';
+import '../notifications/dock_notice_pill.dart';
 import '../theme/app_theme.dart';
 import 'common/app_controls.dart' show AppFocusRing, AppHaptics, AppPressable;
 
 /// Edge size of the compact, non-record dock controls. The record key is the
 /// only larger control in the bar.
-const double _compactActionSize = 40.0;
+const double _compactActionSize = ReaderChrome.dockControlSize;
 
 class BottomActionBar extends StatefulWidget {
   final bool isRecording;
@@ -47,6 +51,10 @@ class BottomActionBar extends StatefulWidget {
   final VoidCallback onToggleTajweed;
   final bool isVoiceSearching;
   final VoidCallback onVoiceSearchToggle;
+
+  /// Latest dock notice, or null when the regular live controls should show.
+  /// The owner decides what is worth announcing; the bar only renders it.
+  final ValueListenable<DockNotice?> noticeListenable;
 
   /// Effective surah number, driven by the owner. Only the surah selector
   /// rebuilds when this changes — blur/mode/language states are listened to
@@ -65,6 +73,7 @@ class BottomActionBar extends StatefulWidget {
     required this.onToggleTajweed,
     required this.isVoiceSearching,
     required this.onVoiceSearchToggle,
+    required this.noticeListenable,
     required this.effectiveSurah,
     required this.onSurahTap,
   });
@@ -154,6 +163,28 @@ class _BottomActionBarState extends State<BottomActionBar>
     end: Offset.zero,
   );
 
+  /// The dock's one swap transition: fade + a 5% slide, shared by the
+  /// idle/recording change and the notice slot so they can never drift.
+  Widget _dockSwap(Widget child) {
+    return AnimatedSwitcher(
+      duration: AppMotion.resolve(context, AppMotion.base),
+      switchInCurve: AppMotion.emphasized,
+      switchOutCurve: AppMotion.exit,
+      layoutBuilder: (current, previous) => Stack(
+        alignment: Alignment.centerRight,
+        children: [...previous, if (current != null) current],
+      ),
+      transitionBuilder: (child, animation) => FadeTransition(
+        opacity: animation,
+        child: SlideTransition(
+          position: _zoneSlideTween.animate(animation),
+          child: child,
+        ),
+      ),
+      child: child,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final app = AppState.instance;
@@ -161,8 +192,6 @@ class _BottomActionBarState extends State<BottomActionBar>
     final bool isAr = app.isArabic;
     final bool isNarrow = MediaQuery.sizeOf(context).width < 360;
     final bool isRecording = widget.isRecording;
-
-    final Duration swapDuration = AppMotion.resolve(context, AppMotion.base);
 
     return SafeArea(
       top: false,
@@ -198,26 +227,8 @@ class _BottomActionBarState extends State<BottomActionBar>
                       ),
                       const SizedBox(width: AppSpace.xs),
                       Expanded(
-                        child: AnimatedSwitcher(
-                          duration: swapDuration,
-                          switchInCurve: AppMotion.emphasized,
-                          switchOutCurve: AppMotion.exit,
-                          layoutBuilder: (current, previous) => Stack(
-                            alignment: Alignment.centerRight,
-                            children: [
-                              ...previous,
-                              if (current != null) current,
-                            ],
-                          ),
-                          transitionBuilder: (child, animation) =>
-                              FadeTransition(
-                                opacity: animation,
-                                child: SlideTransition(
-                                  position: _zoneSlideTween.animate(animation),
-                                  child: child,
-                                ),
-                              ),
-                          child: isRecording
+                        child: _dockSwap(
+                          isRecording
                               ? Align(
                                   key: const ValueKey('mode_recording'),
                                   alignment: Alignment.centerRight,
@@ -278,44 +289,65 @@ class _BottomActionBarState extends State<BottomActionBar>
 
   // ── Recording: live session ─────────────────────────────────────────────
   Widget _buildLiveZone(bool isAr, ThemeColors c) {
-    return Directionality(
-      textDirection: isAr ? TextDirection.rtl : TextDirection.ltr,
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          // Blur state is scoped to this button alone.
-          ValueListenableBuilder<bool>(
-            valueListenable: AppState.instance.blurModeNotifier,
-            builder: (context, isBlur, _) => _BarAction(
-              icon: isBlur
-                  ? Icons.visibility_off_rounded
-                  : Icons.visibility_rounded,
-              tooltip: isAr ? 'إخفاء الآيات' : 'Hide verses',
-              isActive: isBlur,
-              colors: c,
-              onTap: widget.onToggleBlur,
-            ),
-          ),
-          const SizedBox(width: AppSpace.xxs),
-          // Tajweed-mode state is scoped to this button alone.
-          ValueListenableBuilder<AppMode>(
-            valueListenable: AppState.instance.modeNotifier,
-            builder: (context, mode, _) {
-              final bool isTajweed = mode == AppMode.tajweed;
-              return _BarAction(
-                icon: isTajweed
-                    ? Icons.record_voice_over_rounded
-                    : Icons.record_voice_over_outlined,
-                tooltip: isAr ? 'أحكام التجويد' : 'Tajweed rules',
-                hint: isAr ? 'يفتح إعدادات التجويد' : 'Opens tajweed settings',
-                isActive: isTajweed,
-                colors: c,
-                onTap: widget.onToggleTajweed,
-              );
-            },
-          ),
-        ],
-      ),
+    return ValueListenableBuilder<DockNotice?>(
+      valueListenable: widget.noticeListenable,
+      builder: (context, notice, _) {
+        // One notice slot: the latest message replaces the previous one with
+        // the shared dock swap instead of appearing beside it.
+        return _dockSwap(
+          notice != null
+              ? DockNoticePill(
+                  key: ValueKey(
+                    'dock_notice_${notice.id}_${notice.revision}',
+                  ),
+                  notice: notice,
+                  isArabic: isAr,
+                  colors: c,
+                )
+              : Directionality(
+                  key: const ValueKey('live_actions'),
+                  textDirection: isAr ? TextDirection.rtl : TextDirection.ltr,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      // Blur state is scoped to this button alone.
+                      ValueListenableBuilder<bool>(
+                        valueListenable: AppState.instance.blurModeNotifier,
+                        builder: (context, isBlur, _) => _BarAction(
+                          icon: isBlur
+                              ? Icons.visibility_off_rounded
+                              : Icons.visibility_rounded,
+                          tooltip: isAr ? 'إخفاء الآيات' : 'Hide verses',
+                          isActive: isBlur,
+                          colors: c,
+                          onTap: widget.onToggleBlur,
+                        ),
+                      ),
+                      const SizedBox(width: AppSpace.xxs),
+                      // Tajweed-mode state is scoped to this button alone.
+                      ValueListenableBuilder<AppMode>(
+                        valueListenable: AppState.instance.modeNotifier,
+                        builder: (context, mode, _) {
+                          final bool isTajweed = mode == AppMode.tajweed;
+                          return _BarAction(
+                            icon: isTajweed
+                                ? Icons.record_voice_over_rounded
+                                : Icons.record_voice_over_outlined,
+                            tooltip: isAr ? 'أحكام التجويد' : 'Tajweed rules',
+                            hint: isAr
+                                ? 'يفتح إعدادات التجويد'
+                                : 'Opens tajweed settings',
+                            isActive: isTajweed,
+                            colors: c,
+                            onTap: widget.onToggleTajweed,
+                          );
+                        },
+                      ),
+                    ],
+                  ),
+                ),
+        );
+      },
     );
   }
 }

@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' show max, min;
 
+import 'package:flutter/foundation.dart' show ValueListenable, ValueNotifier;
 import 'package:quran_tarteel/quran_tarteel.dart';
 
 /// Coordinate resolved when hands-free page discovery or stall recovery locks
@@ -99,6 +100,7 @@ class PageAnchorCoordinator {
 
   PageAnchorScope? _scope;
   bool _armed = false;
+  final ValueNotifier<bool> _armedNotifier = ValueNotifier<bool>(false);
   int _generation = 0;
   int _scorerProgressSeq = 0;
   int? _latestSeenEpoch;
@@ -125,6 +127,11 @@ class PageAnchorCoordinator {
 
   PageAnchorScope? get activeScope => _scope;
   bool get isArmed => _armed && _scope != null && !_scope!.isEmpty;
+
+  /// True while the coordinator is waiting for enough recitation to lock onto
+  /// the reciter's place on the visible page. UI listens to this so it can
+  /// prompt the reciter before the first anchor resolves.
+  ValueListenable<bool> get armedListenable => _armedNotifier;
 
   /// Arms one-shot hands-free discovery scoped strictly to [scope].
   void arm(PageAnchorScope scope) {
@@ -191,13 +198,19 @@ class PageAnchorCoordinator {
     }
   }
 
+  void _setArmed(bool value) {
+    if (_armed == value) return;
+    _armed = value;
+    _armedNotifier.value = value;
+  }
+
   void _setScope(
     PageAnchorScope? scope, {
     required bool armed,
     required bool resetProgress,
   }) {
-    _armed = armed;
     _scope = scope;
+    _setArmed(armed);
     _clearBuffers(resetProgress: resetProgress);
   }
 
@@ -337,7 +350,7 @@ class PageAnchorCoordinator {
     final replay = [for (final e in _pendingEpochs) e.result];
     _consumedEpoch = _latestSeenEpoch;
     _consumedChars = _latestSeenChars;
-    _armed = false;
+    _setArmed(false);
     _generation++;
     _pendingEpochs.clear();
     _search.clear();
@@ -447,9 +460,10 @@ class PageAnchorCoordinator {
     if (_disposed) return;
     _disposed = true;
     _generation++;
-    _armed = false;
+    _setArmed(false);
     _scope = null;
     _clearBuffers(resetProgress: true);
     _search.dispose();
+    _armedNotifier.dispose();
   }
 }

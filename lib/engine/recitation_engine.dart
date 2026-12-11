@@ -1,5 +1,6 @@
 import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:quran_tarteel/quran_tarteel.dart';
 
 import 'page_anchor.dart';
@@ -23,6 +24,10 @@ abstract class RecitationEngine {
   VoiceSearchResult? get currentSearchResult;
 
   bool get isPageAnchorArmed;
+
+  /// Notifies while hands-free discovery waits for the reciter to recite
+  /// enough of the visible page for the anchor to resolve.
+  ValueListenable<bool> get pageAnchorArmedListenable;
   void armPageAnchor(PageAnchorScope scope);
   void updateActivePageScope(PageAnchorScope? scope);
   void cancelPageAnchor();

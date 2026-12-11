@@ -31,8 +31,10 @@ import 'engine/recitation_engine.dart';
 import 'core/app_state.dart';
 import 'core/highlighting_controller.dart';
 import 'ui/tracking_screen.dart';
+import 'ui/notifications/dock_notice.dart';
 import 'mushaf/mushaf_view.dart';
 import 'core/app_audio_processor.dart';
+import 'core/audio_cues.dart';
 import 'core/platform_utils.dart';
 
 import 'ui/theme/app_theme.dart';
@@ -257,12 +259,45 @@ class _OrchestratorState extends State<_Orchestrator> {
     return _quranLabKeyMobile;
   }
 
+  // ── Dock notices ──────────────────────────────────────────────────────
+  // Data only. The dock owns layout, tone colours, persistence and throttling.
+
+  /// Shown while hands-free discovery waits for the reciter's place.
+  static const DockNotice _pageAnchorWaitingNotice = DockNotice(
+    id: 'page_anchor_waiting',
+    messageAr: 'اتلُ لتحديد موضعك…',
+    messageEn: 'Recite to find your place…',
+    icon: Icons.my_location_rounded,
+    tone: DockNoticeTone.info,
+  );
+
+  /// A skipped or wrong word turns red on the page; the dock says why.
+  static const DockNotice _wordSkippedNotice = DockNotice(
+    id: 'word_skipped',
+    messageAr: 'أخطأت',
+    messageEn: 'Mistake',
+    icon: Icons.error_rounded,
+    tone: DockNoticeTone.error,
+  );
+
+  /// Yellow words carry tap-to-inspect diagnostics, so point at them.
+  static const DockNotice _tajweedWarningNotice = DockNotice(
+    id: 'tajweed_warning',
+    messageAr: 'اضغط على الكلمة الصفراء لمعرفة الخطأ',
+    messageEn: 'Tap the yellow word to see the mistake',
+    icon: Icons.touch_app_rounded,
+    tone: DockNoticeTone.warning,
+    visibleFor: Duration(milliseconds: 3200),
+  );
+
   final AppAudioProcessor _audio = AppAudioProcessor();
+  final AudioCues _cues = AudioCues();
   final QuranRepository _repo = QuranRepository();
   late final RecitationEngine _engine;
   final ValueNotifier<bool> _voiceSearchLoadingNotifier = ValueNotifier(false);
   final ValueNotifier<VoiceSearchResult?> _voiceSearchResultNotifier =
       ValueNotifier(null);
+  late final DockNoticeController _dockNotices;
   StreamSubscription<bool>? _voiceSearchLoadingSub;
   StreamSubscription<VoiceSearchResult?>? _voiceSearchResultSub;
   StreamSubscription<WordMatchedEvent>? _wordEvalSub;
@@ -276,6 +311,10 @@ class _OrchestratorState extends State<_Orchestrator> {
 
   bool _isInit = true;
   bool _isRecording = false;
+
+  /// True from the record press until stop or a capture failure. The waiting
+  /// prompt is scoped to this window so it can never leak into idle reading.
+  bool _recordingSessionActive = false;
   String _initStatus = 'Starting…';
   bool _isToggling = false; // Prevents double-tap hardware crashes
   bool _isEngineLoading =
@@ -290,6 +329,7 @@ class _OrchestratorState extends State<_Orchestrator> {
   @override
   void initState() {
     super.initState();
+    _dockNotices = DockNoticeController(onPresent: _onDockNoticePresented);
     _engine = TarteelRecitationEngine(
       repository: _repo,
       apiKey: _quranLabKey,
@@ -329,6 +369,7 @@ class _OrchestratorState extends State<_Orchestrator> {
     _wordEvalSub = _engine.onWordEvaluated.listen(_onAsrWordEvaluated);
     _reanchorSub = _engine.onAutoReanchored.listen(_onAsrAutoReanchored);
     _pageAnchorSub = _engine.onPageAnchored.listen(_onPageAnchored);
+    _engine.pageAnchorArmedListenable.addListener(_onPageAnchorArmedChanged);
     AppState.instance.currentMushafPage.addListener(
       _onPageChangedWhileRecording,
     );
@@ -454,6 +495,18 @@ class _OrchestratorState extends State<_Orchestrator> {
       nextAyah: nextAyah,
     );
 
+    // The dock reflects the strongest signal of this word. The controller
+    // throttles bursts to one calm notice every two seconds. Events outside a
+    // live take (flush/replay after stop) are dropped.
+    final DockNotice? notice = switch (e.verdict) {
+      WordEvaluationVerdict.skipped => _wordSkippedNotice,
+      WordEvaluationVerdict.tajweedWarning => _tajweedWarningNotice,
+      WordEvaluationVerdict.correct => null,
+    };
+    if (notice != null && _recordingSessionActive) {
+      _dockNotices.showTransient(notice);
+    }
+
     final (int curSurah, int? curAyah) = _ctrl!.recitationCoordinate;
     if (curAyah != null && (curSurah != prevSurah || curAyah != prevAyah)) {
       AppState.instance.saveLastPosition(curSurah, curAyah);
@@ -474,9 +527,33 @@ class _OrchestratorState extends State<_Orchestrator> {
     _ctrl!.applyAutoReanchored(e);
   }
 
+  /// Plays the mistake cue whenever a red or yellow notice actually takes the
+  /// dock. The controller's 2-second gate means a burst produces one sound.
+  void _onDockNoticePresented(DockNotice notice) {
+    if (!_recordingSessionActive) return;
+    if (notice.tone != DockNoticeTone.error &&
+        notice.tone != DockNoticeTone.warning) {
+      return;
+    }
+    _audio.muteFor(AudioCues.mistakeLength);
+    _cues.mistake();
+  }
+
+  void _onPageAnchorArmedChanged() {
+    if (!_engine.pageAnchorArmedListenable.value) {
+      _dockNotices.clearPersistent();
+      return;
+    }
+    // The waiting prompt belongs to a recording take: never before the user
+    // presses record, never after stop.
+    if (!_recordingSessionActive) return;
+    _dockNotices.showPersistent(_pageAnchorWaitingNotice);
+  }
+
   void _onPageAnchored(PageAnchorEvent e) {
     if (!mounted || _ctrl == null || !_isRecording) return;
     if (e.surah <= 0 || e.ayah <= 0) return;
+    _dockNotices.clearPersistent();
     final bool clearForward = _clearOnFirstPageAnchor && !e.isStallRecovery;
     _clearOnFirstPageAnchor = false;
     _ctrl!.applyPageAnchor(
@@ -514,6 +591,7 @@ class _OrchestratorState extends State<_Orchestrator> {
 
   Future<void> _onPageChangedWhileRecording() async {
     if (!mounted || !_isRecording) return;
+    _dockNotices.dismissTransient();
     final int page = AppState.instance.currentMushafPage.value;
     final bool stayingOnTrackedAyah =
         !_engine.isPageAnchorArmed &&
@@ -651,6 +729,9 @@ class _OrchestratorState extends State<_Orchestrator> {
       _onTajweedConfigChanged,
     );
     AppState.instance.modeNotifier.removeListener(_onAppModeChanged);
+    _engine.pageAnchorArmedListenable.removeListener(
+      _onPageAnchorArmedChanged,
+    );
     _voiceSearchLoadingSub?.cancel();
     _voiceSearchResultSub?.cancel();
     _wordEvalSub?.cancel();
@@ -659,7 +740,9 @@ class _OrchestratorState extends State<_Orchestrator> {
     _engineErrorSub?.cancel();
     _voiceSearchLoadingNotifier.dispose();
     _voiceSearchResultNotifier.dispose();
+    _dockNotices.dispose();
     _transcriptionSub?.cancel();
+    _cues.dispose();
     _audio.dispose();
     _ctrl?.dispose();
     _engine.destroy();
@@ -830,6 +913,8 @@ class _OrchestratorState extends State<_Orchestrator> {
     _clearOnFirstPageAnchor = false;
     _isVoiceSearchPaused = false;
     _engine.cancelPageAnchor();
+    _dockNotices.clear();
+    _recordingSessionActive = false;
     unawaited(_audio.stop().catchError((_) {}));
     if (wasVoiceSearching) {
       _engine.clearSearch();
@@ -853,6 +938,8 @@ class _OrchestratorState extends State<_Orchestrator> {
     } catch (e) {
       _log('AUDIO', '❌ ERROR: $e');
       _engine.cancelPageAnchor();
+      _dockNotices.clear();
+      _recordingSessionActive = false;
       if (mounted) {
         setState(() => _isRecording = false);
         AppState.instance.showMicErrorBanner();
@@ -884,7 +971,10 @@ class _OrchestratorState extends State<_Orchestrator> {
         _lastAdvancedSurah = null;
         _clearOnFirstPageAnchor = false;
         await _audio.stop();
+        _cues.stop();
         _engine.cancelPageAnchor();
+        _dockNotices.clear();
+        _recordingSessionActive = false;
         _engine.flushThenReset();
         if (mounted) {
           setState(() {
@@ -904,6 +994,8 @@ class _OrchestratorState extends State<_Orchestrator> {
         }
 
         _engine.resetBuffer();
+        _dockNotices.clear();
+        _recordingSessionActive = true;
 
         if (_ctrl != null) {
           final int currentPage = AppState.instance.currentMushafPage.value;
@@ -966,6 +1058,10 @@ class _OrchestratorState extends State<_Orchestrator> {
 
           if (mounted) setState(() => _isRecording = true);
           await _startAudioRecordingStream();
+          if (_isRecording) {
+            _audio.muteFor(AudioCues.startLength);
+            _cues.start();
+          }
           if (mounted && _isRecording && !_engine.isPageAnchorArmed) {
             unawaited(
               _syncActivePageScope(AppState.instance.currentMushafPage.value),
@@ -976,6 +1072,8 @@ class _OrchestratorState extends State<_Orchestrator> {
     } catch (e) {
       _log('RECORD', '❌ ERROR: $e');
       _engine.cancelPageAnchor();
+      _dockNotices.clear();
+      _recordingSessionActive = false;
       if (mounted) {
         setState(() {
           _isRecording = false;
@@ -1210,6 +1308,7 @@ class _OrchestratorState extends State<_Orchestrator> {
       isRecording: _isRecording,
       isLoadingEngine: _isEngineLoading,
       isVoiceSearching: _isVoiceSearching,
+      dockNoticeListenable: _dockNotices.listenable,
       voiceSearchResultNotifier: _voiceSearchResultNotifier,
       onToggleRecord: _toggleRecord,
       onVoiceSearchToggle: _toggleVoiceSearch,
