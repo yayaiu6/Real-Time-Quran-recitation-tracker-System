@@ -8,10 +8,12 @@ import 'package:quran_tarteel/quran_tarteel.dart';
 /// `quranlab_tajweedformer`'s `TajweedClient` -> `TajweedModel` -> `TajweedSession`
 /// and decoding via [TajweedTakeDecoder].
 class AppSdkRunner {
-  static const Duration _clientCreateTimeout = Duration(seconds: 25);
+  static const Duration _clientCreateTimeout = Duration(seconds: 35);
   static const Duration _storageTimeout = Duration(seconds: 12);
-  static const Duration _modelConnectTimeout = Duration(seconds: 12);
-  static const Duration _modelStallTimeout = Duration(seconds: 40);
+  // Generous deadlock guard above the native SDK's 30s multi-endpoint connect/
+  // failover window so the SDK finishes retries and returns its typed TajweedError.
+  static const Duration _modelConnectTimeout = Duration(seconds: 45);
+  static const Duration _modelStallTimeout = Duration(seconds: 60);
   static const Duration _sessionOpenTimeout = Duration(seconds: 15);
   static const Duration _pushTimeout = Duration(seconds: 8);
   static const Duration _finishTimeout = Duration(seconds: 4);
@@ -85,6 +87,7 @@ class AppSdkRunner {
 
   int _cancelEpoch = 0;
   int _streamEpoch = 0;
+  int _minAcceptedEpoch = 0;
   bool _openedSessionInCancelEpoch = false;
   bool _sawFinalChunk = false;
   bool _endedWithError = false;
@@ -127,6 +130,7 @@ class AppSdkRunner {
 
   bool get isInitialized => _model != null && !_disposed;
   int get currentStreamEpoch => _streamEpoch;
+  int get minAcceptedEpoch => _minAcceptedEpoch;
   double? get calibratedQalqalahTau => _calibratedQalqalahTau;
   TajweedClient? get client => _client;
   TajweedSharing? get sharing => _client?.sharing;
@@ -168,8 +172,12 @@ class AppSdkRunner {
     if (_disposed) {
       throw const QuranTarteelException(QuranTarteelErrorCode.disposed);
     }
-    final existing = _client;
-    if (existing != null) return existing;
+    final existing =
+        _client ?? (_clientFactory == null ? TajweedClient.current : null);
+    if (existing != null) {
+      _client = existing;
+      return existing;
+    }
     final options = clientOptions ?? const TajweedClientOptions();
     final client = await (_clientFactory != null
             ? _clientFactory(apiKey, options)
@@ -503,8 +511,11 @@ class AppSdkRunner {
               return;
             }
             _endedWithError = true;
-            final Object err = rawErr ??
-                StateError('TajweedFormer session ended with an error.');
+            final TajweedError err = rawErr ??
+                const TajweedError(
+                  TajweedErrorCode.engineFailed,
+                  'TajweedFormer session ended with an error.',
+                );
             _emitError(err, StackTrace.current);
           }
         }
@@ -530,7 +541,7 @@ class AppSdkRunner {
     _eventSub = null;
 
     if (session == null) return;
-    if (flush) {
+    if (flush && epoch >= _minAcceptedEpoch) {
       final range = _activeTakeRecitedRange;
       _activeTakeRecitedRange = null;
       if (range != null) {
@@ -547,6 +558,7 @@ class AppSdkRunner {
       try {
         final heads = await session.finish().timeout(_finishTimeout);
         if (!_sawFinalChunk &&
+            epoch >= _minAcceptedEpoch &&
             decoder != null &&
             !_transcriptController.isClosed) {
           final finalResult =
@@ -586,7 +598,30 @@ class AppSdkRunner {
         }
         try {
           if (_session == null) {
-            await _openPushSessionLocked(pushEpoch);
+            for (var attempt = 0; ; attempt++) {
+              try {
+                await _openPushSessionLocked(pushEpoch);
+                break;
+              } on TajweedError catch (e) {
+                if (e.code == TajweedErrorCode.sessionOpen &&
+                    attempt < 2 &&
+                    pushEpoch == _cancelEpoch &&
+                    !_endedWithError &&
+                    !_disposed) {
+                  await Future<void>.delayed(
+                    Duration(milliseconds: 120 * (attempt + 1)),
+                  );
+                  if (pushEpoch != _cancelEpoch ||
+                      _endedWithError ||
+                      _disposed ||
+                      _session != null) {
+                    break;
+                  }
+                  continue;
+                }
+                rethrow;
+              }
+            }
           }
           final session = _session;
           if (session == null ||
@@ -628,12 +663,16 @@ class AppSdkRunner {
           }
           rethrow;
         } on TajweedError catch (e) {
+          if (e.code == TajweedErrorCode.cancelled) {
+            return;
+          }
           // If an active-epoch session could not open or failed even after
-          // reopening, promote to engineFailed instead of silently dropping chunks.
+          // reopening/retrying, promote to engineFailed instead of silently dropping chunks.
           if (pushEpoch == _cancelEpoch &&
               !_endedWithError &&
               !_disposed &&
-              _isSessionLifecycleCode(e.code)) {
+              (e.code == TajweedErrorCode.sessionClosed ||
+                  e.code == TajweedErrorCode.sessionOpen)) {
             _endedWithError = true;
             throw TajweedError(
               TajweedErrorCode.engineFailed,
@@ -657,6 +696,7 @@ class AppSdkRunner {
     if (_disposed) return;
     _cancelEpoch++;
     _streamEpoch++;
+    _minAcceptedEpoch = _streamEpoch;
     _openedSessionInCancelEpoch = false;
     _endedWithError = false;
     _decoder?.resetTake();
@@ -688,6 +728,7 @@ class AppSdkRunner {
     _disposed = true;
     _cancelEpoch++;
     _streamEpoch++;
+    _minAcceptedEpoch = _streamEpoch;
 
     final pendingModel = _activeModelCompleter;
     if (pendingModel != null && !pendingModel.isCompleted) {

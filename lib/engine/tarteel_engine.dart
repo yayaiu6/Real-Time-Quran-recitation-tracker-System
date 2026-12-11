@@ -86,6 +86,8 @@ class TarteelRecitationEngine extends RecitationEngine {
   }
 
   void _handleTranscription(TranscriptionResult res) {
+    if (_disposed) return;
+    if (res.streamEpoch < _sdk.minAcceptedEpoch) return;
     if (!res.isFinal && res.streamEpoch != _sdk.currentStreamEpoch) return;
     if (!_transcriptCtrl.isClosed) {
       _transcriptCtrl.add((text: res.text, isFinal: res.isFinal));

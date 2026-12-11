@@ -715,17 +715,19 @@ class _OrchestratorState extends State<_Orchestrator> {
           AppState.instance.saveLastPosition(surah, ayah);
         }
       };
-      unawaited(
-        _syncEngineWithController(
-          surah: initialSurah,
-        ).whenComplete(() async {
-          if (kDebugMode && _quranLabSample) {
-            await _runDebugSampleClip();
-          } else {
-            await _warmUpCachedEngine();
-          }
-        }),
+      final Future<void> syncFuture = _syncEngineWithController(
+        surah: initialSurah,
       );
+      if (kDebugMode && _quranLabSample) {
+        unawaited(
+          syncFuture.whenComplete(() async {
+            if (!mounted) return;
+            await _runDebugSampleClip();
+          }),
+        );
+      } else {
+        unawaited(_warmUpCachedEngine());
+      }
 
       if (mounted) setState(() => _isInit = false);
 
