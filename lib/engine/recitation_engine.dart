@@ -29,7 +29,6 @@ abstract class RecitationEngine {
   /// enough of the visible page for the anchor to resolve.
   ValueListenable<bool> get pageAnchorArmedListenable;
   void armPageAnchor(PageAnchorScope scope);
-  void updateActivePageScope(PageAnchorScope? scope);
   void cancelPageAnchor();
 
   Future<bool> isModelCached();

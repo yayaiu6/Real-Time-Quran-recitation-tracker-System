@@ -370,9 +370,6 @@ class _OrchestratorState extends State<_Orchestrator> {
     _reanchorSub = _engine.onAutoReanchored.listen(_onAsrAutoReanchored);
     _pageAnchorSub = _engine.onPageAnchored.listen(_onPageAnchored);
     _engine.pageAnchorArmedListenable.addListener(_onPageAnchorArmedChanged);
-    AppState.instance.currentMushafPage.addListener(
-      _onPageChangedWhileRecording,
-    );
     AppState.instance.tajweedConfigNotifier.addListener(
       _onTajweedConfigChanged,
     );
@@ -554,7 +551,7 @@ class _OrchestratorState extends State<_Orchestrator> {
     if (!mounted || _ctrl == null || !_isRecording) return;
     if (e.surah <= 0 || e.ayah <= 0) return;
     _dockNotices.clearPersistent();
-    final bool clearForward = _clearOnFirstPageAnchor && !e.isStallRecovery;
+    final bool clearForward = _clearOnFirstPageAnchor;
     _clearOnFirstPageAnchor = false;
     _ctrl!.applyPageAnchor(
       surah: e.surah,
@@ -569,53 +566,11 @@ class _OrchestratorState extends State<_Orchestrator> {
           preferredPage: AppState.instance.currentMushafPage.value,
         ) ??
         AppState.instance.currentMushafPage.value;
-    unawaited(_syncActivePageScope(page));
     _log(
       'PAGE_ANCHOR',
       'Anchored on page $page -> ${e.surah}:${e.ayah} word ${e.wordInAyah}'
           '${clearForward ? " (cleared forward)" : ""}',
     );
-  }
-
-  Future<void> _syncActivePageScope(int pageNumber) async {
-    if (!mounted || !_isRecording || _engine.isPageAnchorArmed) return;
-    final scope = await _buildPageAnchorScope(pageNumber);
-    if (!mounted ||
-        !_isRecording ||
-        _engine.isPageAnchorArmed ||
-        AppState.instance.currentMushafPage.value != pageNumber) {
-      return;
-    }
-    _engine.updateActivePageScope(scope);
-  }
-
-  Future<void> _onPageChangedWhileRecording() async {
-    if (!mounted || !_isRecording) return;
-    _dockNotices.dismissTransient();
-    final int page = AppState.instance.currentMushafPage.value;
-    final bool stayingOnTrackedAyah =
-        !_engine.isPageAnchorArmed &&
-        _ctrl != null &&
-        _ctrl!.activeAyah.value != null &&
-        MushafProvider.instance.isAyahOnPage(
-          pageNumber: page,
-          surah: _ctrl!.targetSurah,
-          ayah: _ctrl!.activeAyah.value!,
-        );
-    final scope = await _buildPageAnchorScope(page);
-    if (!mounted ||
-        !_isRecording ||
-        AppState.instance.currentMushafPage.value != page ||
-        scope == null ||
-        scope.isEmpty) {
-      return;
-    }
-    if (stayingOnTrackedAyah && !_engine.isPageAnchorArmed) {
-      _engine.updateActivePageScope(scope);
-      return;
-    }
-    _engine.resetBuffer();
-    _armPageAnchor(scope);
   }
 
   void _armPageAnchor(PageAnchorScope scope, {int? fallbackSurah}) {
@@ -648,7 +603,6 @@ class _OrchestratorState extends State<_Orchestrator> {
     );
 
     _engine.setTarget(surah: surah, ayah: ayah);
-    unawaited(_syncActivePageScope(page));
   }
 
   Future<PageAnchorScope?> _buildPageAnchorScope(int pageNumber) async {
@@ -707,11 +661,8 @@ class _OrchestratorState extends State<_Orchestrator> {
       leadWord: 0,
       notifyCoordinator: false,
     );
-    final int? page = MushafProvider.instance.syncPositionAndPage(nextSurah, 1);
+    MushafProvider.instance.syncPositionAndPage(nextSurah, 1);
     _engine.setTarget(surah: nextSurah, ayah: 1);
-    if (page != null) {
-      unawaited(_syncActivePageScope(page));
-    }
   }
 
   static bool _isCorruptModelError(TajweedError err) =>
@@ -722,9 +673,6 @@ class _OrchestratorState extends State<_Orchestrator> {
 
   @override
   void dispose() {
-    AppState.instance.currentMushafPage.removeListener(
-      _onPageChangedWhileRecording,
-    );
     AppState.instance.tajweedConfigNotifier.removeListener(
       _onTajweedConfigChanged,
     );
@@ -765,11 +713,6 @@ class _OrchestratorState extends State<_Orchestrator> {
         _engine.setTarget(surah: surah, ayah: ayah);
         if (ayah != null) {
           AppState.instance.saveLastPosition(surah, ayah);
-        }
-        if (_isRecording) {
-          unawaited(
-            _syncActivePageScope(AppState.instance.currentMushafPage.value),
-          );
         }
       };
       unawaited(
@@ -1061,11 +1004,6 @@ class _OrchestratorState extends State<_Orchestrator> {
           if (_isRecording) {
             _audio.muteFor(AudioCues.startLength);
             _cues.start();
-          }
-          if (mounted && _isRecording && !_engine.isPageAnchorArmed) {
-            unawaited(
-              _syncActivePageScope(AppState.instance.currentMushafPage.value),
-            );
           }
         }
       }

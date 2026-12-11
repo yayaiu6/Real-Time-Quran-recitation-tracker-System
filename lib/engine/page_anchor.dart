@@ -4,17 +4,16 @@ import 'dart:math' show max, min;
 import 'package:flutter/foundation.dart' show ValueListenable, ValueNotifier;
 import 'package:quran_tarteel/quran_tarteel.dart';
 
-/// Coordinate resolved when hands-free page discovery or stall recovery locks
-/// onto a verse on the visible Mushaf page.
+/// Coordinate resolved when hands-free page discovery locks onto a verse on
+/// the visible Mushaf page.
 typedef PageAnchorCoord = ({int surah, int ayah, int wordInAyah});
 
-/// Event emitted when hands-free page discovery or stall recovery anchors
-/// onto a verse on the visible Mushaf page.
+/// Event emitted when hands-free page discovery anchors onto a verse on the
+/// visible Mushaf page.
 typedef PageAnchorEvent = ({
   int surah,
   int ayah,
   int wordInAyah,
-  bool isStallRecovery,
 });
 
 /// Result produced by [PageAnchorCoordinator] once a verse on the active Mushaf
@@ -23,13 +22,11 @@ class PageAnchorResolution {
   final PageAnchorCoord target;
   final int stripLeadingChars;
   final List<TranscriptionResult> replayTranscripts;
-  final bool isStallRecovery;
 
   const PageAnchorResolution({
     required this.target,
     required this.stripLeadingChars,
     required this.replayTranscripts,
-    this.isStallRecovery = false,
   });
 }
 
@@ -80,16 +77,14 @@ class PageAnchorScope {
   }
 }
 
-/// Coordinates page-scoped [VoiceSearchController] discovery and locked
-/// backward/cross-surah stall recovery using `quran_tarteel` APIs only.
+/// Coordinates page-scoped [VoiceSearchController] hands-free discovery using
+/// `quran_tarteel` APIs only.
 class PageAnchorCoordinator {
   static final RegExp _controlOrSpacePattern = RegExp(r'<[^>]+>|\||\s+');
   static const int _maxPendingEpochs = 5;
   static const int _maxPendingChars = 120;
   static const int _realtimeMinLength = 6;
   static const int _finalMinLength = 2;
-  static const int _stallPartialMinChars = 30;
-  static const int _stallFinalMinChars = 18;
 
   final QuranRepository repository;
   final List<String> ignorePrefixes;
@@ -102,11 +97,6 @@ class PageAnchorCoordinator {
   bool _armed = false;
   final ValueNotifier<bool> _armedNotifier = ValueNotifier<bool>(false);
   int _generation = 0;
-  int _scorerProgressSeq = 0;
-  int? _latestSeenEpoch;
-  int _latestSeenChars = 0;
-  int? _consumedEpoch;
-  int _consumedChars = 0;
   bool _disposed = false;
 
   PageAnchorCoordinator({
@@ -125,7 +115,6 @@ class PageAnchorCoordinator {
   bool get enableDebugLogs => _search.enableDebugLogs;
   set enableDebugLogs(bool value) => _search.enableDebugLogs = value;
 
-  PageAnchorScope? get activeScope => _scope;
   bool get isArmed => _armed && _scope != null && !_scope!.isEmpty;
 
   /// True while the coordinator is waiting for enough recitation to lock onto
@@ -139,63 +128,26 @@ class PageAnchorCoordinator {
     _setScope(
       scope.isEmpty ? null : scope,
       armed: !scope.isEmpty,
-      resetProgress: true,
     );
     if (_armed) unawaited(_ensureIndexReady());
-  }
-
-  /// Updates the active Mushaf page while already locked so backward or
-  /// cross-surah jumps can recover if `QuranScorer` stalls.
-  void setLockedScope(PageAnchorScope? scope) {
-    if (_disposed) return;
-    if (scope == null || scope.isEmpty) {
-      _setScope(null, armed: false, resetProgress: true);
-      return;
-    }
-    if (!_armed &&
-        _scope != null &&
-        _scope!.pageNumber == scope.pageNumber &&
-        _scope!.ayahs.length == scope.ayahs.length) {
-      _scope = scope;
-      return;
-    }
-    _setScope(scope, armed: false, resetProgress: false);
   }
 
   /// Clears armed discovery and active scope completely.
   void disarm() {
     if (_disposed) return;
-    _setScope(null, armed: false, resetProgress: true);
+    _setScope(null, armed: false);
   }
 
   /// Clears buffered transcripts while preserving armed state and scope.
   void resetBuffers() {
     if (_disposed) return;
-    _clearBuffers(resetProgress: true);
+    _clearBuffers();
   }
 
-  /// Marks active `QuranScorer` progress so stall recovery resets and yields.
-  void noteScorerProgress() {
-    _scorerProgressSeq++;
-    if (!_armed) {
-      if (_latestSeenEpoch != null) {
-        _consumedEpoch = _latestSeenEpoch;
-        _consumedChars = _latestSeenChars;
-      }
-      _pendingEpochs.clear();
-    }
-  }
-
-  void _clearBuffers({required bool resetProgress}) {
+  void _clearBuffers() {
     _generation++;
     _pendingEpochs.clear();
     _search.clear();
-    if (resetProgress) {
-      _latestSeenEpoch = null;
-      _latestSeenChars = 0;
-      _consumedEpoch = null;
-      _consumedChars = 0;
-    }
   }
 
   void _setArmed(bool value) {
@@ -207,11 +159,10 @@ class PageAnchorCoordinator {
   void _setScope(
     PageAnchorScope? scope, {
     required bool armed,
-    required bool resetProgress,
   }) {
     _scope = scope;
     _setArmed(armed);
-    _clearBuffers(resetProgress: resetProgress);
+    _clearBuffers();
   }
 
   Future<bool> _ensureIndexReady() async {
@@ -256,32 +207,11 @@ class PageAnchorCoordinator {
   }
 
   /// Evaluates a transcript chunk for armed hands-free page discovery.
-  Future<PageAnchorResolution?> evaluateDiscovery(TranscriptionResult res) =>
-      _evaluate(res, isStall: false);
-
-  /// Evaluates a transcript chunk while locked, recovering backward or
-  /// cross-surah jumps on the page when `QuranScorer` stalls without interfering
-  /// with `AutoReanchorFinder` forward recovery within the current surah.
-  Future<PageAnchorResolution?> evaluateStallRecovery(
-    TranscriptionResult res, {
-    required int currentSurah,
-    required int currentAyah,
-  }) =>
-      _evaluate(
-        res,
-        isStall: true,
-        currentSurah: currentSurah,
-        currentAyah: currentAyah,
-      );
-
-  Future<PageAnchorResolution?> _evaluate(
-    TranscriptionResult res, {
-    required bool isStall,
-    int currentSurah = 0,
-    int currentAyah = 0,
-  }) async {
+  Future<PageAnchorResolution?> evaluateDiscovery(
+    TranscriptionResult res,
+  ) async {
     final scope = _scope;
-    if (_disposed || _armed == isStall || scope == null || scope.isEmpty) {
+    if (_disposed || !_armed || scope == null || scope.isEmpty) {
       return null;
     }
     if (!repository.isLoaded) return null;
@@ -289,49 +219,25 @@ class PageAnchorCoordinator {
     final phonemes = extractPhonemes(res);
     if (phonemes.isEmpty) return null;
 
-    if (isStall && _consumedEpoch != null) {
-      if (res.streamEpoch < _consumedEpoch!) return null;
-      if (_pendingEpochs.isEmpty &&
-          res.streamEpoch == _consumedEpoch! &&
-          phonemes.length <= _consumedChars) {
-        return null;
-      }
-    }
-
-    _latestSeenEpoch = res.streamEpoch;
-    _latestSeenChars = phonemes.length;
     _recordEpoch(res, phonemes);
     final combined = _combinedPhonemes();
-    final int epochSkip = isStall ? _consumedOffsetInPending() : 0;
-    final String unconsumed =
-        epochSkip < combined.length ? combined.substring(epochSkip) : '';
-    final int prefixStrip = computePrefixStripLength(unconsumed, scope);
-    final int stripChars = epochSkip + prefixStrip;
+    final int prefixStrip = computePrefixStripLength(combined, scope);
     final String query =
-        prefixStrip < unconsumed.length ? unconsumed.substring(prefixStrip) : '';
+        prefixStrip < combined.length ? combined.substring(prefixStrip) : '';
 
     if (query.isEmpty) {
-      if (!isStall && res.isFinal && stripChars > 0) _pendingEpochs.clear();
+      if (res.isFinal && prefixStrip > 0) _pendingEpochs.clear();
       return null;
-    }
-    if (isStall) {
-      final threshold =
-          res.isFinal ? _stallFinalMinChars : _stallPartialMinChars;
-      if (query.length < threshold) return null;
     }
 
     final int evalGen = _generation;
-    final int seqBefore = _scorerProgressSeq;
     final VoiceSearchResult? searchRes = await _queryScoped(
       query: query,
       scope: scope,
       isFinal: res.isFinal,
     );
 
-    if (_disposed ||
-        _armed == isStall ||
-        evalGen != _generation ||
-        (isStall && seqBefore != _scorerProgressSeq)) {
+    if (_disposed || !_armed || evalGen != _generation) {
       return null;
     }
     if (searchRes == null || !searchRes.isUnique || searchRes.topMatch == null) {
@@ -339,27 +245,13 @@ class PageAnchorCoordinator {
     }
 
     final target = PageAnchorScope.extractAnchorCoord(searchRes.topMatch!);
-    // Let QuranScorer's forward AutoReanchorFinder own same-surah forward jumps.
-    if (isStall &&
-        currentSurah > 0 &&
-        target.surah == currentSurah &&
-        target.ayah >= currentAyah) {
-      return null;
-    }
-
     final replay = [for (final e in _pendingEpochs) e.result];
-    _consumedEpoch = _latestSeenEpoch;
-    _consumedChars = _latestSeenChars;
-    _setArmed(false);
-    _generation++;
-    _pendingEpochs.clear();
-    _search.clear();
+    _setScope(null, armed: false);
 
     return PageAnchorResolution(
       target: target,
-      stripLeadingChars: stripChars,
+      stripLeadingChars: prefixStrip,
       replayTranscripts: replay,
-      isStallRecovery: isStall,
     );
   }
 
@@ -411,13 +303,6 @@ class PageAnchorCoordinator {
     }
   }
 
-  int _consumedOffsetInPending() {
-    if (_pendingEpochs.isEmpty || _consumedEpoch == null) return 0;
-    final first = _pendingEpochs.first;
-    if (first.streamEpoch != _consumedEpoch) return 0;
-    return min(_consumedChars, first.phonemes.length);
-  }
-
   String _combinedPhonemes() {
     if (_pendingEpochs.isEmpty) return '';
     if (_pendingEpochs.length == 1) return _pendingEpochs.first.phonemes;
@@ -459,10 +344,7 @@ class PageAnchorCoordinator {
   void dispose() {
     if (_disposed) return;
     _disposed = true;
-    _generation++;
-    _setArmed(false);
-    _scope = null;
-    _clearBuffers(resetProgress: true);
+    _setScope(null, armed: false);
     _search.dispose();
     _armedNotifier.dispose();
   }
