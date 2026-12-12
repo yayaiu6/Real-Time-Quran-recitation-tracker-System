@@ -14,6 +14,7 @@ import '../core/platform_utils.dart';
 import '../ui/widgets/dialogs/dialog_service.dart';
 import '../ui/theme/app_theme.dart';
 import 'mushaf_overlays.dart';
+import 'mushaf_page_loading.dart';
 import 'mushaf_provider.dart';
 
 export 'mushaf_provider.dart';
@@ -583,7 +584,7 @@ class _MushafViewState extends State<MushafView> {
     final c = app.colors;
 
     if (_isLoading) {
-      return ColoredBox(color: c.surface, child: const SizedBox.expand());
+      return const MushafPageLoading();
     }
 
     final padding = MediaQuery.paddingOf(context);
@@ -815,6 +816,7 @@ class _MushafPageItemState extends State<_MushafPageItem>
     with AutomaticKeepAliveClientMixin {
   QvpPage? _page;
   bool _isLoading = false;
+  bool _showedPlaceholder = false;
   late final QvpViewController _pageViewCtrl = QvpViewController();
   late Listenable _underlayListenable;
   late Listenable _overlayListenable;
@@ -868,6 +870,7 @@ class _MushafPageItemState extends State<_MushafPageItem>
       _rebuildMergedListenables();
     }
     if (oldWidget.pageNum != widget.pageNum) {
+      _showedPlaceholder = false;
       _resolvePage();
     } else if (_page != null && _page!.isDisposed) {
       _resolvePage();
@@ -916,10 +919,11 @@ class _MushafPageItemState extends State<_MushafPageItem>
       if (!_isLoading) {
         _resolvePage();
       }
-      return ColoredBox(color: c.surface);
+      _showedPlaceholder = true;
+      return const MushafPageLoading();
     }
 
-    return Stack(
+    final content = Stack(
       clipBehavior: Clip.hardEdge,
       children: [
         // Quiet paper surface: a white reading card with a soft shadow.
@@ -975,6 +979,9 @@ class _MushafPageItemState extends State<_MushafPageItem>
         ),
       ],
     );
+    return _showedPlaceholder
+        ? MushafPageReveal(key: ObjectKey(page), child: content)
+        : content;
   }
 }
 
