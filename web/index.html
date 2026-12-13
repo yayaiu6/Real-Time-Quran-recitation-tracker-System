@@ -164,28 +164,7 @@
         };
       }
 
-      // 2. Flutter Web Bootstrapper
-      if (!window.registerAppServiceWorker && 'serviceWorker' in navigator) {
-        window.registerAppServiceWorker = function () {
-          navigator.serviceWorker.register('sw.js')
-            .then((reg) => { if (navigator.onLine) reg.update().catch(() => {}); })
-            .catch((err) => console.warn('[PWA] ServiceWorker error:', err));
-        };
-      }
-
-      window.bootFlutterApp = function () {
-        if (window._flutterBootStarted) return;
-        window._flutterBootStarted = true;
-        if (typeof window.registerAppServiceWorker === 'function') {
-          window.registerAppServiceWorker();
-        }
-        const s = document.createElement('script');
-        s.src = 'flutter_bootstrap.js';
-        s.async = true;
-        (document.head || document.documentElement).appendChild(s);
-      };
-
-      // 3. IndexedDB Helpers for Decoded Mushaf Vector Pages (Singleton Connection)
+      // 2. IndexedDB Helpers for Decoded Mushaf Vector Pages (Singleton Connection)
       let _pagesDbPromise = null;
       function openPagesDB() {
         if (_pagesDbPromise) return _pagesDbPromise;
@@ -285,7 +264,6 @@
       };
 
       // Instant Boot: Start Flutter immediately on page load with zero splash or loading screen
-      window.bootFlutterApp();
       window.hideAppSplash = function () { };
 
       window.clearAppCacheAndReload = async function () {
@@ -350,6 +328,7 @@
 
   <script src="js/pwa_install.js" defer></script>
   <script src="js/qvp.js" defer></script>
+  <script src="flutter_bootstrap.js" async></script>
 </body>
 
 </html>

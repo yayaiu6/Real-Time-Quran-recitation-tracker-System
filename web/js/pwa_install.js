@@ -4,8 +4,10 @@
                        window.navigator.standalone === true ||
                        window.location.search.includes('source=pwa');
 
+  const isLoopback = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
+
   // 1. Clean up legacy / conflicting service workers and register primary sw.js
-  if ('serviceWorker' in navigator) {
+  if (!isLoopback && 'serviceWorker' in navigator) {
     navigator.serviceWorker.getRegistrations().then((registrations) => {
       for (const reg of registrations) {
         const script = (reg.active && reg.active.scriptURL) ||
