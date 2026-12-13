@@ -41,6 +41,42 @@ const STATIC_PRECACHE = [
   'assets/shaders/stretch_effect.frag'
 ];
 
+// Quran Lab's hosted web SDK loader. The Flutter page loads it as a
+// cross-origin <script> on every start, even when the model is already
+// downloaded, and the SDK's offline contract requires the page's own service
+// worker to keep it: "Offline, after one online start, works when your page
+// itself loads offline (its own service worker keeps the page and the script)."
+// All five hosts answer a CORS fetch with `Access-Control-Allow-Origin: *`.
+const QURANLAB_LOADER_URLS = [
+  'https://web.quranlab.ai/4/loader.js',
+  'https://web2.quranlab.ai/4/loader.js',
+  'https://web-b.tajweedformer.com/4/loader.js',
+  'https://web-g.tajweedformer.com/4/loader.js',
+  'https://web-a.tajweedformer.com/4/loader.js'
+];
+const QURANLAB_LOADER_HOSTS = new Set(
+  QURANLAB_LOADER_URLS.map((url) => new URL(url).origin)
+);
+// A dead host must never hold the install open: the next online start can
+// still cache it, while the first host alone is enough for offline use.
+const QURANLAB_LOADER_TIMEOUT_MS = 8000;
+
+// Fetches a request with a bound and stores a successful response in the cache.
+// Returns the network response; callers handle failures.
+function fetchAndCache(cache, request, timeoutMs) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  return fetch(request, { signal: controller.signal })
+    .then((res) => {
+      if (!res || !res.ok) return res;
+      return cache.put(request, res.clone()).then(
+        () => res,
+        () => res
+      );
+    })
+    .finally(() => clearTimeout(timer));
+}
+
 self.addEventListener('install', (event) => {
   self.skipWaiting();
   event.waitUntil(
@@ -57,6 +93,17 @@ self.addEventListener('install', (event) => {
           )
         );
       }
+
+      // Keep the Quran Lab loader across restarts (including offline starts).
+      // These are cross-origin CORS requests; a failed host must not fail the
+      // install because the SDK can fall back to another one.
+      await Promise.allSettled(
+        QURANLAB_LOADER_URLS.map((url) =>
+          fetchAndCache(cache, url, QURANLAB_LOADER_TIMEOUT_MS).catch((err) =>
+            console.warn('[SW] Quran Lab loader precache skipped:', url, err)
+          )
+        )
+      );
     })
   );
 });
@@ -122,7 +169,33 @@ self.addEventListener('fetch', (event) => {
 
   const url = new URL(event.request.url);
 
-  // Never intercept cross-origin requests (CDN, external SDK loaders/APIs)
+  // Quran Lab's hosted loader: serve it from cache first (stale-while-
+  // revalidate) so recording can start without waiting on the network and can
+  // start at all when the page is offline. Without this the SDK fetches the
+  // script again on every client creation, because app requests never reach
+  // the service worker's same-origin cache below.
+  if (QURANLAB_LOADER_HOSTS.has(url.origin) &&
+      url.pathname.endsWith('/loader.js')) {
+    event.respondWith((async () => {
+      const cache = await caches.open(CACHE_NAME);
+      const cached = await cache.match(event.request);
+      const network = fetchAndCache(
+        cache,
+        event.request,
+        QURANLAB_LOADER_TIMEOUT_MS
+      ).catch(() => null);
+      // Let the background refresh finish even when the cached copy is served
+      // immediately; otherwise closing the page right after a start can abort
+      // the update and leave a stale loader cached.
+      event.waitUntil(network.then(() => {}).catch(() => {}));
+      if (cached) return cached;
+      const fresh = await network;
+      return fresh || Response.error();
+    })());
+    return;
+  }
+
+  // Never intercept other cross-origin requests (CDN, external SDK loaders/APIs)
   if (url.origin !== self.location.origin) return;
 
   // Model download endpoint is saved directly to IndexedDB

@@ -3,7 +3,7 @@ setlocal
 cd /d "%~dp0\..\.."
 
 echo ========================================================
-echo   Building and Deploying Quran Tarteel (TODO: migrate natlu.pages.dev)
+echo   Building and Deploying Quran Tarteel (quran-tarteel.pages.dev)
 echo ========================================================
 
 echo.
@@ -15,15 +15,14 @@ if %errorlevel% neq 0 (
 )
 
 echo.
-REM TODO: Update Cloudflare Pages project name (--project-name) and URL when migrating from natlu.
-echo [2/2] Deploying build\web to Cloudflare Pages project: natlu ...
-call npx --yes wrangler pages deploy build\web --project-name=natlu
+echo [2/2] Deploying build\web to Cloudflare Pages project: quran-tarteel ...
+call npx --yes wrangler pages deploy build\web --project-name=quran-tarteel --branch=main --commit-dirty=true
 
 if %errorlevel% equ 0 (
     echo.
     echo ========================================================
     echo   Deployment Succeeded!
-    echo   Live URL: https://natlu.pages.dev
+    echo   Live URL: https://quran-tarteel.pages.dev
     echo ========================================================
 ) else (
     echo.

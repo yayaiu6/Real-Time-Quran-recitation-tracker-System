@@ -319,6 +319,8 @@ class _OrchestratorState extends State<_Orchestrator> {
   bool _isToggling = false; // Prevents double-tap hardware crashes
   bool _isEngineLoading =
       false; // Tracks if ASR is downloading/opening when user presses record
+  Future<void>? _engineWarmUp;
+  bool _isEngineWarmUpRunning = false;
   bool _isCancellingEngineDownload = false;
   bool _isVoiceSearching = false;
   bool _isVoiceSearchPaused = false;
@@ -726,7 +728,9 @@ class _OrchestratorState extends State<_Orchestrator> {
           }),
         );
       } else {
-        unawaited(_warmUpCachedEngine());
+        final warmUp = _warmUpCachedEngine();
+        _engineWarmUp = warmUp;
+        unawaited(warmUp);
       }
 
       if (mounted) setState(() => _isInit = false);
@@ -752,11 +756,16 @@ class _OrchestratorState extends State<_Orchestrator> {
 
   Future<void> _warmUpCachedEngine() async {
     if (!mounted || _engine.isInitialized) return;
+    _isEngineWarmUpRunning = true;
     try {
       if (await _engine.isModelCached()) {
         await _engine.initialize();
       }
-    } catch (_) {}
+    } catch (_) {
+      // Best effort: the record press retries initialization if this failed.
+    } finally {
+      _isEngineWarmUpRunning = false;
+    }
   }
 
   Future<void> _runDebugSampleClip() async {
@@ -783,14 +792,25 @@ class _OrchestratorState extends State<_Orchestrator> {
         setState(() => _isEngineLoading = true);
       }
       try {
-        final bool cached = await _engine.isModelCached();
-        if (!cached) {
-          final accepted = await _confirmPrimaryModelDownload();
-          if (!accepted) return false;
+        // Join the startup warm-up instead of racing it with another client
+        // creation + storage probe. On web every client creation has to load
+        // the hosted Quran Lab loader, so duplicating it delays the mic.
+        final warmUp = _engineWarmUp;
+        if (warmUp != null) {
+          try {
+            await warmUp;
+          } catch (_) {}
         }
-        await _engine.initialize(
-          onDownloadProgress: progressTracker.onProgress,
-        );
+        if (!_engine.isInitialized) {
+          final bool cached = await _engine.isModelCached();
+          if (!cached) {
+            final accepted = await _confirmPrimaryModelDownload();
+            if (!accepted) return false;
+          }
+          await _engine.initialize(
+            onDownloadProgress: progressTracker.onProgress,
+          );
+        }
       } on TajweedError catch (e, stack) {
         if (e.code == TajweedErrorCode.cancelled) {
           return false;
@@ -895,7 +915,7 @@ class _OrchestratorState extends State<_Orchestrator> {
   /// Toggles recording on/off with hardware-safe locking.
   Future<void> _toggleRecord() async {
     if (_isEngineLoading) {
-      if (_isCancellingEngineDownload) return;
+      if (_isEngineWarmUpRunning || _isCancellingEngineDownload) return;
       _isCancellingEngineDownload = true;
       AppState.instance.resetModelDownload();
       unawaited(

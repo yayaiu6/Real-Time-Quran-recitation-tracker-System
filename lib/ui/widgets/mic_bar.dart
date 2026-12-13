@@ -10,9 +10,10 @@
 ///
 ///  The record key never moves. While idle the centre zone shows navigation
 ///  (surah selector + voice search). While recording the cluster *collapses* to
-///  the smallest width that fits the record key, hide verses and tajweed, and
-///  steps aside for one [DockNotice] when the engine has something to say
-///  (waiting for a page anchor, a skipped word, a tajweed hint).
+///  the smallest width that fits the record key, hide verses and tajweed. A
+///  [DockNotice] (waiting for a page anchor, a skipped word, a tajweed hint)
+///  docks to the left of those two controls on the same line, never replacing
+///  them, so both stay usable and the record key keeps its anchor.
 ///  No session clock or surah label is shown while recording.
 ///
 ///  Engineering contract:
@@ -41,6 +42,46 @@ import 'common/app_controls.dart' show AppFocusRing, AppHaptics, AppPressable;
 /// Edge size of the compact, non-record dock controls. The record key is the
 /// only larger control in the bar.
 const double _compactActionSize = ReaderChrome.dockControlSize;
+
+/// Physical left clearance the notice row reserves so it never reaches the
+/// page-number badge. The badge drops into the left edge of the dock band while
+/// recording (`MushafView`), so this mirrors that view's geometry from
+/// [ReaderChrome] instead of guessing a fixed number: on short wide windows the
+/// page is centred and the badge can sit far inside the dock's span.
+double _noticeBadgeClearance(BuildContext context) {
+  final Size size = MediaQuery.sizeOf(context);
+  final EdgeInsets padding = MediaQuery.paddingOf(context);
+  final EdgeInsets viewPadding = MediaQuery.viewPaddingOf(context);
+  final double safeTop = math.max(padding.top, viewPadding.top);
+  final double safeBottom = math.max(padding.bottom, viewPadding.bottom);
+  final double safeLeft = math.max(padding.left, viewPadding.left);
+
+  final double usableHeight = math.max(
+    0.0,
+    size.height -
+        (safeTop > 0 ? safeTop + 4.0 : 8.0) -
+        (safeBottom + ReaderChrome.mushafBottomInset),
+  );
+  final bool isWide = size.width > ReaderChrome.mushafWideBreakpoint;
+  final double pageWidth = isWide
+      ? math.min(size.width, usableHeight * ReaderChrome.mushafPageWidthFactor)
+      : size.width;
+  final double badgeLeft = isWide && size.width > pageWidth
+      ? ((size.width - pageWidth) / 2 + ReaderChrome.mushafPageLabelInset)
+      : (safeLeft + ReaderChrome.mushafPageLabelInset);
+  final double dockWidth = math.min(
+    math.max(0.0, size.width - 2 * AppSpace.sm),
+    ReaderChrome.dockMaxWidth,
+  );
+  final double dockLeft = (size.width - dockWidth) / 2;
+
+  // Badge right edge plus breathing room, measured from the dock's own left
+  // edge: the bar's horizontal padding sits outside this Row, so the row's
+  // left edge is exactly `dockLeft + clearance`.
+  final double clearance =
+      badgeLeft + ReaderChrome.mushafPageBadgeMaxWidth + AppSpace.xxs - dockLeft;
+  return math.max(0.0, clearance);
+}
 
 class BottomActionBar extends StatefulWidget {
   final bool isRecording;
@@ -292,19 +333,36 @@ class _BottomActionBarState extends State<BottomActionBar>
     return ValueListenableBuilder<DockNotice?>(
       valueListenable: widget.noticeListenable,
       builder: (context, notice, _) {
-        // One notice slot: the latest message replaces the previous one with
-        // the shared dock swap instead of appearing beside it.
-        return _dockSwap(
-          notice != null
-              ? DockNoticePill(
-                  key: ValueKey(
-                    'dock_notice_${notice.id}_${notice.revision}',
+        // Physical LTR row: in both languages the notice grows leftwards from
+        // the live actions, and the actions stay glued to the record key. The
+        // actions keep their own reading direction inside.
+        return Directionality(
+          textDirection: TextDirection.ltr,
+          child: Padding(
+            padding: EdgeInsets.only(
+              left: notice == null ? 0.0 : _noticeBadgeClearance(context),
+            ),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.end,
+              children: [
+                if (notice != null) ...[
+                  // One notice slot: a newer message swaps in with the shared
+                  // dock transition instead of stacking another pill.
+                  Flexible(
+                    child: _dockSwap(
+                      DockNoticePill(
+                        key: ValueKey(
+                          'dock_notice_${notice.id}_${notice.revision}',
+                        ),
+                        notice: notice,
+                        isArabic: isAr,
+                        colors: c,
+                      ),
+                    ),
                   ),
-                  notice: notice,
-                  isArabic: isAr,
-                  colors: c,
-                )
-              : Directionality(
+                  const SizedBox(width: AppSpace.xxs),
+                ],
+                Directionality(
                   key: const ValueKey('live_actions'),
                   textDirection: isAr ? TextDirection.rtl : TextDirection.ltr,
                   child: Row(
@@ -346,6 +404,9 @@ class _BottomActionBarState extends State<BottomActionBar>
                     ],
                   ),
                 ),
+              ],
+            ),
+          ),
         );
       },
     );

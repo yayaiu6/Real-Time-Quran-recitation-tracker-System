@@ -228,4 +228,21 @@ abstract final class ReaderChrome {
   /// for the page-number badge, so the badge sits between the ayah and the
   /// dock instead of overlapping the text.
   static const double mushafBottomInset = dockInset + 8.0; // 74
+
+  // ── Mushaf page geometry ───────────────────────────────────────────────
+  // Shared with the dock so a notice can reserve the page-number badge's real
+  // position on every window shape. Keep in sync with `MushafView`.
+
+  /// Viewport width above which the page is height-constrained and centered
+  /// instead of filling the width.
+  static const double mushafWideBreakpoint = 650.0;
+
+  /// Page width as a fraction of usable height on wide screens.
+  static const double mushafPageWidthFactor = 0.72;
+
+  /// Inset of the page-number label from the page container's left edge.
+  static const double mushafPageLabelInset = 16.0;
+
+  /// Worst-case width of the page badge's three Arabic-Indic digits at 10.5sp.
+  static const double mushafPageBadgeMaxWidth = 24.0;
 }

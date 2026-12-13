@@ -607,9 +607,13 @@ class _MushafViewState extends State<MushafView> {
               0.0,
               constraints.maxHeight - topPadding - bottomPadding,
             );
-            final bool isWideScreen = constraints.maxWidth > 650;
+            final bool isWideScreen =
+                constraints.maxWidth > ReaderChrome.mushafWideBreakpoint;
             final double pageContainerWidth = isWideScreen
-                ? math.min(constraints.maxWidth, usableHeight * 0.72)
+                ? math.min(
+                    constraints.maxWidth,
+                    usableHeight * ReaderChrome.mushafPageWidthFactor,
+                  )
                 : constraints.maxWidth;
 
             final viewportSize = Size(pageContainerWidth, usableHeight);
@@ -623,8 +627,9 @@ class _MushafViewState extends State<MushafView> {
 
             final double pageLabelLeft =
                 isWideScreen && constraints.maxWidth > pageContainerWidth
-                ? ((constraints.maxWidth - pageContainerWidth) / 2 + 16.0)
-                : (safeLeft + 16.0);
+                ? ((constraints.maxWidth - pageContainerWidth) / 2 +
+                      ReaderChrome.mushafPageLabelInset)
+                : (safeLeft + ReaderChrome.mushafPageLabelInset);
 
             return Listener(
               onPointerSignal: _onPointerSignal,
