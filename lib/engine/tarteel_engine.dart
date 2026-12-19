@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart'
-    show ValueListenable, debugPrint, kDebugMode, visibleForTesting;
+    show ValueListenable, debugPrint, kDebugMode;
 import 'package:quran_tarteel/quran_tarteel.dart';
 
 import 'sdk_runner.dart';
@@ -31,6 +31,7 @@ class TarteelRecitationEngine extends RecitationEngine {
   int _takeMinAyah = 0;
   int _takeMaxAyah = 0;
   TajweedConfig _requestedTajweedConfig;
+  CalibrationProfile? _calibrationProfile;
   double? _calibratedQalqalahTau;
   Future<void>? _repoLoadFuture;
   Future<void>? _scorerInitFuture;
@@ -136,7 +137,6 @@ class TarteelRecitationEngine extends RecitationEngine {
     );
   }
 
-  @visibleForTesting
   static void replayResolvedTranscripts(
     List<TranscriptionResult> transcripts, {
     required int stripLeadingChars,
@@ -193,8 +193,6 @@ class TarteelRecitationEngine extends RecitationEngine {
   VoiceSearchResult? get currentSearchResult => _search.currentResult;
 
   @override
-  bool get isPageAnchorArmed => _pageAnchor.isArmed;
-  @override
   ValueListenable<bool> get pageAnchorArmedListenable =>
       _pageAnchor.armedListenable;
 
@@ -212,7 +210,6 @@ class TarteelRecitationEngine extends RecitationEngine {
     _pageAnchor.disarm();
   }
 
-  @visibleForTesting
   static TranscriptionResult trimLeadingPhonemes(
     TranscriptionResult res,
     int skipChars,
@@ -275,6 +272,7 @@ class TarteelRecitationEngine extends RecitationEngine {
       timestamps: keptTimestamps,
       durations: keptDurations,
       neuralAcoustics: keptAcoustics,
+      headWindow: res.headWindow,
       streamEpoch: res.streamEpoch,
       audioElapsedSeconds: res.audioElapsedSeconds,
     );
@@ -326,6 +324,7 @@ class TarteelRecitationEngine extends RecitationEngine {
 
   @override
   Future<void> removeCachedModels() {
+    _calibrationProfile = null;
     _calibratedQalqalahTau = null;
     return _sdk.removeCachedModels();
   }
@@ -338,10 +337,15 @@ class TarteelRecitationEngine extends RecitationEngine {
     void Function(int done, int total)? onDownloadProgress,
   }) async {
     await _sdk.initialize(onDownloadProgress: onDownloadProgress);
+    _calibrationProfile = _sdk.calibrationProfile;
     _calibratedQalqalahTau = _sdk.calibratedQalqalahTau;
-    if (!_disposed && _calibratedQalqalahTau != null) {
-      _scorer.updateTajweedConfig(
-        _resolveTajweedConfig(_requestedTajweedConfig),
+    if (!_disposed &&
+        (_calibrationProfile != null || _calibratedQalqalahTau != null)) {
+      _scorer.updateConfig(
+        _scorer.config.copyWith(
+          calibration: _calibrationProfile,
+          tajweed: _resolveTajweedConfig(_requestedTajweedConfig),
+        ),
       );
     }
   }
@@ -370,7 +374,10 @@ class TarteelRecitationEngine extends RecitationEngine {
     if (_disposed) return;
     if (repository.isLoaded && _scorer.isInitialized) {
       _scorer.updateConfig(
-        config.copyWith(tajweed: _resolveTajweedConfig(config.tajweed)),
+        config.copyWith(
+          calibration: config.calibration ?? _calibrationProfile,
+          tajweed: _resolveTajweedConfig(config.tajweed),
+        ),
       );
       _scorer.setTajweedMode(isTajweed);
       if (surah != null && surah >= 1 && surah <= 114) {
@@ -439,7 +446,10 @@ class TarteelRecitationEngine extends RecitationEngine {
     _requestedTajweedConfig = config.tajweed;
     _setDebugLogs(config.enableDebugLogs);
     _scorer.updateConfig(
-      config.copyWith(tajweed: _resolveTajweedConfig(config.tajweed)),
+      config.copyWith(
+        calibration: config.calibration ?? _calibrationProfile,
+        tajweed: _resolveTajweedConfig(config.tajweed),
+      ),
     );
   }
 

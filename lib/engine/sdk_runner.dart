@@ -76,6 +76,7 @@ class AppSdkRunner {
   TajweedModel? _model;
   TajweedSession? _session;
   TajweedTakeDecoder? _decoder;
+  CalibrationProfile? _calibrationProfile;
   double? _calibratedQalqalahTau;
   ({int surah, int ayahFrom, int ayahTo})? _activeTakeRecitedRange;
   StreamSubscription<TajweedChunk>? _chunkSub;
@@ -92,47 +93,22 @@ class AppSdkRunner {
   bool _sawFinalChunk = false;
   bool _endedWithError = false;
   bool _downloadCancelled = false;
+  bool _prefetchStarted = false;
   bool _disposed = false;
 
   final StreamController<TranscriptionResult> _transcriptController =
       StreamController<TranscriptionResult>.broadcast();
 
-  final Future<TajweedClient> Function(
-    String apiKey,
-    TajweedClientOptions options,
-  )? _clientFactory;
-  final Duration _effectiveCloseTimeout;
-  final Duration _effectiveModelConnectTimeout;
-  final Duration _effectiveModelStallTimeout;
-  final Duration _effectivePushTimeout;
-
   AppSdkRunner({
     required this.apiKey,
     this.clientOptions,
-    @visibleForTesting
-    Future<TajweedClient> Function(
-      String apiKey,
-      TajweedClientOptions options,
-    )? clientFactory,
-    @visibleForTesting Duration? closeTimeout,
-    @visibleForTesting Duration? modelConnectTimeout,
-    @visibleForTesting Duration? modelStallTimeout,
-    @visibleForTesting Duration? pushTimeout,
-  })  : _clientFactory = clientFactory,
-        _effectiveCloseTimeout = closeTimeout ?? _closeTimeout,
-        _effectiveModelConnectTimeout = modelConnectTimeout ??
-            (modelStallTimeout != null &&
-                    modelStallTimeout < _modelConnectTimeout
-                ? modelStallTimeout
-                : _modelConnectTimeout),
-        _effectiveModelStallTimeout = modelStallTimeout ?? _modelStallTimeout,
-        _effectivePushTimeout = pushTimeout ?? _pushTimeout;
+  });
 
   bool get isInitialized => _model != null && !_disposed;
   int get currentStreamEpoch => _streamEpoch;
   int get minAcceptedEpoch => _minAcceptedEpoch;
+  CalibrationProfile? get calibrationProfile => _calibrationProfile;
   double? get calibratedQalqalahTau => _calibratedQalqalahTau;
-  TajweedClient? get client => _client;
   TajweedSharing? get sharing => _client?.sharing;
 
   /// Records the recited `(surah, ayahFrom..ayahTo)` range for the active take
@@ -172,19 +148,16 @@ class AppSdkRunner {
     if (_disposed) {
       throw const QuranTarteelException(QuranTarteelErrorCode.disposed);
     }
-    final existing =
-        _client ?? (_clientFactory == null ? TajweedClient.current : null);
+    final existing = _client ?? TajweedClient.current;
     if (existing != null) {
       _client = existing;
       return existing;
     }
     final options = clientOptions ?? const TajweedClientOptions();
-    final client = await (_clientFactory != null
-            ? _clientFactory(apiKey, options)
-            : TajweedClient.create(apiKey, options: options))
+    final client = await TajweedClient.create(apiKey, options: options)
         .timeout(_clientCreateTimeout);
     if (_disposed) {
-      await _closeClientSafely(client, closeTimeout: _effectiveCloseTimeout);
+      await _closeClientSafely(client, closeTimeout: _closeTimeout);
       throw const QuranTarteelException(QuranTarteelErrorCode.disposed);
     }
     _client = client;
@@ -211,6 +184,7 @@ class AppSdkRunner {
         final client = await _ensureClientLocked();
         _model = null;
         _decoder = null;
+        _calibrationProfile = null;
         _calibratedQalqalahTau = null;
         _activeTakeRecitedRange = null;
         await client.removeModels().timeout(_storageTimeout);
@@ -235,7 +209,7 @@ class AppSdkRunner {
     final client = _client ?? TajweedClient.current;
     _client = null;
     if (client != null) {
-      await _closeClientSafely(client, closeTimeout: _effectiveCloseTimeout);
+      await _closeClientSafely(client, closeTimeout: _closeTimeout);
     }
   }
 
@@ -319,9 +293,18 @@ class AppSdkRunner {
       }
       _model = model;
       _decoder = TajweedTakeDecoder(vocab: model.tokens);
-      _calibratedQalqalahTau = TajweedTakeDecoder.resolveValidatedQalqalahTau(
-        model,
-      );
+      _calibrationProfile = TajweedTakeDecoder.resolveCalibrationProfile(model);
+      _calibratedQalqalahTau = _calibrationProfile?.resolvedQalqalahTau() ??
+          TajweedTakeDecoder.resolveValidatedQalqalahTau(
+            model,
+          );
+      if (!_prefetchStarted) {
+        _prefetchStarted = true;
+        // 4.2.2 client.model() opens cached builds immediately without prefetch;
+        // trigger a non-blocking prefetch so newer server releases stage for
+        // the next start even during short sessions.
+        unawaited(client.prefetch().catchError((_) {}));
+      }
       return model;
     });
   }
@@ -339,8 +322,8 @@ class AppSdkRunner {
     void resetStallTimer() {
       stallTimer?.cancel();
       final timeout = lastProgressBytes > 0
-          ? _effectiveModelStallTimeout
-          : _effectiveModelConnectTimeout;
+          ? _modelStallTimeout
+          : _modelConnectTimeout;
       stallTimer = Timer(timeout, () {
         if (modelCompleter.isCompleted) return;
         timedOut = true;
@@ -354,7 +337,7 @@ class AppSdkRunner {
           _client = null;
         }
         unawaited(
-          _closeClientSafely(client, closeTimeout: _effectiveCloseTimeout),
+          _closeClientSafely(client, closeTimeout: _closeTimeout),
         );
       });
     }
@@ -363,16 +346,14 @@ class AppSdkRunner {
     unawaited(
       client
           .model(
-            onProgress: onDownloadProgress == null
-                ? null
-                : (done, total) {
-                    if (_disposed || _downloadCancelled || timedOut) return;
-                    if (done > lastProgressBytes) {
-                      lastProgressBytes = done;
-                      resetStallTimer();
-                    }
-                    onDownloadProgress(done, total);
-                  },
+            onProgress: (done, total) {
+              if (_disposed || _downloadCancelled || timedOut) return;
+              if (done > lastProgressBytes) {
+                lastProgressBytes = done;
+                resetStallTimer();
+              }
+              onDownloadProgress?.call(done, total);
+            },
           )
           .then(
             (m) {
@@ -383,7 +364,7 @@ class AppSdkRunner {
                 modelCompleter.complete(m);
               } else {
                 unawaited(
-                  m.close().timeout(_effectiveCloseTimeout).catchError((_) {}),
+                  m.close().timeout(_closeTimeout).catchError((_) {}),
                 );
               }
             },
@@ -630,7 +611,7 @@ class AppSdkRunner {
             return;
           }
           try {
-            await session.pushInt16(copy).timeout(_effectivePushTimeout);
+            await session.pushInt16(copy).timeout(_pushTimeout);
           } on TajweedError catch (e) {
             if (e.code == TajweedErrorCode.sessionClosed &&
                 identical(_session, session) &&
@@ -644,7 +625,7 @@ class AppSdkRunner {
                   pushEpoch == _cancelEpoch &&
                   !_endedWithError &&
                   !_disposed) {
-                await reopened.pushInt16(copy).timeout(_effectivePushTimeout);
+                await reopened.pushInt16(copy).timeout(_pushTimeout);
               }
             } else {
               rethrow;
@@ -658,7 +639,7 @@ class AppSdkRunner {
           _session = null;
           if (stalled != null) {
             unawaited(
-              stalled.cancel().timeout(_effectiveCloseTimeout).catchError((_) {}),
+              stalled.cancel().timeout(_closeTimeout).catchError((_) {}),
             );
           }
           rethrow;
@@ -746,6 +727,7 @@ class AppSdkRunner {
     final model = _model;
     _model = null;
     _decoder = null;
+    _calibrationProfile = null;
     _calibratedQalqalahTau = null;
     _activeTakeRecitedRange = null;
     final client = _client;
@@ -768,7 +750,7 @@ class AppSdkRunner {
         } catch (_) {}
       }
       if (closeClient && client != null) {
-        await _closeClientSafely(client, closeTimeout: _effectiveCloseTimeout);
+        await _closeClientSafely(client, closeTimeout: _closeTimeout);
       }
     });
 

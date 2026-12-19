@@ -40,8 +40,6 @@ class ModelDownloadProgress {
     this.totalBytes = 0,
   });
 
-  double get loadedMB => loadedBytes / (1024 * 1024);
-  double get totalMB => totalBytes / (1024 * 1024);
   int get percent =>
       progress != null ? (progress! * 100).clamp(0, 100).toInt() : 0;
 }
@@ -243,7 +241,6 @@ class AppState extends ChangeNotifier {
   // ── Language ───────────────────────────────────────────────────────────────
 
   late AppLanguage _lang;
-  AppLanguage get lang => _lang;
   bool get isArabic => _lang == AppLanguage.ar;
 
   // ── Mode ───────────────────────────────────────────────────────────────────
@@ -303,15 +300,6 @@ class AppState extends ChangeNotifier {
   final ValueNotifier<bool> tajweedColoringNotifier = ValueNotifier<bool>(
     false,
   );
-
-  void setTajweedColoring(bool val) async {
-    if (isTajweedColoring == val) return;
-    isTajweedColoring = val;
-    tajweedColoringNotifier.value = val;
-    notifyListeners();
-    final prefs = await _getPrefs();
-    await prefs.setBool('tajweedColoring', val);
-  }
 
   // ── Mushaf Layout ──────────────────────────────────────────────────────────
   final ValueNotifier<int> currentMushafPage = ValueNotifier<int>(1);
@@ -385,8 +373,8 @@ class AppState extends ChangeNotifier {
   }
 
   // ── Tracker Configuration ──────────────────────────────────────────────────
-  // Easy matching is the default for both Tajweed and Dictation modes.
-  TrackerConfig get trackerConfig => TrackerConfig.easy(
+  // General (normal) matching is the default for both Tajweed and Dictation modes.
+  TrackerConfig get trackerConfig => TrackerConfig.general(
     speed: currentMode == AppMode.tajweed
         ? RecitationSpeed.normal
         : RecitationSpeed.fast,
@@ -398,8 +386,6 @@ class AppState extends ChangeNotifier {
   /// Currently active modern banner (replaces old SnackBars and unifies feedback).
   AppBannerInfo? currentBanner;
   Timer? _bannerTimer;
-
-  bool get isBannerVisible => currentBanner != null;
 
   /// Set of banner IDs already seen by the user to provide adaptive display durations.
   final Set<String> _seenBannerIds = <String>{};
@@ -1207,11 +1193,5 @@ abstract final class QuranTypography {
       result = result.replaceAll(_easternDigits[i], '$i');
     }
     return result;
-  }
-
-  static String formatDigits(String input, {required bool isArabic}) {
-    if (input.isEmpty) return input;
-    final normalized = toWesternDigits(input);
-    return isArabic ? toArabicDigits(normalized) : normalized;
   }
 }

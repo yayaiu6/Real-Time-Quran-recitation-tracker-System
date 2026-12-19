@@ -54,7 +54,6 @@ class MushafProvider {
   Completer<void>? _loadingCompleter;
   String? _extractedPagesPath;
 
-  bool isSyncingSurah = false;
   final ValueNotifier<bool> isPageScrolling = ValueNotifier<bool>(false);
   bool get isReady => _isReady;
   QvpEngine get engine => _engine!;
@@ -473,32 +472,4 @@ class MushafProvider {
     }
     return mappedPage;
   }
-
-  MushafWordRef? getLastWordOnPage(int pageNumber) {
-    final page = _pageCache[pageNumber];
-    if (page != null && !page.isDisposed && page.words.isNotEmpty) {
-      final w = page.words.last;
-      return MushafWordRef(
-        surah: w.surah,
-        ayah: w.ayah,
-        wordIndex1: w.word,
-        wordIndex0: w.word - 1,
-        text: w.text,
-      );
-    }
-    final r = _atlas?.pageRange(pageNumber);
-    if (r != null) {
-      return MushafWordRef(
-        surah: r.last.$1,
-        ayah: r.last.$2,
-        wordIndex1: 1,
-        wordIndex0: 0,
-        text: '',
-      );
-    }
-    return null;
-  }
 }
-
-/// Backward compatibility alias
-typedef MushafRepository = MushafProvider;

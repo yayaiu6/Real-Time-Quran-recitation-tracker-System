@@ -141,15 +141,6 @@ class DockNoticeController {
     _pump();
   }
 
-  /// Dismisses the visible transient notice and drops any queued one.
-  void dismissTransient() {
-    if (_disposed || (_transient == null && _pending == null)) return;
-    _pending = null;
-    _dismissTimer?.cancel();
-    _transient = null;
-    _sync();
-  }
-
   /// Clears every notice and cancels all timers.
   void clear() {
     if (_disposed) return;

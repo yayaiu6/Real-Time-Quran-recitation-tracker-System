@@ -15,10 +15,6 @@ abstract final class PlatformCapabilities {
   static bool get isAndroid =>
       !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
 
-  /// Whether running on native Apple iOS.
-  static bool get isIOS =>
-      !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS;
-
   /// Whether running on any native desktop operating system (Windows, macOS, Linux).
   static bool get isDesktop =>
       !kIsWeb &&

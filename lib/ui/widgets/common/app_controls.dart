@@ -18,8 +18,6 @@ import '../../theme/motion.dart';
 abstract final class AppHaptics {
   static void select() => unawaited(HapticFeedback.selectionClick());
 
-  static void impact() => unawaited(HapticFeedback.lightImpact());
-
   static void confirm() => unawaited(HapticFeedback.mediumImpact());
 }
 

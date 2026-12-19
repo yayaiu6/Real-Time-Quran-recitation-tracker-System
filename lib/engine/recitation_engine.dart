@@ -23,8 +23,6 @@ abstract class RecitationEngine {
   Stream<Object> get onEngineError;
   VoiceSearchResult? get currentSearchResult;
 
-  bool get isPageAnchorArmed;
-
   /// Notifies while hands-free discovery waits for the reciter to recite
   /// enough of the visible page for the anchor to resolve.
   ValueListenable<bool> get pageAnchorArmedListenable;
