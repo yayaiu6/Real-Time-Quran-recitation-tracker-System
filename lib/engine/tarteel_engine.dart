@@ -327,10 +327,10 @@ class TarteelRecitationEngine extends RecitationEngine {
   }
 
   TajweedConfig _resolveTajweedConfig(TajweedConfig base) {
-    if (base.qalqalahTau != null || _calibratedQalqalahTau == null) {
-      return base;
-    }
-    return base.copyWith(qalqalahTau: _calibratedQalqalahTau);
+    if (base.qalqalahTau != null) return base;
+    return _calibratedQalqalahTau == null
+        ? base.copyWith(checkQalqalah: false)
+        : base.copyWith(qalqalahTau: _calibratedQalqalahTau);
   }
 
   void _setDebugLogs(bool enabled) {

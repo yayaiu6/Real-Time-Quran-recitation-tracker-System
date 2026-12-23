@@ -12,6 +12,7 @@ import 'package:flutter/material.dart';
 import 'package:quran_tarteel/quran_tarteel.dart'
     show
         MatchingPolicy,
+        ReanchorPolicy,
         RecitationSpeed,
         TajweedConfig,
         TajweedError,
@@ -393,6 +394,7 @@ class AppState extends ChangeNotifier {
       },
     ),
     enableAutoReanchor: true,
+    reanchor: const ReanchorPolicy(allowBackward: false),
     tajweed: _tajweedConfig,
     enableDebugLogs: kDebugMode,
   );
