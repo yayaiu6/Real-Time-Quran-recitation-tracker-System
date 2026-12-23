@@ -95,6 +95,10 @@ class AppAudioProcessor {
     _carryByte = bytes.length.isOdd ? bytes[bytes.length - 1] : null;
     if (even == 0) return null;
 
+    if (Endian.host == Endian.little && bytes.offsetInBytes.isEven) {
+      return Int16List.view(bytes.buffer, bytes.offsetInBytes, even ~/ 2);
+    }
+
     final data = ByteData.sublistView(bytes, 0, even);
     final samples = Int16List(even ~/ 2);
     for (var i = 0; i < samples.length; i++) {

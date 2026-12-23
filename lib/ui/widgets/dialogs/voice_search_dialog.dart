@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 import 'package:flutter/foundation.dart';
@@ -248,6 +249,7 @@ class _VoiceSearchDialogState extends State<VoiceSearchDialog>
       }
     });
     _syncPulse();
+    if (!_isCountdownPaused) _onSearchResultChanged();
     if (jumpNow) _autoNavigateToTopMatch();
     widget.onHoldChanged?.call(_isCountdownPaused);
   }
@@ -778,18 +780,12 @@ class _CandidateVerseText extends StatefulWidget {
   State<_CandidateVerseText> createState() => _CandidateVerseTextState();
 }
 
+typedef _BakeKey = (int, int, int, int, int, int, int, int);
 typedef _BakedPassage = ({
   ui.Picture picture,
   double width,
   double height,
-  double requestedWidth,
-  int surah,
-  int startAyah,
-  int endAyah,
-  int startWordIdx,
-  int endWordIdx,
-  Color baseInk,
-  Color greenInk,
+  _BakeKey key,
 });
 
 class _CandidateVerseTextState extends State<_CandidateVerseText> {
@@ -798,12 +794,23 @@ class _CandidateVerseTextState extends State<_CandidateVerseText> {
 
   _BakedPassage? _baked;
   int _loadGen = 0;
-  String? _loadingKey;
+  _BakeKey? _loadingKey;
+  _BakeKey? _pendingKey;
+  Timer? _retryTimer;
+
+  void _resetBakeState() {
+    _retryTimer?.cancel();
+    _retryTimer = null;
+    _pendingKey = null;
+    _baked?.picture.dispose();
+    _baked = null;
+    _loadingKey = null;
+    _loadGen++;
+  }
 
   @override
   void dispose() {
-    _baked?.picture.dispose();
-    _baked = null;
+    _resetBakeState();
     super.dispose();
   }
 
@@ -819,24 +826,25 @@ class _CandidateVerseTextState extends State<_CandidateVerseText> {
         a.endWordIdx != b.endWordIdx ||
         old.colors.text != widget.colors.text ||
         old.colors.green != widget.colors.green) {
-      _baked?.picture.dispose();
-      _baked = null;
-      _loadingKey = null;
-      _loadGen++;
+      _resetBakeState();
     }
   }
 
-  bool _matchesBaked(_BakedPassage b, double maxWidth, Color base, Color green) {
-    final m = widget.match;
-    return b.surah == m.surah &&
-        b.startAyah == m.startAyah &&
-        b.endAyah == m.endAyah &&
-        b.startWordIdx == m.startWordIdx &&
-        b.endWordIdx == m.endWordIdx &&
-        b.baseInk == base &&
-        b.greenInk == green &&
-        (b.requestedWidth - maxWidth).abs() <= 1.0;
-  }
+  static _BakeKey _bakeKey(
+    AyahSearchMatch m,
+    double maxWidth,
+    Color base,
+    Color green,
+  ) => (
+    m.surah,
+    m.startAyah,
+    m.endAyah,
+    m.startWordIdx,
+    m.endWordIdx,
+    maxWidth.round(),
+    base.toARGB32(),
+    green.toARGB32(),
+  );
 
   static List<int> _pageNumbersFor(AyahSearchMatch m) {
     final mushaf = MushafProvider.instance;
@@ -857,22 +865,32 @@ class _CandidateVerseTextState extends State<_CandidateVerseText> {
     return nextAyahPage == null || nextAyahPage > page.page;
   }
 
-  static List<QvpPage>? _tryCachedPages(AyahSearchMatch m) {
-    final mushaf = MushafProvider.instance;
-    if (!mushaf.isReady) return null;
-    final initial = _pageNumbersFor(m);
-    if (initial.isEmpty) return null;
+  void _scheduleLoad(_BakeKey key, double maxWidth) {
+    if (_loadingKey == key || _pendingKey == key) return;
+    _pendingKey = key;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || _pendingKey != key) return;
+      _pendingKey = null;
+      final c = widget.colors;
+      unawaited(
+        _loadAndBake(
+          widget.match,
+          maxWidth,
+          c.text.withValues(alpha: 0.85),
+          c.green,
+          key,
+        ),
+      );
+    });
+  }
 
-    final pages = <QvpPage>[];
-    int p = initial.first;
-    while (p <= 604) {
-      final page = mushaf.getCachedPage(p);
-      if (page == null || page.isDisposed) return null;
-      pages.add(page);
-      if (p >= initial.last && !_needsNextPage(page, m)) break;
-      p++;
-    }
-    return pages;
+  void _scheduleRetry(int gen, _BakeKey key) {
+    if (!mounted || gen != _loadGen) return;
+    if (_loadingKey == key) _loadingKey = null;
+    _retryTimer?.cancel();
+    _retryTimer = Timer(const Duration(seconds: 2), () {
+      if (mounted && gen == _loadGen) setState(() {});
+    });
   }
 
   Future<void> _loadAndBake(
@@ -880,44 +898,61 @@ class _CandidateVerseTextState extends State<_CandidateVerseText> {
     double maxWidth,
     Color baseInk,
     Color greenInk,
-    String reqKey,
+    _BakeKey key,
   ) async {
-    if (_loadingKey == reqKey) return;
-    _loadingKey = reqKey;
+    if (_loadingKey == key) return;
+    _loadingKey = key;
     final int gen = ++_loadGen;
-
-    final mushaf = MushafProvider.instance;
-    if (!mushaf.isReady) await mushaf.loadData();
-    if (!mounted || gen != _loadGen) return;
-
-    final initial = _pageNumbersFor(m);
-    if (initial.isEmpty) return;
-
-    final pages = <QvpPage>[];
-    int p = initial.first;
-    while (p <= 604) {
-      final cached = mushaf.getCachedPage(p);
-      final page = (cached != null && !cached.isDisposed)
-          ? cached
-          : await mushaf.getPage(p);
+    try {
+      final mushaf = MushafProvider.instance;
+      if (!mushaf.isReady) await mushaf.loadData();
       if (!mounted || gen != _loadGen) return;
-      if (page == null || page.isDisposed) break;
-      pages.add(page);
-      if (p >= initial.last && !_needsNextPage(page, m)) break;
-      p++;
-    }
-    if (!mounted || gen != _loadGen || pages.isEmpty) return;
 
-    final baked = _bakePassage(pages, m, maxWidth, baseInk, greenInk);
-    if (!mounted || gen != _loadGen) {
-      baked?.picture.dispose();
-      return;
+      final initial = _pageNumbersFor(m);
+      if (initial.isEmpty) {
+        _scheduleRetry(gen, key);
+        return;
+      }
+
+      final pages = <QvpPage>[];
+      var failed = false;
+      for (int p = initial.first; p <= 604; p++) {
+        final cached = mushaf.getCachedPage(p);
+        final page = (cached != null && !cached.isDisposed)
+            ? cached
+            : await mushaf.getPage(p);
+        if (!mounted || gen != _loadGen) return;
+        if (page == null || page.isDisposed) {
+          failed = true;
+          break;
+        }
+        pages.add(page);
+        if (p >= initial.last && !_needsNextPage(page, m)) break;
+      }
+      if (failed) {
+        _scheduleRetry(gen, key);
+        return;
+      }
+      final baked = pages.isEmpty
+          ? null
+          : _bakePassage(pages, m, maxWidth, baseInk, greenInk);
+      if (!mounted || gen != _loadGen) {
+        baked?.picture.dispose();
+        return;
+      }
+      if (baked == null) {
+        _scheduleRetry(gen, key);
+        return;
+      }
+      setState(() {
+        _baked?.picture.dispose();
+        _baked = baked;
+        _loadingKey = null;
+      });
+    } catch (e) {
+      debugPrint('Voice search passage bake failed: $e');
+      _scheduleRetry(gen, key);
     }
-    setState(() {
-      _baked?.picture.dispose();
-      _baked = baked;
-      _loadingKey = null;
-    });
   }
 
   static bool _isMatchedWord(int surah, int ayah, int word1, AyahSearchMatch m) {
@@ -1063,14 +1098,7 @@ class _CandidateVerseTextState extends State<_CandidateVerseText> {
         picture: recorder.endRecording(),
         width: layout.width,
         height: sliceHeight,
-        requestedWidth: maxWidth,
-        surah: m.surah,
-        startAyah: m.startAyah,
-        endAyah: m.endAyah,
-        startWordIdx: m.startWordIdx,
-        endWordIdx: m.endWordIdx,
-        baseInk: baseInk,
-        greenInk: greenInk,
+        key: _bakeKey(m, maxWidth, baseInk, greenInk),
       );
     } finally {
       passage.dispose();
@@ -1088,37 +1116,9 @@ class _CandidateVerseTextState extends State<_CandidateVerseText> {
         final double maxWidth = constraints.maxWidth.isFinite
             ? constraints.maxWidth
             : 280.0;
-        var baked = _baked;
-        if (baked == null ||
-            !_matchesBaked(baked, maxWidth, baseInk, greenInk)) {
-          final cachedPages = _tryCachedPages(widget.match);
-          if (cachedPages != null) {
-            final fresh = _bakePassage(
-              cachedPages,
-              widget.match,
-              maxWidth,
-              baseInk,
-              greenInk,
-            );
-            if (fresh != null) {
-              _baked?.picture.dispose();
-              _baked = fresh;
-              _loadingKey = null;
-              baked = fresh;
-            }
-          }
-          if (baked == null ||
-              !_matchesBaked(baked, maxWidth, baseInk, greenInk)) {
-            final m = widget.match;
-            final String reqKey =
-                '${m.surah}:${m.startAyah}:${m.endAyah}:${m.startWordIdx}:${m.endWordIdx}:${maxWidth.round()}:${baseInk.toARGB32()}:${greenInk.toARGB32()}';
-            WidgetsBinding.instance.addPostFrameCallback((_) {
-              if (mounted) {
-                _loadAndBake(m, maxWidth, baseInk, greenInk, reqKey);
-              }
-            });
-          }
-        }
+        final key = _bakeKey(widget.match, maxWidth, baseInk, greenInk);
+        final baked = _baked;
+        if (baked?.key != key) _scheduleLoad(key, maxWidth);
 
         if (baked == null) {
           return const SizedBox(height: _lineHeightPx * 1.8);

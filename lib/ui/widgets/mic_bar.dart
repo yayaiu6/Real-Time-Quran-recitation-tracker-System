@@ -128,6 +128,7 @@ class _BottomActionBarState extends State<BottomActionBar>
   late final AnimationController _pulse;
 
   bool _isCurrentRoute = true;
+  bool _reduceMotion = false;
   Animation<double>? _secondaryAnimation;
 
   @override
@@ -140,7 +141,6 @@ class _BottomActionBarState extends State<BottomActionBar>
     AppModalRouteObserver.instance.activeModalsNotifier.addListener(
       _onModalStateChanged,
     );
-    if (widget.isRecording) _syncAnimationState();
   }
 
   @override
@@ -148,6 +148,7 @@ class _BottomActionBarState extends State<BottomActionBar>
     super.didChangeDependencies();
     final route = ModalRoute.of(context);
     _isCurrentRoute = route?.isCurrent ?? true;
+    _reduceMotion = AppMotion.reduceMotion(context);
 
     final newSecondary = route?.secondaryAnimation;
     if (newSecondary != _secondaryAnimation) {
@@ -180,7 +181,8 @@ class _BottomActionBarState extends State<BottomActionBar>
   }
 
   void _syncAnimationState() {
-    final bool shouldRun = widget.isRecording && !_isCovered;
+    final bool shouldRun =
+        widget.isRecording && !_isCovered && !_reduceMotion;
     if (shouldRun) {
       if (!_pulse.isAnimating) _pulse.repeat();
     } else if (_pulse.isAnimating) {

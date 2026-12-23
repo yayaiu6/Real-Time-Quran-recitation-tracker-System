@@ -11,6 +11,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:quran_tarteel/quran_tarteel.dart'
     show
+        MatchingPolicy,
         RecitationSpeed,
         TajweedConfig,
         TajweedError,
@@ -269,8 +270,10 @@ class AppState extends ChangeNotifier {
         hasClickedTajweedNotifier.value = true;
       }
       notifyListeners();
-      final prefs = await _getPrefs();
-      await prefs.setInt('tajweed_click_count', tajweedClickCount);
+      try {
+        final prefs = await _getPrefs();
+        await prefs.setInt('tajweed_click_count', tajweedClickCount);
+      } catch (_) {}
     }
   }
 
@@ -291,8 +294,10 @@ class AppState extends ChangeNotifier {
     isBlurMode = !isBlurMode;
     blurModeNotifier.value = isBlurMode;
     notifyListeners();
-    final prefs = await _getPrefs();
-    await prefs.setBool('blurMode', isBlurMode);
+    try {
+      final prefs = await _getPrefs();
+      await prefs.setBool('blurMode', isBlurMode);
+    } catch (_) {}
   }
 
   // ── Tajweed Static Color Mode ──────────────────────────────────────────────
@@ -374,10 +379,19 @@ class AppState extends ChangeNotifier {
 
   // ── Tracker Configuration ──────────────────────────────────────────────────
   // General (normal) matching is the default for both Tajweed and Dictation modes.
+  // Local lookback is enabled for 8 words, targeting only skipped words and
+  // Tajweed warnings, so a re-read mistake re-opens exactly those words.
   TrackerConfig get trackerConfig => TrackerConfig.general(
     speed: currentMode == AppMode.tajweed
         ? RecitationSpeed.normal
         : RecitationSpeed.fast,
+    policy: const MatchingPolicy(
+      maxLookbackWords: 8,
+      lookbackTargetVerdicts: {
+        WordEvaluationVerdict.skipped,
+        WordEvaluationVerdict.tajweedWarning,
+      },
+    ),
     enableAutoReanchor: true,
     tajweed: _tajweedConfig,
     enableDebugLogs: kDebugMode,

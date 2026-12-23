@@ -6,7 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:quran_tarteel/quran_tarteel.dart'
-    show QuranCoordinate, WordEvaluationVerdict;
+    show WordEvaluationVerdict;
 import 'package:qvp_flutter/qvp_flutter.dart';
 import '../core/app_state.dart';
 import '../core/highlighting_controller.dart';
@@ -48,6 +48,7 @@ class _MushafViewState extends State<MushafView> {
   int _currentPage = 1;
   QvpPage? _currentPageObject;
   bool _isLoading = true;
+  Timer? _pageLoadRetry;
   final FocusNode _focusNode = FocusNode();
   int? _lastProgressRev;
   int? _lastHandledAyah;
@@ -229,6 +230,7 @@ class _MushafViewState extends State<MushafView> {
 
   @override
   void dispose() {
+    _pageLoadRetry?.cancel();
     _clearPageVisuals(_currentPageObject);
     _pageController.dispose();
     _underlayRepaintTrigger.dispose();
@@ -417,6 +419,8 @@ class _MushafViewState extends State<MushafView> {
     QvpPage? oldPage,
     bool notify = true,
   }) async {
+    _pageLoadRetry?.cancel();
+    _pageLoadRetry = null;
     final bool alreadyLoaded =
         MushafProvider.instance.getCachedPage(pageNumber) != null;
     var page = MushafProvider.instance.getCachedPage(pageNumber);
@@ -430,12 +434,23 @@ class _MushafViewState extends State<MushafView> {
     _syncVisuals();
     _notifyUnderlayIfRelevant();
 
+    if (page == null || page.isDisposed) {
+      _pageLoadRetry = Timer(const Duration(seconds: 2), () {
+        if (mounted &&
+            _currentPage == pageNumber &&
+            (_currentPageObject == null || _currentPageObject!.isDisposed)) {
+          _loadCurrentPage(pageNumber);
+        }
+      });
+    }
+
     if (notify && mounted && !alreadyLoaded) {
       setState(() {});
     }
   }
 
   void _clearPageVisuals(QvpPage? page) {
+    _lastVisualState = null;
     if (page == null || page.isDisposed) return;
     if (_hasMasks) {
       page.unmask();
@@ -449,6 +464,7 @@ class _MushafViewState extends State<MushafView> {
 
   // Visual synchronization & recitation highlights
   bool _needsSyncAfterModal = false;
+  (QvpPage, int, bool, bool)? _lastVisualState;
 
   void _onVisualSettingsChanged() {
     _syncVisuals();
@@ -472,6 +488,14 @@ class _MushafViewState extends State<MushafView> {
     );
     final bool needsTajweedTooltip =
         !app.hasClickedTajweedWord && app.currentMode == AppMode.tajweed;
+    final state = (
+      page,
+      ctrl.verdictRevision.value,
+      isBlurEffective,
+      needsTajweedTooltip,
+    );
+    if (state == _lastVisualState) return;
+    _lastVisualState = state;
 
     if (!isBlurEffective &&
         !needsTajweedTooltip &&
@@ -483,7 +507,7 @@ class _MushafViewState extends State<MushafView> {
     final int wordCount = page.words.length;
     final List<int> yellowWords = [];
     final List<int> hiddenWords = [];
-    final Set<int> seenAyahsWithYellow = {};
+    final Set<(int, int)> seenAyahsWithYellow = {};
 
     for (int i = 0; i < wordCount; i++) {
       final w = page.words[i];
@@ -491,7 +515,7 @@ class _MushafViewState extends State<MushafView> {
 
       if (needsTajweedTooltip &&
           verdict == WordEvaluationVerdict.tajweedWarning) {
-        final ayahKey = QuranCoordinate.packAyahKey(w.surah, w.ayah);
+        final ayahKey = (w.surah, w.ayah);
         if (seenAyahsWithYellow.add(ayahKey)) {
           yellowWords.add(i);
         }
@@ -820,8 +844,9 @@ class _MushafPageItem extends StatefulWidget {
 class _MushafPageItemState extends State<_MushafPageItem>
     with AutomaticKeepAliveClientMixin {
   QvpPage? _page;
-  bool _isLoading = false;
   bool _showedPlaceholder = false;
+  int _loadGen = 0;
+  Timer? _retryTimer;
   late final QvpViewController _pageViewCtrl = QvpViewController();
   late Listenable _underlayListenable;
   late Listenable _overlayListenable;
@@ -860,6 +885,7 @@ class _MushafPageItemState extends State<_MushafPageItem>
 
   @override
   void dispose() {
+    _retryTimer?.cancel();
     AppState.instance.currentMushafPage.removeListener(_onPageWindowChanged);
     _pageViewCtrl.dispose();
     super.dispose();
@@ -886,24 +912,34 @@ class _MushafPageItemState extends State<_MushafPageItem>
   }
 
   void _resolvePage() {
-    final cached = MushafProvider.instance.getCachedPage(widget.pageNum);
+    _retryTimer?.cancel();
+    final int requested = widget.pageNum;
+    final cached = MushafProvider.instance.getCachedPage(requested);
     if (cached != null && !cached.isDisposed) {
+      _loadGen++;
       _page = cached;
-      _isLoading = false;
       return;
     }
-
-    _isLoading = true;
     _page = null;
-    MushafProvider.instance.getPage(widget.pageNum).then((p) {
-      if (!mounted) return;
-      if (p != null && !p.isDisposed) {
-        setState(() {
-          _page = p;
-          _isLoading = false;
+    final int gen = ++_loadGen;
+    unawaited(
+      MushafProvider.instance.getPage(requested).then<void>((p) {
+        if (!mounted || gen != _loadGen) return;
+        if (p != null && !p.isDisposed) {
+          setState(() => _page = p);
+          return;
+        }
+        _retryTimer = Timer(const Duration(seconds: 2), () {
+          if (!mounted || gen != _loadGen) return;
+          final cached = MushafProvider.instance.getCachedPage(requested);
+          if (cached != null && !cached.isDisposed) {
+            setState(() => _page = cached);
+            return;
+          }
+          _resolvePage();
         });
-      }
-    });
+      }),
+    );
   }
 
   @override
@@ -912,18 +948,11 @@ class _MushafPageItemState extends State<_MushafPageItem>
     var page = _page;
     if (page == null || page.isDisposed) {
       final cached = MushafProvider.instance.getCachedPage(widget.pageNum);
-      if (cached != null && !cached.isDisposed) {
-        page = cached;
-        _page = cached;
-        _isLoading = false;
-      }
+      if (cached != null && !cached.isDisposed) page = _page = cached;
     }
 
     final c = AppState.instance.colors;
     if (page == null || page.isDisposed) {
-      if (!_isLoading) {
-        _resolvePage();
-      }
       _showedPlaceholder = true;
       return const MushafPageLoading();
     }
@@ -990,6 +1019,24 @@ class _MushafPageItemState extends State<_MushafPageItem>
   }
 }
 
+({double scale, double offsetX, double offsetY}) _resolveMushafTransform(
+  QvpPage page,
+  QvpViewController viewCtrl,
+) {
+  final bool hasCustomOffset =
+      viewCtrl.offsetX != 0 || viewCtrl.offsetY != 0;
+  final double scale = viewCtrl.scale != 1.0 || hasCustomOffset
+      ? viewCtrl.scale
+      : (page.currentLayout?.fitScale ?? 1.0);
+  final double offsetX = hasCustomOffset
+      ? viewCtrl.offsetX
+      : (page.currentLayout?.fitX.roundToDouble() ?? 0.0);
+  final double offsetY = hasCustomOffset
+      ? viewCtrl.offsetY
+      : (page.currentLayout?.fitY.roundToDouble() ?? 0.0);
+  return (scale: scale, offsetX: offsetX, offsetY: offsetY);
+}
+
 class _MushafUnderlayPainter extends CustomPainter {
   final QvpPage page;
   final QvpViewController viewCtrl;
@@ -1009,21 +1056,11 @@ class _MushafUnderlayPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     if (page.isDisposed) return;
-    final scale =
-        viewCtrl.scale != 1.0 ||
-            (viewCtrl.offsetX != 0 || viewCtrl.offsetY != 0)
-        ? viewCtrl.scale
-        : (page.currentLayout?.fitScale ?? 1.0);
-    final offsetX = (viewCtrl.offsetX != 0 || viewCtrl.offsetY != 0)
-        ? viewCtrl.offsetX
-        : (page.currentLayout?.fitX.roundToDouble() ?? 0.0);
-    final offsetY = (viewCtrl.offsetX != 0 || viewCtrl.offsetY != 0)
-        ? viewCtrl.offsetY
-        : (page.currentLayout?.fitY.roundToDouble() ?? 0.0);
+    final transform = _resolveMushafTransform(page, viewCtrl);
 
     canvas.save();
-    canvas.translate(offsetX, offsetY);
-    canvas.scale(scale);
+    canvas.translate(transform.offsetX, transform.offsetY);
+    canvas.scale(transform.scale);
     try {
       final app = AppState.instance;
       MushafOverlays.paintSurahHeaders(
@@ -1069,21 +1106,11 @@ class _MushafOverlayPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     if (page.isDisposed) return;
-    final scale =
-        viewCtrl.scale != 1.0 ||
-            (viewCtrl.offsetX != 0 || viewCtrl.offsetY != 0)
-        ? viewCtrl.scale
-        : (page.currentLayout?.fitScale ?? 1.0);
-    final offsetX = (viewCtrl.offsetX != 0 || viewCtrl.offsetY != 0)
-        ? viewCtrl.offsetX
-        : (page.currentLayout?.fitX.roundToDouble() ?? 0.0);
-    final offsetY = (viewCtrl.offsetX != 0 || viewCtrl.offsetY != 0)
-        ? viewCtrl.offsetY
-        : (page.currentLayout?.fitY.roundToDouble() ?? 0.0);
+    final transform = _resolveMushafTransform(page, viewCtrl);
 
     canvas.save();
-    canvas.translate(offsetX, offsetY);
-    canvas.scale(scale);
+    canvas.translate(transform.offsetX, transform.offsetY);
+    canvas.scale(transform.scale);
     try {
       final app = AppState.instance;
       final c = app.colors;

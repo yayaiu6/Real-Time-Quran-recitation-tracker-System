@@ -132,22 +132,26 @@ class MushafProvider {
           : 1.0;
 
       // Warm forward (+1) and backward (-1) neighbors concurrently in background
-      await Future.wait([
-        _prepareNeighborPage(
-          pageNumber + 1,
-          pageNumber,
-          targetSize,
-          currentInkColor,
-          dpr,
-        ),
-        _prepareNeighborPage(
-          pageNumber - 1,
-          pageNumber,
-          targetSize,
-          currentInkColor,
-          dpr,
-        ),
-      ]);
+      try {
+        await Future.wait([
+          _prepareNeighborPage(
+            pageNumber + 1,
+            pageNumber,
+            targetSize,
+            currentInkColor,
+            dpr,
+          ),
+          _prepareNeighborPage(
+            pageNumber - 1,
+            pageNumber,
+            targetSize,
+            currentInkColor,
+            dpr,
+          ),
+        ]);
+      } catch (e) {
+        debugPrint('Error preparing neighbor pages: $e');
+      }
     });
   }
 

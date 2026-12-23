@@ -300,8 +300,7 @@ class _OrchestratorState extends State<_Orchestrator> {
   late final DockNoticeController _dockNotices;
   StreamSubscription<bool>? _voiceSearchLoadingSub;
   StreamSubscription<VoiceSearchResult?>? _voiceSearchResultSub;
-  StreamSubscription<WordMatchedEvent>? _wordEvalSub;
-  StreamSubscription<AutoReanchorEvent>? _reanchorSub;
+  StreamSubscription<RecitationEvent>? _recitationSub;
   StreamSubscription<PageAnchorEvent>? _pageAnchorSub;
   StreamSubscription<Object>? _engineErrorSub;
 
@@ -326,7 +325,17 @@ class _OrchestratorState extends State<_Orchestrator> {
   bool _isVoiceSearchPaused = false;
   bool _voiceSearchCancelRequested = false;
   String _voiceSearchAsrText = '';
+  bool _voiceSearchEvalInFlight = false;
+  String? _pendingVoiceSearchText;
+  bool _pendingVoiceSearchFinal = false;
+  int _voiceSearchSession = 0;
   StreamSubscription? _transcriptionSub;
+
+  void _resetVoiceSearchEval() {
+    _voiceSearchSession++;
+    _pendingVoiceSearchText = null;
+    _pendingVoiceSearchFinal = false;
+  }
 
   @override
   void initState() {
@@ -368,8 +377,7 @@ class _OrchestratorState extends State<_Orchestrator> {
     _voiceSearchResultSub = _engine.onSearchResult.listen((res) {
       _voiceSearchResultNotifier.value = res;
     });
-    _wordEvalSub = _engine.onWordEvaluated.listen(_onAsrWordEvaluated);
-    _reanchorSub = _engine.onAutoReanchored.listen(_onAsrAutoReanchored);
+    _recitationSub = _engine.onRecitationEvent.listen(_onRecitationEvent);
     _pageAnchorSub = _engine.onPageAnchored.listen(_onPageAnchored);
     _engine.pageAnchorArmedListenable.addListener(_onPageAnchorArmedChanged);
     AppState.instance.tajweedConfigNotifier.addListener(
@@ -379,25 +387,11 @@ class _OrchestratorState extends State<_Orchestrator> {
 
     // Global subscription for Voice Search text and Endpoint auto-stopping
     _transcriptionSub = _engine.onTranscript.listen((res) {
-      if (_isVoiceSearching && !_isVoiceSearchPaused && mounted) {
-        _voiceSearchAsrText = res.text;
-
-        // REAL-TIME SEARCH EVALUATION
-        _engine.processRealtimeSearch(res.text).then((target) {
-          if (target != null) {
-            _stopVoiceSearch(precalculatedTarget: target);
-          } else if (res.isFinal && _isVoiceSearching) {
-            final current = _engine.currentSearchResult;
-            if (current == null || !current.hasCandidates) {
-              _log(
-                'VoiceSearch',
-                'Auto-stopping on VAD endpoint (no matches found)',
-              );
-              _stopVoiceSearch();
-            }
-          }
-        });
-      }
+      if (!mounted || !_isVoiceSearching || _isVoiceSearchPaused) return;
+      _voiceSearchAsrText = res.text;
+      _pendingVoiceSearchText = res.text;
+      _pendingVoiceSearchFinal = _pendingVoiceSearchFinal || res.isFinal;
+      if (!_voiceSearchEvalInFlight) unawaited(_drainVoiceSearchEval());
     });
 
     _init();
@@ -473,25 +467,74 @@ class _OrchestratorState extends State<_Orchestrator> {
     );
   }
 
-  void _onAsrWordEvaluated(WordMatchedEvent e) {
-    if (!mounted || _ctrl == null || e.surah <= 0 || e.ayah <= 0) return;
+  void _onRecitationEvent(RecitationEvent e) {
+    switch (e) {
+      case WordPlacementEvent():
+        _onAsrWordPlaced(e);
+      case WordVerdictEvent():
+        _onAsrWordVerdict(e);
+      case AutoReanchorEvent():
+        _onAsrAutoReanchored(e);
+      case AyahCompletedEvent() || TrackCompletedEvent():
+        // Completion already drives the cursor via placement events.
+        break;
+    }
+  }
+
+  void _onAsrWordPlaced(WordPlacementEvent e) {
+    if (!mounted || _ctrl == null) return;
+    final key = _engine.wordKeyOf(e.wordIndex, trackId: e.trackId);
+    if (key == null) return;
+    final int surah = key.surah;
+    final int ayah = key.ayah;
+    final int wordInAyah = key.word - 1;
 
     final int wordCount = _repo.isLoaded
-        ? _repo.getAyahWordCount(e.surah, e.ayah)
+        ? _repo.getVerse(surah, ayah).wordCount
         : 0;
-    final bool ayahCompleted = wordCount > 0 && e.wordInAyah >= wordCount - 1;
-    final bool isLastInSurah = QuranMetadata.isLastAyahInSurah(e.surah, e.ayah);
+    final bool ayahCompleted = wordCount > 0 && wordInAyah >= wordCount - 1;
+    final bool isLastInSurah = QuranMetadata.isLastAyahInSurah(surah, ayah);
     final (int, int)? nextAyah = ayahCompleted && !isLastInSurah
-        ? QuranMetadata.getNextAyah(e.surah, e.ayah)
+        ? QuranMetadata.getNextAyah(surah, ayah)
         : null;
 
     final int prevSurah = _ctrl!.targetSurah;
     final int? prevAyah = _ctrl!.activeAyah.value;
 
-    _ctrl!.applyWordEvaluated(
-      e,
+    _ctrl!.applyWordPlaced(
+      surah: surah,
+      ayah: ayah,
+      wordInAyah: wordInAyah,
       ayahWordCount: wordCount,
       nextAyah: nextAyah,
+    );
+
+    final (int curSurah, int? curAyah) = _ctrl!.recitationCoordinate;
+    if (curAyah != null && (curSurah != prevSurah || curAyah != prevAyah)) {
+      AppState.instance.saveLastPosition(curSurah, curAyah);
+    }
+
+    if (ayahCompleted &&
+        _isRecording &&
+        isLastInSurah &&
+        surah < QuranMetadata.maxSurah &&
+        _lastAdvancedSurah != surah) {
+      _lastAdvancedSurah = surah;
+      _advanceToNextSurah(surah + 1);
+    }
+  }
+
+  void _onAsrWordVerdict(WordVerdictEvent e) {
+    if (!mounted || _ctrl == null) return;
+    final key = _engine.wordKeyOf(e.wordIndex, trackId: e.trackId);
+    if (key == null) return;
+
+    _ctrl!.applyWordVerdict(
+      surah: key.surah,
+      ayah: key.ayah,
+      wordInAyah: key.word - 1,
+      verdict: e.verdict,
+      errors: e.tajweedErrors,
     );
 
     // The dock reflects the strongest signal of this word. The controller
@@ -505,25 +548,17 @@ class _OrchestratorState extends State<_Orchestrator> {
     if (notice != null && _recordingSessionActive) {
       _dockNotices.showTransient(notice);
     }
-
-    final (int curSurah, int? curAyah) = _ctrl!.recitationCoordinate;
-    if (curAyah != null && (curSurah != prevSurah || curAyah != prevAyah)) {
-      AppState.instance.saveLastPosition(curSurah, curAyah);
-    }
-
-    if (ayahCompleted &&
-        _isRecording &&
-        isLastInSurah &&
-        e.surah < QuranMetadata.maxSurah &&
-        _lastAdvancedSurah != e.surah) {
-      _lastAdvancedSurah = e.surah;
-      _advanceToNextSurah(e.surah + 1);
-    }
   }
 
   void _onAsrAutoReanchored(AutoReanchorEvent e) {
-    if (!mounted || _ctrl == null || e.surah <= 0 || e.ayah <= 0) return;
-    _ctrl!.applyAutoReanchored(e);
+    if (!mounted || _ctrl == null) return;
+    final key = _engine.wordKeyOf(e.newWordIndex, trackId: e.trackId);
+    if (key == null) return;
+    _ctrl!.applyAutoReanchored(
+      surah: key.surah,
+      ayah: key.ayah,
+      wordInAyah: key.word - 1,
+    );
   }
 
   /// Plays the mistake cue whenever a red or yellow notice actually takes the
@@ -684,8 +719,7 @@ class _OrchestratorState extends State<_Orchestrator> {
     );
     _voiceSearchLoadingSub?.cancel();
     _voiceSearchResultSub?.cancel();
-    _wordEvalSub?.cancel();
-    _reanchorSub?.cancel();
+    _recitationSub?.cancel();
     _pageAnchorSub?.cancel();
     _engineErrorSub?.cancel();
     _voiceSearchLoadingNotifier.dispose();
@@ -719,7 +753,9 @@ class _OrchestratorState extends State<_Orchestrator> {
       };
       final Future<void> syncFuture = _syncEngineWithController(
         surah: initialSurah,
-      );
+      ).catchError((Object e, StackTrace st) {
+        _log('INIT', '❌ Engine sync failed: $e\n$st');
+      });
       if (kDebugMode && _quranLabSample) {
         unawaited(
           syncFuture.whenComplete(() async {
@@ -734,10 +770,6 @@ class _OrchestratorState extends State<_Orchestrator> {
       }
 
       if (mounted) setState(() => _isInit = false);
-
-      WidgetsBinding.instance.addPostFrameCallback((_) async {
-        if (!mounted) return;
-      });
     } catch (e) {
       _log('INIT', '❌ Error: $e');
       if (mounted) setState(() => _initStatus = 'Error: $e');
@@ -882,6 +914,8 @@ class _OrchestratorState extends State<_Orchestrator> {
     _recordingSessionActive = false;
     unawaited(_audio.stop().catchError((_) {}));
     if (wasVoiceSearching) {
+      _voiceSearchCancelRequested = true;
+      _resetVoiceSearchEval();
       _engine.clearSearch();
     }
     if (mounted && (_isRecording || _isVoiceSearching)) {
@@ -1044,6 +1078,49 @@ class _OrchestratorState extends State<_Orchestrator> {
     }
   }
 
+  /// Serializes realtime voice-search evaluation so results can never arrive
+  /// out of order or act on a cancelled/newer search session.
+  Future<void> _drainVoiceSearchEval() async {
+    final String? text = _pendingVoiceSearchText;
+    if (text == null) return;
+    _voiceSearchEvalInFlight = true;
+    final int session = _voiceSearchSession;
+    final bool isFinal = _pendingVoiceSearchFinal;
+    _pendingVoiceSearchText = null;
+    _pendingVoiceSearchFinal = false;
+    try {
+      final target = await _engine.processRealtimeSearch(text);
+      if (!mounted ||
+          session != _voiceSearchSession ||
+          !_isVoiceSearching ||
+          _isVoiceSearchPaused) {
+        return;
+      }
+      if (target != null) {
+        await _stopVoiceSearch(precalculatedTarget: target);
+      } else if (isFinal && _pendingVoiceSearchText == null) {
+        final current = _engine.currentSearchResult;
+        if (current == null || current.candidates.isEmpty) {
+          _log(
+            'VoiceSearch',
+            'Auto-stopping on VAD endpoint (no matches found)',
+          );
+          await _stopVoiceSearch();
+        }
+      }
+    } catch (e) {
+      _log('VOICE_SEARCH', '❌ Realtime search error: $e');
+    } finally {
+      _voiceSearchEvalInFlight = false;
+      if (mounted &&
+          _isVoiceSearching &&
+          !_isVoiceSearchPaused &&
+          _pendingVoiceSearchText != null) {
+        unawaited(_drainVoiceSearchEval());
+      }
+    }
+  }
+
   /// Toggles global voice search across the Quran
   Future<void> _toggleVoiceSearch() async {
     if (_isToggling && !_isVoiceSearching) return;
@@ -1062,6 +1139,7 @@ class _OrchestratorState extends State<_Orchestrator> {
     if (_isVoiceSearching || _isToggling) return;
     _isToggling = true;
     _voiceSearchCancelRequested = false;
+    _resetVoiceSearchEval();
 
     try {
       if (!await _ensureMicPermission(PermissionReason.voiceSearch)) {
@@ -1133,8 +1211,9 @@ class _OrchestratorState extends State<_Orchestrator> {
     ({int surah, int ayah})? precalculatedTarget,
   }) async {
     if (!_isVoiceSearching) return;
+    _resetVoiceSearchEval();
+    _voiceSearchCancelRequested = true;
     if (_isToggling) {
-      _voiceSearchCancelRequested = true;
       _isVoiceSearchPaused = false;
       if (mounted) {
         setState(() {
@@ -1159,6 +1238,7 @@ class _OrchestratorState extends State<_Orchestrator> {
       ({int surah, int ayah})? target = precalculatedTarget;
       target ??= await _engine.stopSearch(_voiceSearchAsrText);
       _engine.clearSearch();
+      if (!mounted) return;
       if (target != null && _ctrl != null) {
         _ctrl!.selectCoordinate(target.surah, target.ayah);
         MushafProvider.instance.syncPositionAndPage(target.surah, target.ayah);
@@ -1184,6 +1264,9 @@ class _OrchestratorState extends State<_Orchestrator> {
     if (!isPaused) {
       _engine.resetBuffer();
       _audio.clearBuffer();
+      if (_isVoiceSearching && !_voiceSearchEvalInFlight) {
+        unawaited(_drainVoiceSearchEval());
+      }
     }
   }
 

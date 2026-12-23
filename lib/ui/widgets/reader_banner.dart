@@ -60,9 +60,10 @@ class _ReaderBannerState extends State<ReaderBanner> {
       _renderedBanner = incoming;
       if (initial) {
         _isVisible = true;
-      } else {
-        // Trigger enter slide/fade smoothly even when mounted from null.
-        _isVisible = false;
+      } else if (!_isVisible) {
+        // Trigger enter slide/fade smoothly even when mounted from null or
+        // while the previous banner is still sliding out. Replacing an already
+        // visible banner keeps it visible and swaps its content in place.
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (mounted && widget.activeBanner != null) {
             setState(() => _isVisible = true);

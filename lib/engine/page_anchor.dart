@@ -98,6 +98,7 @@ class PageAnchorCoordinator {
   final ValueNotifier<bool> _armedNotifier = ValueNotifier<bool>(false);
   int _generation = 0;
   bool _disposed = false;
+  String? _basmalahPhonemes;
 
   PageAnchorCoordinator({
     required this.repository,
@@ -200,7 +201,8 @@ class PageAnchorCoordinator {
       }
     }
     if (scope.stripBasmalahPrefix && repository.isLoaded) {
-      final basmalah = repository.getVerse(1, 1).textPhoneme;
+      final basmalah = _basmalahPhonemes ??=
+          repository.getVerse(1, 1).phonemeWords.join();
       offset = _matchPrefixEnd(query, offset, basmalah);
     }
     return offset;

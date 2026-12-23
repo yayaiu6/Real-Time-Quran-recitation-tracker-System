@@ -219,7 +219,6 @@ class ErrorDetailDialog extends StatelessWidget {
               TajweedRuleType.qalqalah => isAr ? 'القلقلة' : 'Qalqalah',
               TajweedRuleType.plainLetter =>
                 isAr ? 'تمطيط زائد' : 'Overheld letter',
-              TajweedRuleType.other => isAr ? 'حكم تجويد' : 'Tajweed rule',
             };
       accent = c.primary;
 

@@ -18,7 +18,7 @@ class TrackingScreen extends StatefulWidget {
   final bool isRecording;
   final bool isVoiceSearching;
   final ValueListenable<DockNotice?> dockNoticeListenable;
-  final VoidCallback onToggleRecord;
+  final Future<void> Function() onToggleRecord;
   final VoidCallback onVoiceSearchToggle;
   final bool isLoadingEngine;
   final ValueListenable<bool>? isVoiceSearchLoading;
@@ -153,7 +153,7 @@ class _TrackingScreenState extends State<TrackingScreen>
 
     if (widget.isVoiceSearching && !oldWidget.isVoiceSearching) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) {
+        if (mounted && widget.isVoiceSearching) {
           DialogService.showVoiceSearch(
             context,
             onStop: widget.onVoiceSearchToggle,
@@ -219,8 +219,9 @@ class _TrackingScreenState extends State<TrackingScreen>
       current: _effectiveSurah,
       onPick: (n, {ayah}) async {
         if (widget.isRecording) {
-          widget.onToggleRecord();
+          await widget.onToggleRecord();
         }
+        if (!mounted) return;
         if (Navigator.of(context).canPop()) {
           Navigator.pop(context);
         }

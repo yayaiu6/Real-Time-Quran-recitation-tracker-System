@@ -1,7 +1,6 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart' show listEquals;
-import 'package:quran_tarteel/quran_tarteel.dart' show QuranCoordinate;
 import 'package:qvp_flutter/qvp_flutter.dart';
 import '../core/app_state.dart';
 import '../ui/theme/app_theme.dart';
@@ -441,12 +440,12 @@ class MushafOverlays {
     required double tooltipHeight,
     required double maxW,
   }) {
-    final Set<int> seenAyahs = {};
+    final Set<(int, int)> seenAyahs = {};
     final Map<int, List<int>> wordsByLine = {};
     for (final wordIdx in yellowWords) {
       if (wordIdx < 0 || wordIdx >= page.words.length) continue;
       final w = page.words[wordIdx];
-      final ayahKey = QuranCoordinate.packAyahKey(w.surah, w.ayah);
+      final ayahKey = (w.surah, w.ayah);
       if (seenAyahs.add(ayahKey)) {
         final line = w.line;
         (wordsByLine[line] ??= []).add(wordIdx);

@@ -76,7 +76,6 @@ class AppSdkRunner {
   TajweedModel? _model;
   TajweedSession? _session;
   TajweedTakeDecoder? _decoder;
-  CalibrationProfile? _calibrationProfile;
   double? _calibratedQalqalahTau;
   ({int surah, int ayahFrom, int ayahTo})? _activeTakeRecitedRange;
   StreamSubscription<TajweedChunk>? _chunkSub;
@@ -107,7 +106,6 @@ class AppSdkRunner {
   bool get isInitialized => _model != null && !_disposed;
   int get currentStreamEpoch => _streamEpoch;
   int get minAcceptedEpoch => _minAcceptedEpoch;
-  CalibrationProfile? get calibrationProfile => _calibrationProfile;
   double? get calibratedQalqalahTau => _calibratedQalqalahTau;
   TajweedSharing? get sharing => _client?.sharing;
 
@@ -184,7 +182,6 @@ class AppSdkRunner {
         final client = await _ensureClientLocked();
         _model = null;
         _decoder = null;
-        _calibrationProfile = null;
         _calibratedQalqalahTau = null;
         _activeTakeRecitedRange = null;
         await client.removeModels().timeout(_storageTimeout);
@@ -293,11 +290,8 @@ class AppSdkRunner {
       }
       _model = model;
       _decoder = TajweedTakeDecoder(vocab: model.tokens);
-      _calibrationProfile = TajweedTakeDecoder.resolveCalibrationProfile(model);
-      _calibratedQalqalahTau = _calibrationProfile?.resolvedQalqalahTau() ??
-          TajweedTakeDecoder.resolveValidatedQalqalahTau(
-            model,
-          );
+      _calibratedQalqalahTau =
+          TajweedTakeDecoder.resolveValidatedQalqalahTau(model);
       if (!_prefetchStarted) {
         _prefetchStarted = true;
         // 4.2.2 client.model() opens cached builds immediately without prefetch;
@@ -727,7 +721,6 @@ class AppSdkRunner {
     final model = _model;
     _model = null;
     _decoder = null;
-    _calibrationProfile = null;
     _calibratedQalqalahTau = null;
     _activeTakeRecitedRange = null;
     final client = _client;

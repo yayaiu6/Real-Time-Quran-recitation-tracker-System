@@ -15,8 +15,13 @@ abstract class RecitationEngine {
   TajweedSharing? get sharing;
 
   Stream<({String text, bool isFinal})> get onTranscript;
-  Stream<WordMatchedEvent> get onWordEvaluated;
-  Stream<AutoReanchorEvent> get onAutoReanchored;
+  Stream<RecitationEvent> get onRecitationEvent;
+
+  /// Resolves a track-local word index carried by a [WordEvent] (`wordIndex`)
+  /// or [AutoReanchorEvent] (`newWordIndex`) into its canonical 1-based
+  /// [QuranWordKey]. Pass [trackId] from the event to receive `null` if the
+  /// active track has already changed.
+  QuranWordKey? wordKeyOf(int wordIndex, {int? trackId});
   Stream<PageAnchorEvent> get onPageAnchored;
   Stream<bool> get onSearchLoadingChanged;
   Stream<VoiceSearchResult?> get onSearchResult;
