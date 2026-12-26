@@ -383,6 +383,9 @@ class _OrchestratorState extends State<_Orchestrator> {
     AppState.instance.tajweedConfigNotifier.addListener(
       _onTajweedConfigChanged,
     );
+    AppState.instance.matchingStrictnessNotifier.addListener(
+      _onMatchingStrictnessChanged,
+    );
     AppState.instance.modeNotifier.addListener(_onAppModeChanged);
 
     // Global subscription for Voice Search text and Endpoint auto-stopping
@@ -437,6 +440,10 @@ class _OrchestratorState extends State<_Orchestrator> {
 
   void _onTajweedConfigChanged() {
     _engine.updateTajweedConfig(AppState.instance.tajweedConfig);
+    _engine.updateConfig(AppState.instance.trackerConfig);
+  }
+
+  void _onMatchingStrictnessChanged() {
     _engine.updateConfig(AppState.instance.trackerConfig);
   }
 
@@ -682,10 +689,7 @@ class _OrchestratorState extends State<_Orchestrator> {
     }
 
     if (coords.isEmpty) return null;
-    return PageAnchorScope.fromAyahs(
-      pageNumber: pageNumber,
-      coords: coords,
-    );
+    return PageAnchorScope.fromAyahs(pageNumber: pageNumber, coords: coords);
   }
 
   void _advanceToNextSurah(int nextSurah) {
@@ -713,10 +717,11 @@ class _OrchestratorState extends State<_Orchestrator> {
     AppState.instance.tajweedConfigNotifier.removeListener(
       _onTajweedConfigChanged,
     );
-    AppState.instance.modeNotifier.removeListener(_onAppModeChanged);
-    _engine.pageAnchorArmedListenable.removeListener(
-      _onPageAnchorArmedChanged,
+    AppState.instance.matchingStrictnessNotifier.removeListener(
+      _onMatchingStrictnessChanged,
     );
+    AppState.instance.modeNotifier.removeListener(_onAppModeChanged);
+    _engine.pageAnchorArmedListenable.removeListener(_onPageAnchorArmedChanged);
     _voiceSearchLoadingSub?.cancel();
     _voiceSearchResultSub?.cancel();
     _recitationSub?.cancel();
@@ -751,11 +756,13 @@ class _OrchestratorState extends State<_Orchestrator> {
           AppState.instance.saveLastPosition(surah, ayah);
         }
       };
-      final Future<void> syncFuture = _syncEngineWithController(
-        surah: initialSurah,
-      ).catchError((Object e, StackTrace st) {
-        _log('INIT', '❌ Engine sync failed: $e\n$st');
-      });
+      final Future<void> syncFuture =
+          _syncEngineWithController(surah: initialSurah).catchError((
+            Object e,
+            StackTrace st,
+          ) {
+            _log('INIT', '❌ Engine sync failed: $e\n$st');
+          });
       if (kDebugMode && _quranLabSample) {
         unawaited(
           syncFuture.whenComplete(() async {
@@ -874,10 +881,7 @@ class _OrchestratorState extends State<_Orchestrator> {
               ? _ctrl!.targetSurah
               : AppState.instance.lastSurah)
         : null;
-    await _syncEngineWithController(
-      surah: targetSurah,
-      syncTarget: syncTarget,
-    );
+    await _syncEngineWithController(surah: targetSurah, syncTarget: syncTarget);
     return _engine.isInitialized;
   }
 
@@ -1280,66 +1284,62 @@ class _OrchestratorState extends State<_Orchestrator> {
       backgroundColor: c.bg,
       body: Center(
         child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              const Spacer(flex: 3),
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            const Spacer(flex: 3),
 
-              // ── Quiet app mark ──
-              Container(
-                width: 76,
-                height: 76,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: c.primary.withValues(alpha: 0.10),
-                ),
-                alignment: Alignment.center,
-                child: Icon(
-                  Icons.menu_book_rounded,
-                  size: 34,
-                  color: c.primary,
-                ),
+            // ── Quiet app mark ──
+            Container(
+              width: 76,
+              height: 76,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: c.primary.withValues(alpha: 0.10),
               ),
+              alignment: Alignment.center,
+              child: Icon(Icons.menu_book_rounded, size: 34, color: c.primary),
+            ),
 
-              const SizedBox(height: 26),
+            const SizedBox(height: 26),
 
-              // ── Quran Ayah ──
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 28),
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: Text(
-                    'وَلَقَدْ يَسَّرْنَا الْقُرْآنَ لِلذِّكْرِ فَهَلْ مِن مُّدَّكِرٍ',
-                    style: TextStyle(
-                      color: c.text.withValues(alpha: 0.82),
-                      fontSize: 23,
-                      height: 1.7,
-                    ),
-                    textAlign: TextAlign.center,
-                    textDirection: TextDirection.rtl,
+            // ── Quran Ayah ──
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 28),
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  'وَلَقَدْ يَسَّرْنَا الْقُرْآنَ لِلذِّكْرِ فَهَلْ مِن مُّدَّكِرٍ',
+                  style: TextStyle(
+                    color: c.text.withValues(alpha: 0.82),
+                    fontSize: 23,
+                    height: 1.7,
                   ),
+                  textAlign: TextAlign.center,
+                  textDirection: TextDirection.rtl,
                 ),
               ),
+            ),
 
-              const Spacer(flex: 2),
+            const Spacer(flex: 2),
 
-              // ── Loading indicator ──
-              SizedBox(
-                width: 22,
-                height: 22,
-                child: CircularProgressIndicator(
-                  strokeWidth: 2,
-                  valueColor: AlwaysStoppedAnimation(c.primary),
-                ),
+            // ── Loading indicator ──
+            SizedBox(
+              width: 22,
+              height: 22,
+              child: CircularProgressIndicator(
+                strokeWidth: 2,
+                valueColor: AlwaysStoppedAnimation(c.primary),
               ),
-              const SizedBox(height: 14),
-              Text(
-                _initStatus,
-                style: TextStyle(color: c.textSecondary, fontSize: 12.5),
-              ),
-              const Spacer(flex: 1),
-            ],
-          ),
+            ),
+            const SizedBox(height: 14),
+            Text(
+              _initStatus,
+              style: TextStyle(color: c.textSecondary, fontSize: 12.5),
+            ),
+            const Spacer(flex: 1),
+          ],
         ),
+      ),
     );
   }
 

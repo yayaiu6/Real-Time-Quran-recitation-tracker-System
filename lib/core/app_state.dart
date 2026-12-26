@@ -11,7 +11,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:quran_tarteel/quran_tarteel.dart'
     show
-        MatchingPolicy,
+        MatchingStrictness,
         ReanchorPolicy,
         RecitationSpeed,
         TajweedConfig,
@@ -379,20 +379,30 @@ class AppState extends ChangeNotifier {
   }
 
   // ── Tracker Configuration ──────────────────────────────────────────────────
-  // General (normal) matching is the default for both Tajweed and Dictation modes.
-  // Local lookback is enabled for 8 words, targeting only skipped words and
-  // Tajweed warnings, so a re-read mistake re-opens exactly those words.
-  TrackerConfig get trackerConfig => TrackerConfig.general(
-    speed: currentMode == AppMode.tajweed
+  // Matching strictness is user-selectable and persisted. The package resolves
+  // the matching policy from it (lookback: 8 words targeting skipped words and
+  // Tajweed warnings, so a re-read mistake re-opens exactly those words).
+  MatchingStrictness _matchingStrictness = MatchingStrictness.general;
+  MatchingStrictness get matchingStrictness => _matchingStrictness;
+  final ValueNotifier<MatchingStrictness> matchingStrictnessNotifier =
+      ValueNotifier<MatchingStrictness>(MatchingStrictness.general);
+
+  void setMatchingStrictness(MatchingStrictness strictness) async {
+    if (_matchingStrictness == strictness) return;
+    _matchingStrictness = strictness;
+    matchingStrictnessNotifier.value = strictness;
+    notifyListeners();
+    try {
+      final prefs = await _getPrefs();
+      await prefs.setString('matching_strictness', strictness.name);
+    } catch (_) {}
+  }
+
+  TrackerConfig get trackerConfig => TrackerConfig(
+    recitationSpeed: currentMode == AppMode.tajweed
         ? RecitationSpeed.normal
         : RecitationSpeed.fast,
-    policy: const MatchingPolicy(
-      maxLookbackWords: 8,
-      lookbackTargetVerdicts: {
-        WordEvaluationVerdict.skipped,
-        WordEvaluationVerdict.tajweedWarning,
-      },
-    ),
+    matchingStrictness: _matchingStrictness,
     enableAutoReanchor: true,
     reanchor: const ReanchorPolicy(allowBackward: false),
     tajweed: _tajweedConfig,
@@ -608,6 +618,15 @@ class AppState extends ChangeNotifier {
       }
       tajweedConfigNotifier.value = _tajweedConfig;
 
+      final savedStrictness = prefs.getString('matching_strictness');
+      if (savedStrictness != null) {
+        _matchingStrictness = MatchingStrictness.values.firstWhere(
+          (s) => s.name == savedStrictness,
+          orElse: () => MatchingStrictness.general,
+        );
+        matchingStrictnessNotifier.value = _matchingStrictness;
+      }
+
       final savedMode = prefs.getString('app_mode');
       if (savedMode != null) {
         currentMode = AppMode.values.firstWhere(
@@ -742,13 +761,12 @@ class QuranHighlightPalette {
   static Color? inkForVerdict(
     WordEvaluationVerdict? verdict,
     ThemeColors colors,
-  ) =>
-      switch (verdict) {
-        WordEvaluationVerdict.correct => colors.green,
-        WordEvaluationVerdict.tajweedWarning => colors.warning,
-        WordEvaluationVerdict.skipped => colors.red,
-        null => null,
-      };
+  ) => switch (verdict) {
+    WordEvaluationVerdict.correct => colors.green,
+    WordEvaluationVerdict.tajweedWarning => colors.warning,
+    WordEvaluationVerdict.skipped => colors.red,
+    null => null,
+  };
 }
 
 // ─────────────────────────────────────────────────────────────────────────────

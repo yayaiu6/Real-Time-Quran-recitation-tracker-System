@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
-import 'package:quran_tarteel/quran_tarteel.dart' show TajweedConfig;
+import 'package:quran_tarteel/quran_tarteel.dart'
+    show MatchingStrictness, TajweedConfig;
 import '../../../core/app_state.dart';
 import '../../theme/app_theme.dart';
 import 'dialog_base.dart';
@@ -30,6 +31,7 @@ class TajweedRulesDialog extends StatefulWidget {
 
 class _TajweedRulesDialogState extends State<TajweedRulesDialog> {
   late TajweedConfig _config;
+  late MatchingStrictness _strictness;
 
   static const _rules = [
     ('checkTashkeel', 'التشكيل والحركات', 'Tashkeel (Diacritics)'),
@@ -49,6 +51,7 @@ class _TajweedRulesDialogState extends State<TajweedRulesDialog> {
   void initState() {
     super.initState();
     _config = AppState.instance.tajweedConfig;
+    _strictness = AppState.instance.matchingStrictness;
   }
 
   bool _isChecked(String key) => switch (key) {
@@ -114,6 +117,7 @@ class _TajweedRulesDialogState extends State<TajweedRulesDialog> {
             checkLetterSwap: true,
           );
     app.setTajweedConfig(config);
+    app.setMatchingStrictness(_strictness);
     app.setMode(AppMode.tajweed);
     app.showTajweedBanner();
     Navigator.of(context).pop();
@@ -121,6 +125,7 @@ class _TajweedRulesDialogState extends State<TajweedRulesDialog> {
 
   void _onTurnOff() {
     final app = AppState.instance;
+    app.setMatchingStrictness(_strictness);
     app.setMode(AppMode.wordChecker);
     app.dismissTajweedBanner();
     Navigator.of(context).pop();
@@ -173,6 +178,38 @@ class _TajweedRulesDialogState extends State<TajweedRulesDialog> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           const SizedBox(height: 4),
+
+          // ── Matching strictness ──
+          SegmentedButton<MatchingStrictness>(
+            segments: [
+              ButtonSegment<MatchingStrictness>(
+                value: MatchingStrictness.general,
+                label: Text(isAr ? 'عام' : 'General'),
+                icon: const Icon(Icons.speed_rounded, size: 16),
+              ),
+              ButtonSegment<MatchingStrictness>(
+                value: MatchingStrictness.strict,
+                label: Text(isAr ? 'دقيق' : 'Strict'),
+                icon: const Icon(Icons.verified_rounded, size: 16),
+              ),
+            ],
+            selected: {_strictness},
+            onSelectionChanged: (s) => setState(() => _strictness = s.single),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(4, 6, 4, 0),
+            child: Text(
+              _strictness == MatchingStrictness.strict
+                  ? (isAr
+                        ? 'مطابقة حرفية دقيقة لكل كلمة'
+                        : 'Exact letter-by-letter matching')
+                  : (isAr
+                        ? 'متسامح مع أخطاء النطق البسيطة'
+                        : 'Tolerant of minor pronunciation slips'),
+              style: AppType.micro.copyWith(color: c.muted),
+            ),
+          ),
+          const SizedBox(height: 10),
 
           // ── Rules card ──
           ClipRRect(
