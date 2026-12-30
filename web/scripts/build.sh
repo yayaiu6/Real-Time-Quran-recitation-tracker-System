@@ -1,8 +1,11 @@
 #!/bin/bash
 set -e
 
-# Always run from repository root
-cd "$(dirname "$0")/../.."
+# Always run from repository root, regardless of the caller's working directory
+cd "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../.."
+
+# Git Bash rewrites / arguments into Windows paths; keep CLI flags POSIX-safe.
+export MSYS_NO_PATHCONV=1
 
 echo "=== [1/4] Installing Flutter & Building Web App ==="
 if ! command -v flutter &> /dev/null; then
