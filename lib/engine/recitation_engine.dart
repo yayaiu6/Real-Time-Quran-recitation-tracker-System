@@ -42,11 +42,13 @@ abstract class RecitationEngine {
   /// Cancels any in-flight model download / initialization cleanly.
   Future<void> cancelPendingDownload() async {}
 
-  Future<void> initialize({void Function(int done, int total)? onDownloadProgress});
+  Future<void> initialize({
+    void Function(int done, int total)? onDownloadProgress,
+  });
 
   /// Runs `model.sampleClips.first` + `client.diagnose()` in debug builds.
   Future<({String decodedText, String diagnosisJson})?>
-      runDebugSampleClipAndDiagnose() async => null;
+  runDebugSampleClipAndDiagnose() async => null;
   Future<void> prepareTracker({
     int? surah,
     int? ayah,
@@ -59,10 +61,20 @@ abstract class RecitationEngine {
   void flushThenReset();
 
   void setTarget({required int surah, int? ayah});
+  void advanceSurah(int surah, WordPlacementEvent boundary);
   void finalize();
   void updateConfig(TrackerConfig config);
   void updateTajweedConfig(TajweedConfig config);
   void setTajweedMode(bool active);
+
+  /// Whether [text] confidently identifies a Quranic passage outside the
+  /// expected `(expectedSurah, expectedAyah)` context. Read-only: never
+  /// relocates tracking. Defaults to abstaining when unsupported.
+  Future<bool> isOutsideContextPassage(
+    String text, {
+    required int expectedSurah,
+    required int expectedAyah,
+  }) async => false;
 
   Future<void> startSearch();
   Future<({int surah, int ayah})?> processRealtimeSearch(String text);

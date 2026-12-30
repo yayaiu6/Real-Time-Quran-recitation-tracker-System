@@ -20,7 +20,63 @@ typedef _AyahKey = (int surah, int ayah);
 class HighlightingController extends ChangeNotifier {
   final Map<_WordKey, WordEvaluationVerdict> _verdicts = {};
   final Map<_WordKey, List<ReciterError>> _tajweedErrors = {};
+  final Map<_WordKey, ({int generation, int revision})> _verdictVersions = {};
+  final Map<_WordKey, (String heard, String expected)> _mismatchDetails = {};
   final Map<_AyahKey, int> _ayahHighlightCounts = {};
+  final _takeMistakes =
+      <
+        _WordKey,
+        ({
+          bool corrected,
+          WordEvaluationVerdict verdict,
+          bool mismatch,
+          List<ReciterError> errors,
+          String? heard,
+          String? expected,
+        })
+      >{};
+
+  Map<({int surah, int ayah, int word}), bool> get takeMistakes => {
+    for (final entry in _takeMistakes.entries)
+      (surah: entry.key.$1, ayah: entry.key.$2, word: entry.key.$3):
+          entry.value.corrected,
+  };
+
+  ({
+    WordEvaluationVerdict verdict,
+    bool mismatch,
+    List<ReciterError> errors,
+    String? heard,
+    String? expected,
+  })?
+  mistakeDetails(int surah, int ayah, int word) {
+    final entry = _takeMistakes[(surah, ayah, word)];
+    if (entry == null) return null;
+    return (
+      verdict: entry.verdict,
+      mismatch: entry.mismatch,
+      errors: entry.errors,
+      heard: entry.heard,
+      expected: entry.expected,
+    );
+  }
+
+  void resetMistakeHistory() {
+    _takeMistakes.clear();
+    mistakeRange = null;
+    mistakeRevision.value++;
+    if (_setNextUnrecitedWord(1, 1, 0)) _commit();
+  }
+
+  final mistakeRevision = ValueNotifier<int>(0);
+  ({_WordKey first, _WordKey last})? mistakeRange;
+
+  static int compareWords(_WordKey a, _WordKey b) {
+    final surah = a.$1.compareTo(b.$1);
+    if (surah != 0) return surah;
+    final ayah = a.$2.compareTo(b.$2);
+    return ayah == 0 ? a.$3.compareTo(b.$3) : ayah;
+  }
 
   final ValueNotifier<int?> activeAyah = ValueNotifier(null);
   final ValueNotifier<int> revision = ValueNotifier(0);
@@ -34,6 +90,7 @@ class HighlightingController extends ChangeNotifier {
 
   int _targetSurah = 1;
   int? _leadWord;
+  _WordKey _nextUnrecitedWord = (1, 1, 0);
 
   HighlightingController({int initialSurah = 1, int? initialAyah}) {
     if (initialSurah > 0) _targetSurah = initialSurah;
@@ -45,6 +102,7 @@ class HighlightingController extends ChangeNotifier {
     activeAyah.dispose();
     revision.dispose();
     verdictRevision.dispose();
+    mistakeRevision.dispose();
     super.dispose();
   }
 
@@ -62,25 +120,24 @@ class HighlightingController extends ChangeNotifier {
   }) {
     if (surah <= 0 || ayah <= 0 || wordInAyah < 0) return;
 
-    final bool ayahDone =
-        ayahWordCount > 0 && wordInAyah >= ayahWordCount - 1;
-    final int cursorSurah = ayahDone && nextAyah != null
-        ? nextAyah.$1
-        : surah;
-    final int cursorAyah = ayahDone && nextAyah != null
-        ? nextAyah.$2
-        : ayah;
+    final bool ayahDone = ayahWordCount > 0 && wordInAyah >= ayahWordCount - 1;
+    final int cursorSurah = ayahDone && nextAyah != null ? nextAyah.$1 : surah;
+    final int cursorAyah = ayahDone && nextAyah != null ? nextAyah.$2 : ayah;
     final int? nextLead = ayahDone
         ? (nextAyah != null ? 0 : null)
         : wordInAyah + 1;
 
-    if (_setCursor(
+    final boundaryMoved = _setNextUnrecitedWord(
+      cursorSurah,
+      cursorAyah,
+      nextLead ?? wordInAyah + 1,
+    );
+    final cursorMoved = _setCursor(
       surah: cursorSurah,
       ayah: cursorAyah,
       leadWord: nextLead,
-    )) {
-      _commit();
-    }
+    );
+    if (boundaryMoved || cursorMoved) _commit();
   }
 
   /// Applies a word verdict and optional Tajweed errors without moving the
@@ -91,9 +148,69 @@ class HighlightingController extends ChangeNotifier {
     required int wordInAyah,
     required WordEvaluationVerdict verdict,
     List<ReciterError>? errors,
+    int generation = 0,
+    int revision = 1,
+    bool isMismatch = false,
+    String? heardPhonemes,
+    String? expectedPhonemes,
   }) {
     if (surah <= 0 || ayah <= 0 || wordInAyah < 0) return;
 
+    final _WordKey key = (surah, ayah, wordInAyah);
+    final current = _verdictVersions[key];
+    if (current != null &&
+        (generation < current.generation ||
+            (generation == current.generation &&
+                revision <= current.revision))) {
+      return;
+    }
+
+    _verdictVersions[key] = (generation: generation, revision: revision);
+    // Keep mismatch evidence for the error-detail UI only when the heard
+    // slice is close in length to the expected word; long/unrelated slices
+    // are usually noise or several words together.
+    if (verdict == WordEvaluationVerdict.skipped &&
+        isMismatch &&
+        heardPhonemes != null &&
+        heardPhonemes.isNotEmpty &&
+        expectedPhonemes != null &&
+        (heardPhonemes.length - expectedPhonemes.length).abs() <= 2) {
+      _mismatchDetails[key] = (heardPhonemes, expectedPhonemes);
+    } else {
+      _mismatchDetails.remove(key);
+    }
+    final previousMistake = _takeMistakes[key];
+    if (verdict != WordEvaluationVerdict.correct) {
+      _takeMistakes[key] = (
+        corrected: false,
+        verdict: verdict,
+        mismatch: isMismatch,
+        errors: List.unmodifiable(errors ?? const <ReciterError>[]),
+        heard: _mismatchDetails[key]?.$1,
+        expected: _mismatchDetails[key]?.$2,
+      );
+    } else if (previousMistake != null) {
+      _takeMistakes[key] = (
+        corrected: true,
+        verdict: previousMistake.verdict,
+        mismatch: previousMistake.mismatch,
+        errors: previousMistake.errors,
+        heard: previousMistake.heard,
+        expected: previousMistake.expected,
+      );
+    }
+    final range = mistakeRange;
+    mistakeRange = (
+      first: range == null || compareWords(key, range.first) < 0
+          ? key
+          : range.first,
+      last: range == null || compareWords(key, range.last) > 0
+          ? key
+          : range.last,
+    );
+    if (range != mistakeRange || previousMistake != _takeMistakes[key]) {
+      mistakeRevision.value++;
+    }
     if (_setWordVerdict(
       surah: surah,
       ayah: ayah,
@@ -116,8 +233,8 @@ class HighlightingController extends ChangeNotifier {
     final int targetWord = wordInAyah >= 0 ? wordInAyah : 0;
     bool changed = _clearFromWord(surah, ayah, targetWord);
     changed =
-        _setCursor(surah: surah, ayah: ayah, leadWord: targetWord) ||
-        changed;
+        _setCursor(surah: surah, ayah: ayah, leadWord: targetWord) || changed;
+    changed = _setNextUnrecitedWord(surah, ayah, targetWord) || changed;
     if (changed) _commit();
   }
 
@@ -128,17 +245,14 @@ class HighlightingController extends ChangeNotifier {
     bool clearForward = false,
   }) {
     if (surah <= 0 || ayah <= 0) return;
+    final targetWord = wordInAyah >= 0 ? wordInAyah : 0;
     bool changed = false;
     if (clearForward) {
       changed = _clearForwardFrom(surah, ayah);
     }
     changed =
-        _setCursor(
-          surah: surah,
-          ayah: ayah,
-          leadWord: wordInAyah >= 0 ? wordInAyah : 0,
-        ) ||
-        changed;
+        _setCursor(surah: surah, ayah: ayah, leadWord: targetWord) || changed;
+    changed = _setNextUnrecitedWord(surah, ayah, targetWord) || changed;
     if (changed) _commit();
   }
 
@@ -150,7 +264,8 @@ class HighlightingController extends ChangeNotifier {
     if (surah <= 0 || ayah <= 0) return;
     final cleared = _clearForwardFrom(surah, ayah);
     final moved = _setCursor(surah: surah, ayah: ayah, leadWord: 0);
-    if (cleared || moved) _commit();
+    final boundaryMoved = _setNextUnrecitedWord(surah, ayah, 0);
+    if (cleared || moved || boundaryMoved) _commit();
   }
 
   /// Moves the active coordinate without ever clearing any word colors.
@@ -172,6 +287,14 @@ class HighlightingController extends ChangeNotifier {
 
   int get targetSurah => _targetSurah;
   int? get leadWord => _leadWord;
+  _WordKey get nextUnrecitedWord => _nextUnrecitedWord;
+
+  bool _setNextUnrecitedWord(int surah, int ayah, int word) {
+    final next = (surah, ayah, word);
+    if (_nextUnrecitedWord == next) return false;
+    _nextUnrecitedWord = next;
+    return true;
+  }
 
   (int surah, int? ayah) get recitationCoordinate =>
       (_targetSurah, activeAyah.value);
@@ -188,6 +311,14 @@ class HighlightingController extends ChangeNotifier {
       wordVerdict(surah, ayah, wordIndex) ==
       WordEvaluationVerdict.tajweedWarning;
 
+  /// Heard/expected phonetic evidence for a mismatch-skipped word, when it
+  /// was close enough to be suitable for user-facing detail display.
+  (String heard, String expected)? mismatchDetail(
+    int surah,
+    int ayah,
+    int wordIndex,
+  ) => _mismatchDetails[(surah, ayah, wordIndex)];
+
   List<ReciterError>? wordErrors(int surah, int ayah, int wordIndex) {
     if (!isWordYellow(surah, ayah, wordIndex)) return null;
     return _tajweedErrors[(surah, ayah, wordIndex)];
@@ -198,8 +329,8 @@ class HighlightingController extends ChangeNotifier {
 
   int? activeLeadWord(int surah, int ayah, {required bool isRecording}) =>
       (isRecording && _targetSurah == surah && activeAyah.value == ayah)
-          ? _leadWord
-          : null;
+      ? _leadWord
+      : null;
 
   // ── Internal State Mutations ──
 
@@ -253,10 +384,20 @@ class HighlightingController extends ChangeNotifier {
     return changed;
   }
 
-  bool _clearWhere(bool Function(_WordKey key) test) {
+  bool _clearWhere(
+    bool Function(_WordKey key) test, {
+    bool keepVersions = false,
+  }) {
     final int before = _verdicts.length;
     _verdicts.removeWhere((key, _) => test(key));
     _tajweedErrors.removeWhere((key, _) => test(key));
+    // Reanchor clears keep generation/revision tombstones so stale verdicts
+    // from superseded attempts cannot resurrect cleared words; new-take
+    // clears drop them because a fresh track restarts generations.
+    if (!keepVersions) {
+      _verdictVersions.removeWhere((key, _) => test(key));
+    }
+    _mismatchDetails.removeWhere((key, _) => test(key));
     if (_verdicts.length == before) return false;
     _ayahHighlightCounts.clear();
     for (final (s, a, _) in _verdicts.keys) {
@@ -276,7 +417,7 @@ class HighlightingController extends ChangeNotifier {
       _clearWhere((key) {
         final (s, a, w) = key;
         return s == surah && (a > ayah || (a == ayah && w >= wordInAyah));
-      });
+      }, keepVersions: true);
 
   void _commit() {
     revision.value++;

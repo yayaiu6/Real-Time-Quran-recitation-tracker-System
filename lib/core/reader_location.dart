@@ -1,0 +1,1 @@
+void updateReaderLocation(int page) {}

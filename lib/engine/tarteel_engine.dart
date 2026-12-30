@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart'
     show ValueListenable, debugPrint, kDebugMode;
 import 'package:quran_tarteel/quran_tarteel.dart';
 
+import 'outside_context.dart';
 import 'sdk_runner.dart';
 import 'recitation_engine.dart';
 
@@ -24,6 +25,8 @@ class TarteelRecitationEngine extends RecitationEngine {
   final _recitationCtrl = StreamController<RecitationEvent>.broadcast();
   final _errorCtrl = StreamController<Object>.broadcast();
   int _pageAnchorToken = 0;
+  ({int epoch, String prefix})? _acquisitionCut;
+  TranscriptionResult? _latestScoringEvidence;
   StreamSubscription<TranscriptionResult>? _transcriptSub;
   StreamSubscription<RecitationEvent>? _scorerEventSub;
   final List<StreamSubscription<QuranTarteelLog>> _logSubs = [];
@@ -44,23 +47,23 @@ class TarteelRecitationEngine extends RecitationEngine {
     required TrackerConfig initialConfig,
     required bool initialTajweed,
     List<String> ignoreSearchPrefixes = const [],
-  })  : _sdk = AppSdkRunner(apiKey: apiKey, clientOptions: clientOptions),
-        _requestedTajweedConfig = initialConfig.tajweed,
-        _scorer = QuranScorer(
-          repository: repository,
-          config: initialConfig,
-          isTajweed: initialTajweed,
-        ),
-        _search = VoiceSearchController(
-          repository: repository,
-          ignorePrefixes: ignoreSearchPrefixes,
-          enableDebugLogs: initialConfig.enableDebugLogs,
-        ),
-        _pageAnchor = PageAnchorCoordinator(
-          repository: repository,
-          ignorePrefixes: ignoreSearchPrefixes,
-          enableDebugLogs: initialConfig.enableDebugLogs,
-        ) {
+  }) : _sdk = AppSdkRunner(apiKey: apiKey, clientOptions: clientOptions),
+       _requestedTajweedConfig = initialConfig.tajweed,
+       _scorer = QuranScorer(
+         repository: repository,
+         config: initialConfig,
+         isTajweed: initialTajweed,
+       ),
+       _search = VoiceSearchController(
+         repository: repository,
+         ignorePrefixes: ignoreSearchPrefixes,
+         enableDebugLogs: initialConfig.enableDebugLogs,
+       ),
+       _pageAnchor = PageAnchorCoordinator(
+         repository: repository,
+         ignorePrefixes: ignoreSearchPrefixes,
+         enableDebugLogs: initialConfig.enableDebugLogs,
+       ) {
     _logSubs.addAll([
       _scorer.onLog.listen(_emitPackageLog),
       _search.onLog.listen(_emitPackageLog),
@@ -75,10 +78,7 @@ class TarteelRecitationEngine extends RecitationEngine {
             _recordTakeAyah(key.surah, key.ayah);
           }
         } else if (event is AutoReanchorEvent) {
-          final key = _scorer.keyOf(
-            event.newWordIndex,
-            trackId: event.trackId,
-          );
+          final key = _scorer.keyOf(event.newWordIndex, trackId: event.trackId);
           if (key != null) {
             _recordTakeAyah(key.surah, key.ayah);
           }
@@ -120,7 +120,16 @@ class TarteelRecitationEngine extends RecitationEngine {
     }
 
     if (_scorer.isInitialized) {
-      _scorer.feedTranscript(res);
+      _latestScoringEvidence = res;
+      final cut = _acquisitionCut;
+      if (cut != null && res.streamEpoch == cut.epoch) {
+        if (PageAnchorCoordinator.extractPhonemes(res).startsWith(cut.prefix)) {
+          _scorer.feedTranscript(trimLeadingPhonemes(res, cut.prefix.length));
+        }
+      } else {
+        _acquisitionCut = null;
+        _scorer.feedTranscript(res);
+      }
     }
   }
 
@@ -152,6 +161,14 @@ class TarteelRecitationEngine extends RecitationEngine {
       ayah: target.ayah,
       word: target.wordInAyah + 1,
     ));
+    if (resolution.global && !resolution.replayTranscripts.last.isFinal) {
+      _acquisitionCut = (
+        epoch: resolution.replayTranscripts.last.streamEpoch,
+        prefix: PageAnchorCoordinator.extractPhonemes(
+          resolution.replayTranscripts.last,
+        ).substring(0, resolution.stripLeadingChars),
+      );
+    }
     replayResolvedTranscripts(
       resolution.replayTranscripts,
       stripLeadingChars: resolution.stripLeadingChars,
@@ -194,8 +211,7 @@ class TarteelRecitationEngine extends RecitationEngine {
 
   @override
   Future<({String decodedText, String diagnosisJson})?>
-      runDebugSampleClipAndDiagnose() =>
-          _sdk.runDebugSampleClipAndDiagnose();
+  runDebugSampleClipAndDiagnose() => _sdk.runDebugSampleClipAndDiagnose();
 
   @override
   Stream<({String text, bool isFinal})> get onTranscript =>
@@ -223,6 +239,7 @@ class TarteelRecitationEngine extends RecitationEngine {
   @override
   void armPageAnchor(PageAnchorScope scope) {
     if (_disposed) return;
+    _acquisitionCut = null;
     _pageAnchorToken++;
     _pageAnchor.arm(scope);
     if (_scorer.isInitialized) {
@@ -301,6 +318,59 @@ class TarteelRecitationEngine extends RecitationEngine {
       streamEpoch: res.streamEpoch,
       speech: res.speech,
     );
+  }
+
+  static int? findPlacementCut(
+    TranscriptionResult transcript, {
+    required double endTimestamp,
+    required String heard,
+  }) {
+    if (!endTimestamp.isFinite || endTimestamp <= 0 || heard.isEmpty)
+      return null;
+    final text = StringBuffer();
+    final boundaries = <int>{0};
+    int? cut;
+    for (var i = 0; i < transcript.tokens.length; i++) {
+      if (i >= transcript.timestamps.length) return null;
+      final token = transcript.tokens[i];
+      if (PhoneticSymbols.isControlToken(token)) continue;
+      text.write(token);
+      final end = text.length;
+      if ((transcript.timestamps[i] - endTimestamp).abs() < 0.000001 &&
+          boundaries.contains(end - heard.length) &&
+          text.toString().endsWith(heard)) {
+        if (cut != null) return null;
+        cut = end;
+      }
+      boundaries.add(end);
+    }
+    return cut;
+  }
+
+  @override
+  void advanceSurah(int surah, WordPlacementEvent boundary) {
+    final evidence = _latestScoringEvidence;
+    final cut =
+        evidence == null ||
+            boundary.isStructuralSkip ||
+            evidence.streamEpoch != _sdk.currentStreamEpoch
+        ? null
+        : findPlacementCut(
+            evidence,
+            endTimestamp: boundary.endTimestamp,
+            heard: boundary.cleanAsr,
+          );
+    if (evidence == null || cut == null) {
+      setTarget(surah: surah, ayah: 1);
+      return;
+    }
+    _resetTakeAyahRange();
+    _scorer.setTargetAyah(surah, 1);
+    _acquisitionCut = (
+      epoch: evidence.streamEpoch,
+      prefix: PageAnchorCoordinator.extractPhonemes(evidence).substring(0, cut),
+    );
+    _scorer.feedTranscript(trimLeadingPhonemes(evidence, cut));
   }
 
   void _recordTakeAyah(int surah, int ayah) {
@@ -412,6 +482,8 @@ class TarteelRecitationEngine extends RecitationEngine {
   @override
   void resetBuffer() {
     _resetTakeAyahRange();
+    _acquisitionCut = null;
+    _latestScoringEvidence = null;
     _pageAnchor.resetBuffers();
     _sdk.resetBuffer();
   }
@@ -434,6 +506,8 @@ class TarteelRecitationEngine extends RecitationEngine {
   @override
   void setTarget({required int surah, int? ayah}) {
     if (surah < 1 || surah > 114) return;
+    _acquisitionCut = null;
+    _latestScoringEvidence = null;
     cancelPageAnchor();
     _resetTakeAyahRange();
     final int? validAyah = _sanitizeTargetAyah(surah, ayah);
@@ -484,6 +558,35 @@ class TarteelRecitationEngine extends RecitationEngine {
 
   @override
   void setTajweedMode(bool active) => _scorer.setTajweedMode(active);
+
+  @override
+  Future<bool> isOutsideContextPassage(
+    String text, {
+    required int expectedSurah,
+    required int expectedAyah,
+  }) async {
+    if (_disposed || _pageAnchor.isArmed) return false;
+    // Realtime search only returns a result when it is unique; weakly
+    // supported or ambiguous evidence abstains here. Require the tail half
+    // of the same segment to independently agree on the same outside
+    // location before reporting it.
+    final result = await _search.processRealtime(text, minLength: 18);
+    if (!OutsideContextClassifier.isOutside(
+      result,
+      expectedSurah: expectedSurah,
+      expectedAyah: expectedAyah,
+    )) {
+      return false;
+    }
+    final tail = text.length > 36 ? text.substring(text.length ~/ 2) : text;
+    final tailResult = await _search.processRealtime(tail, minLength: 18);
+    return StallDetector.agreesOutside(
+      result,
+      tailResult,
+      expectedSurah: expectedSurah,
+      expectedAyah: expectedAyah,
+    );
+  }
 
   @override
   Future<void> startSearch() => _search.startSearch();

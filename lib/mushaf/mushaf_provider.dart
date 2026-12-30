@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:collection';
 import 'dart:io';
+import 'dart:math' as math;
 import 'dart:ui' as ui;
 import 'package:archive/archive.dart';
 import 'package:flutter/foundation.dart';
@@ -38,14 +39,10 @@ class MushafProvider {
   static final MushafProvider instance = MushafProvider._();
 
   /// Canonical layout configuration for Quran Mushaf page view rendering and preloading.
-  static const QvpViewLayout mushafLayout = QvpViewLayout(
-    padTop: 0,
-    padBottom: 0,
-    padSide: 4,
-    lineSpacing: 1.0,
-    fillHeight: true,
-    surahFrames: false,
-  );
+  static final _layouts = Expando<QvpViewLayout>();
+
+  static QvpViewLayout layoutFor(QvpPage page) =>
+      _layouts[page] ??= _ReaderPageLayout.forPage(page);
 
   QvpEngine? _engine;
   QvpAtlas? _atlas;
@@ -94,7 +91,8 @@ class MushafProvider {
       return;
     }
 
-    final spec = mushafLayout.toSpec(targetSize.width, targetSize.height);
+    final layout = layoutFor(page);
+    final spec = layout.toSpec(targetSize.width, targetSize.height);
     if (page.currentLayout == null ||
         _pageLayoutSizes[neighborPage] != targetSize) {
       page.layout(spec);
@@ -103,7 +101,7 @@ class MushafProvider {
     QvpPageView.prepare(
       page,
       inkColor: inkColor,
-      surahFrames: mushafLayout.surahFrames,
+      surahFrames: layout.surahFrames,
       dpr: dpr,
     );
   }
@@ -180,8 +178,9 @@ class MushafProvider {
         if (!kIsWeb && defaultTargetPlatform == TargetPlatform.iOS) {
           try {
             // TODO: Update MethodChannel prefix when changing iOS bundle ID for the new Quran Tarteel app.
-            const MethodChannel('com.recitequran.app/storage')
-                .invokeMethod('excludeFromBackup', {'path': dir.path});
+            const MethodChannel(
+              'com.recitequran.app/storage',
+            ).invokeMethod('excludeFromBackup', {'path': dir.path});
           } catch (_) {}
         }
         return;
@@ -204,8 +203,9 @@ class MushafProvider {
       if (!kIsWeb && defaultTargetPlatform == TargetPlatform.iOS) {
         try {
           // TODO: Update MethodChannel prefix when changing iOS bundle ID for the new Quran Tarteel app.
-          const MethodChannel('com.recitequran.app/storage')
-              .invokeMethod('excludeFromBackup', {'path': targetPath});
+          const MethodChannel(
+            'com.recitequran.app/storage',
+          ).invokeMethod('excludeFromBackup', {'path': targetPath});
         } catch (_) {}
       }
     } catch (e) {
@@ -264,14 +264,16 @@ class MushafProvider {
             atlasBytes = await web_storage.fetchPageFromCdn('atlas.qva');
             if (atlasBytes != null && atlasBytes.isNotEmpty) {
               unawaited(
-                  web_storage.savePageToIndexedDb('atlas.qva', atlasBytes));
+                web_storage.savePageToIndexedDb('atlas.qva', atlasBytes),
+              );
             }
           }
           if (atlasBytes != null && atlasBytes.isNotEmpty) {
             _atlas = _engine!.loadAtlas(atlasBytes);
           } else {
             throw StateError(
-                'Mushaf atlas.qva could not be loaded from CDN or Cache');
+              'Mushaf atlas.qva could not be loaded from CDN or Cache',
+            );
           }
         }
       } else {
@@ -286,7 +288,8 @@ class MushafProvider {
             _atlas = _engine!.loadAtlas(atlasBytes);
           } else {
             throw StateError(
-                'Mushaf atlas.qva not found at ${localAtlas?.path}');
+              'Mushaf atlas.qva not found at ${localAtlas?.path}',
+            );
           }
         }
         // Pre-load the first visible page before marking ready so MushafView
@@ -296,8 +299,9 @@ class MushafProvider {
       _isReady = true;
 
       if (kIsWeb) {
-        final initialPage =
-            QuranMetadata.clampPage(AppState.instance.currentMushafPage.value);
+        final initialPage = QuranMetadata.clampPage(
+          AppState.instance.currentMushafPage.value,
+        );
         unawaited(getPage(initialPage));
         startBackgroundMushafCaching();
       }
@@ -352,13 +356,15 @@ class MushafProvider {
         File? localPage;
         if (_extractedPagesPath != null) {
           localPage = File(
-              '$_extractedPagesPath/${QuranMetadata.formatPageKey(pageNumber)}');
+            '$_extractedPagesPath/${QuranMetadata.formatPageKey(pageNumber)}',
+          );
         }
         if (localPage == null || !(await localPage.exists())) {
           await _ensureExtracted(force: true);
           localPage = _extractedPagesPath != null
               ? File(
-                  '$_extractedPagesPath/${QuranMetadata.formatPageKey(pageNumber)}')
+                  '$_extractedPagesPath/${QuranMetadata.formatPageKey(pageNumber)}',
+                )
               : null;
         }
         if (localPage != null) {
@@ -467,8 +473,13 @@ class MushafProvider {
       AppState.instance.saveLastPosition(surah, ayah);
     }
     final int lookupAyah = ayah ?? 1;
-    final int? mappedPage = (preferredPage != null &&
-            isAyahOnPage(pageNumber: preferredPage, surah: surah, ayah: lookupAyah))
+    final int? mappedPage =
+        (preferredPage != null &&
+            isAyahOnPage(
+              pageNumber: preferredPage,
+              surah: surah,
+              ayah: lookupAyah,
+            ))
         ? preferredPage
         : getPageForAyah(surah, lookupAyah);
     if (mappedPage != null) {
@@ -476,4 +487,40 @@ class MushafProvider {
     }
     return mappedPage;
   }
+}
+
+class _ReaderPageLayout extends QvpViewLayout {
+  const _ReaderPageLayout(this.left, this.right)
+    : super(
+        padTop: 8,
+        padBottom: 8,
+        padSide: 6,
+        fillHeight: true,
+        surahFrames: false,
+      );
+
+  factory _ReaderPageLayout.forPage(QvpPage page) {
+    final crop = page.cropBounds('page', pad: 1);
+    if (crop == null) return const _ReaderPageLayout(0, 0);
+    final slack = page.nLines < 15
+        ? (crop.x1 - crop.x0) * (1359 / 1196 - 1) / 2
+        : 0.0;
+    return _ReaderPageLayout(
+      math.max(0.0, crop.x0 - slack),
+      math.max(0.0, page.width - crop.x1 - slack),
+    );
+  }
+
+  final double left;
+  final double right;
+
+  @override
+  QvpLayoutSpec toSpec(double viewportW, double viewportH) => super
+      .toSpec(viewportW, viewportH)
+      .copyWith(
+        cropLeft: left,
+        cropRight: right,
+        bannerZoom: 1,
+        maxAspectSlack: 0,
+      );
 }

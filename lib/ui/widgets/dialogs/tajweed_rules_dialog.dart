@@ -39,6 +39,7 @@ class _TajweedRulesDialogState extends State<TajweedRulesDialog> {
     ('checkGhunnah', 'الغنة', 'Ghunnah (Nasalization)'),
     ('checkShaddah', 'الشدة', 'Shaddah (Gemination)'),
     ('checkLetterSwap', 'مخارج الحروف', 'Makharij & Letters'),
+    ('checkPlainLetters', 'مدّ الحروف الساكنة', 'Plain-letter duration'),
     ('checkQalqalah', 'القلقلة', 'Qalqalah (Echo)'),
   ];
 
@@ -60,7 +61,8 @@ class _TajweedRulesDialogState extends State<TajweedRulesDialog> {
     'checkGhunnah' => _config.checkGhunnah,
     'checkShaddah' => _config.checkShaddah,
     'checkQalqalah' => _config.checkQalqalah,
-    _ => _config.checkLetterSwap,
+    'checkLetterSwap' => _config.checkLetterSwap,
+    _ => _config.checkPlainLetters,
   };
 
   void _toggle(String key) {
@@ -75,7 +77,10 @@ class _TajweedRulesDialogState extends State<TajweedRulesDialog> {
         'checkQalqalah' => _config.copyWith(
           checkQalqalah: !_config.checkQalqalah,
         ),
-        _ => _config.copyWith(checkLetterSwap: !_config.checkLetterSwap),
+        'checkLetterSwap' => _config.copyWith(
+          checkLetterSwap: !_config.checkLetterSwap,
+        ),
+        _ => _config.copyWith(checkPlainLetters: !_config.checkPlainLetters),
       };
     });
   }
@@ -86,7 +91,8 @@ class _TajweedRulesDialogState extends State<TajweedRulesDialog> {
       _config.checkGhunnah &&
       _config.checkShaddah &&
       _config.checkQalqalah &&
-      _config.checkLetterSwap;
+      _config.checkLetterSwap &&
+      _config.checkPlainLetters;
 
   void _toggleAll() {
     setState(() {
@@ -98,25 +104,15 @@ class _TajweedRulesDialogState extends State<TajweedRulesDialog> {
         checkShaddah: selectAll,
         checkQalqalah: selectAll,
         checkLetterSwap: selectAll,
+        checkPlainLetters: selectAll,
       );
     });
   }
 
   void _onStart() {
     final app = AppState.instance;
-    // Starting with no rule selected would enable Tajweed with nothing to
-    // verify, so fall back to the full set.
-    final config = _config.isAnyCheckEnabled
-        ? _config
-        : _config.copyWith(
-            checkMadd: true,
-            checkTashkeel: true,
-            checkGhunnah: true,
-            checkShaddah: true,
-            checkQalqalah: true,
-            checkLetterSwap: true,
-          );
-    app.setTajweedConfig(config);
+    if (!_config.isAnyCheckEnabled) return;
+    app.setTajweedConfig(_config);
     app.setMatchingStrictness(_strictness);
     app.setMode(AppMode.tajweed);
     app.showTajweedBanner();
@@ -166,10 +162,17 @@ class _TajweedRulesDialogState extends State<TajweedRulesDialog> {
             ),
           ),
           const SizedBox(width: AppSpace.xs),
-          AppGoldButton(
-            label: isAr ? 'تشغيل' : 'Start',
-            onPressed: _onStart,
-            height: 48,
+          Tooltip(
+            message: _config.isAnyCheckEnabled
+                ? ''
+                : (isAr
+                      ? 'اختر قاعدة واحدة على الأقل للبدء'
+                      : 'Select at least one rule to start'),
+            child: AppGoldButton(
+              label: isAr ? 'تشغيل' : 'Start',
+              onPressed: _config.isAnyCheckEnabled ? _onStart : null,
+              height: 48,
+            ),
           ),
         ],
       ),

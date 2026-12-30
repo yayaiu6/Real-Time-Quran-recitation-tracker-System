@@ -27,6 +27,7 @@ import 'package:permission_handler/permission_handler.dart';
 import 'package:flutter_displaymode/flutter_displaymode.dart';
 import 'package:quran_tarteel/quran_tarteel.dart';
 
+import 'engine/outside_context.dart';
 import 'engine/recitation_engine.dart';
 import 'core/app_state.dart';
 import 'core/highlighting_controller.dart';
@@ -35,6 +36,7 @@ import 'ui/notifications/dock_notice.dart';
 import 'mushaf/mushaf_view.dart';
 import 'core/app_audio_processor.dart';
 import 'core/audio_cues.dart';
+import 'core/feedback_policy.dart';
 import 'core/platform_utils.dart';
 
 import 'ui/theme/app_theme.dart';
@@ -165,59 +167,16 @@ class QuranApp extends StatelessWidget {
         splashFactory: InkRipple.splashFactory,
         fontFamily: 'cairo',
       ),
-      builder: (context, child) {
-        Widget appWidget = child ?? const SizedBox.shrink();
-        if (kIsWeb) {
-          final media = MediaQuery.of(context);
-          final isWide = media.size.width > 480;
-          final double framePadding = isWide ? 16.0 : 0.0;
-          final double availableWidth = media.size.width - framePadding * 2;
-          final double constrainedWidth = availableWidth > 480
-              ? 480.0
-              : availableWidth;
-          final double constrainedHeight = media.size.height - framePadding * 2;
-
-          appWidget = Container(
-            decoration: const BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-                colors: [Color(0xFFF4F2ED), Color(0xFFE8E5DE)],
-              ),
-            ),
-            child: Center(
-              child: Padding(
-                padding: EdgeInsets.symmetric(
-                  vertical: framePadding,
-                  horizontal: framePadding,
-                ),
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 480),
-                  child: Container(
-                    clipBehavior: Clip.antiAlias,
-                    decoration: BoxDecoration(
-                      color: c.bg,
-                      borderRadius: BorderRadius.circular(
-                        isWide ? AppDesign.rLg : 0,
-                      ),
-                      boxShadow: isWide
-                          ? AppDesign.lift(blur: 40, y: 14, alpha: 0.14)
-                          : null,
-                    ),
-                    child: MediaQuery(
-                      data: media.copyWith(
-                        size: Size(constrainedWidth, constrainedHeight),
-                      ),
-                      child: appWidget,
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          );
-        }
-        return appWidget;
-      },
+      builder: (context, child) => ValueListenableBuilder<AppLanguage>(
+        valueListenable: AppState.instance.languageNotifier,
+        child: child,
+        builder: (context, language, child) => Directionality(
+          textDirection: language == AppLanguage.ar
+              ? TextDirection.rtl
+              : TextDirection.ltr,
+          child: child ?? const SizedBox.shrink(),
+        ),
+      ),
       home: const _Orchestrator(),
     );
   }
@@ -231,7 +190,8 @@ class _Orchestrator extends StatefulWidget {
   State<_Orchestrator> createState() => _OrchestratorState();
 }
 
-class _OrchestratorState extends State<_Orchestrator> {
+class _OrchestratorState extends State<_Orchestrator>
+    with WidgetsBindingObserver {
   static void _log(String tag, String message) {
     if (kDebugMode) {
       debugPrint('[$tag] $message');
@@ -280,6 +240,24 @@ class _OrchestratorState extends State<_Orchestrator> {
     tone: DockNoticeTone.error,
   );
 
+  /// A different word was heard at the expected position (mismatch).
+  static const DockNotice _wrongWordNotice = DockNotice(
+    id: 'word_mismatch',
+    messageAr: 'كلمة خاطئة',
+    messageEn: 'Wrong word',
+    icon: Icons.error_rounded,
+    tone: DockNoticeTone.error,
+  );
+
+  /// Confidently recognized Quranic recitation far from the expected context.
+  static const DockNotice _outsideContextNotice = DockNotice(
+    id: 'outside_context',
+    messageAr: 'أخطأت في التلاوة',
+    messageEn: 'Incorrect recitation',
+    icon: Icons.error_rounded,
+    tone: DockNoticeTone.error,
+  );
+
   /// Yellow words carry tap-to-inspect diagnostics, so point at them.
   static const DockNotice _tajweedWarningNotice = DockNotice(
     id: 'tajweed_warning',
@@ -292,6 +270,13 @@ class _OrchestratorState extends State<_Orchestrator> {
 
   final AppAudioProcessor _audio = AppAudioProcessor();
   final AudioCues _cues = AudioCues();
+
+  /// Centralized audible-feedback gate: visual verdicts always render, but
+  /// mistake sounds are coalesced (min spacing, no revision/burst repeats).
+  final FeedbackPolicy _feedbackPolicy = FeedbackPolicy();
+  bool _feedbackSoundApproved = false;
+  bool _useVisiblePageOnStart = false;
+  final ValueNotifier<bool> _waitingForTracking = ValueNotifier(false);
   final QuranRepository _repo = QuranRepository();
   late final RecitationEngine _engine;
   final ValueNotifier<bool> _voiceSearchLoadingNotifier = ValueNotifier(false);
@@ -306,10 +291,14 @@ class _OrchestratorState extends State<_Orchestrator> {
 
   HighlightingController? _ctrl;
   int? _lastAdvancedSurah;
+  WordPlacementEvent? _pendingSurahBoundary;
   bool _clearOnFirstPageAnchor = false;
 
   bool _isInit = true;
   bool _isRecording = false;
+  bool _browserHidden = false;
+  bool _browserCaptureSuspended = false;
+  Future<void> _browserCaptureChange = Future.value();
 
   /// True from the record press until stop or a capture failure. The waiting
   /// prompt is scoped to this window so it can never leak into idle reading.
@@ -329,6 +318,26 @@ class _OrchestratorState extends State<_Orchestrator> {
   String? _pendingVoiceSearchText;
   bool _pendingVoiceSearchFinal = false;
   int _voiceSearchSession = 0;
+
+  /// Outside-context mismatch check state: one guarded Quran-wide search at a
+  /// time, at most once per cooldown, discarded when the session changes.
+  String _latestTrackingTranscript = '';
+  bool _outsideContextCheckInFlight = false;
+  DateTime? _lastOutsideContextCheckAt;
+  int _outsideContextSession = 0;
+  static const Duration _outsideContextCooldown = Duration(seconds: 10);
+
+  /// Automatic outside-context checking is currently disabled in the live
+  /// tracking path (wrong-word detection has priority). The guarded check
+  /// implementation below is preserved for possible re-enablement.
+  static const bool _outsideContextAutoCheckEnabled = false;
+
+  /// Stall tracking: last confirmed word placement and the transcript
+  /// snapshot at that moment, so continued recognition without progression
+  /// can trigger the same guarded outside-context check as a mismatch.
+  DateTime? _lastPlacementAt;
+  String _transcriptAtLastPlacement = '';
+  Timer? _stallCheckTimer;
   StreamSubscription? _transcriptionSub;
 
   void _resetVoiceSearchEval() {
@@ -340,6 +349,7 @@ class _OrchestratorState extends State<_Orchestrator> {
   @override
   void initState() {
     super.initState();
+    if (kIsWeb) WidgetsBinding.instance.addObserver(this);
     _dockNotices = DockNoticeController(onPresent: _onDockNoticePresented);
     _engine = TarteelRecitationEngine(
       repository: _repo,
@@ -390,6 +400,11 @@ class _OrchestratorState extends State<_Orchestrator> {
 
     // Global subscription for Voice Search text and Endpoint auto-stopping
     _transcriptionSub = _engine.onTranscript.listen((res) {
+      // Latest recognition text during live tracking feeds the guarded
+      // outside-context check on mismatch verdicts; it never moves tracking.
+      if (_recordingSessionActive && !_isVoiceSearching) {
+        _latestTrackingTranscript = res.text;
+      }
       if (!mounted || !_isVoiceSearching || _isVoiceSearchPaused) return;
       _voiceSearchAsrText = res.text;
       _pendingVoiceSearchText = res.text;
@@ -410,6 +425,41 @@ class _OrchestratorState extends State<_Orchestrator> {
         }
       });
     }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (!kIsWeb) return;
+    if (state != AppLifecycleState.hidden &&
+        state != AppLifecycleState.resumed) {
+      return;
+    }
+    _browserHidden = state == AppLifecycleState.hidden;
+    if (_browserHidden) {
+      if (!_isRecording || _browserCaptureSuspended) return;
+      _browserCaptureSuspended = true;
+      _engine.cancelPageAnchor();
+      _engine.resetBuffer();
+      _stopStallChecks();
+      _browserCaptureChange = _audio.stop().catchError((Object error) {
+        _log('AUDIO', 'Could not suspend capture: $error');
+      });
+      return;
+    }
+    unawaited(_resumeBrowserCapture());
+  }
+
+  Future<void> _resumeBrowserCapture() async {
+    await _browserCaptureChange;
+    if (!mounted ||
+        !_isRecording ||
+        !_browserCaptureSuspended ||
+        _browserHidden)
+      return;
+    _engine.armPageAnchor(const PageAnchorScope.quranWide());
+    _browserCaptureSuspended = false;
+    _startStallChecks();
+    await _startAudioRecordingStream();
   }
 
   Future<void> _checkForUpdates() async {
@@ -515,6 +565,9 @@ class _OrchestratorState extends State<_Orchestrator> {
       ayahWordCount: wordCount,
       nextAyah: nextAyah,
     );
+    _lastPlacementAt = DateTime.now();
+    _transcriptAtLastPlacement = _latestTrackingTranscript;
+    _resetLookaheadEscalation();
 
     final (int curSurah, int? curAyah) = _ctrl!.recitationCoordinate;
     if (curAyah != null && (curSurah != prevSurah || curAyah != prevAyah)) {
@@ -526,8 +579,7 @@ class _OrchestratorState extends State<_Orchestrator> {
         isLastInSurah &&
         surah < QuranMetadata.maxSurah &&
         _lastAdvancedSurah != surah) {
-      _lastAdvancedSurah = surah;
-      _advanceToNextSurah(surah + 1);
+      _pendingSurahBoundary = e;
     }
   }
 
@@ -542,19 +594,178 @@ class _OrchestratorState extends State<_Orchestrator> {
       wordInAyah: key.word - 1,
       verdict: e.verdict,
       errors: e.tajweedErrors,
+      generation: e.generation,
+      revision: e.revision,
+      isMismatch: e.skipReason == SkipReason.mismatch,
+      heardPhonemes: e.cleanAsr,
+      expectedPhonemes: e.expectedPhonemes,
     );
 
     // The dock reflects the strongest signal of this word. The controller
     // throttles bursts to one calm notice every two seconds. Events outside a
     // live take (flush/replay after stop) are dropped.
     final DockNotice? notice = switch (e.verdict) {
-      WordEvaluationVerdict.skipped => _wordSkippedNotice,
+      WordEvaluationVerdict.skipped =>
+        e.skipReason == SkipReason.mismatch
+            ? _wrongWordNotice
+            : _wordSkippedNotice,
       WordEvaluationVerdict.tajweedWarning => _tajweedWarningNotice,
       WordEvaluationVerdict.correct => null,
     };
+    final String wordId = '${key.surah}:${key.ayah}:${key.word}';
+    if (e.verdict == WordEvaluationVerdict.correct) {
+      _feedbackPolicy.noteCorrection(wordId);
+    } else if (_recordingSessionActive &&
+        _feedbackPolicy.shouldPlay(
+          now: DateTime.now(),
+          wordId: wordId,
+          isRevision: e.revision > 1,
+        )) {
+      _feedbackSoundApproved = true;
+    }
     if (notice != null && _recordingSessionActive) {
       _dockNotices.showTransient(notice);
     }
+    if (e.verdict == WordEvaluationVerdict.skipped &&
+        e.skipReason == SkipReason.mismatch) {
+      unawaited(_checkOutsideContext(key.surah, key.ayah));
+    }
+    final boundary = _pendingSurahBoundary;
+    if (_isRecording &&
+        _recordingSessionActive &&
+        boundary != null &&
+        boundary.trackId == e.trackId &&
+        boundary.targetEpoch == e.targetEpoch &&
+        boundary.wordIndex == e.wordIndex &&
+        boundary.generation == e.generation) {
+      _pendingSurahBoundary = null;
+      _lastAdvancedSurah = key.surah;
+      _advanceToNextSurah(key.surah + 1, boundary);
+    }
+  }
+
+  /// Guarded outside-context check: only on a mismatch verdict during live
+  /// tracking, at most once per cooldown, and only on a unique confident
+  /// Quran-wide match far from the expected ayah. Feedback only — the
+  /// tracker position is never relocated by this check.
+  Future<void> _checkOutsideContext(
+    int expectedSurah,
+    int expectedAyah, {
+    bool segmentOnly = false,
+  }) async {
+    if (!_outsideContextAutoCheckEnabled) return;
+    if (!_recordingSessionActive || _isVoiceSearching) return;
+    if (_engine.pageAnchorArmedListenable.value) return;
+    final now = DateTime.now();
+    final last = _lastOutsideContextCheckAt;
+    if (_outsideContextCheckInFlight ||
+        (last != null && now.difference(last) < _outsideContextCooldown)) {
+      return;
+    }
+    // Stall-triggered checks use only recognition produced after the last
+    // confirmed placement, never stale text from earlier correct recitation.
+    final text = segmentOnly
+        ? StallDetector.segmentSince(
+            _transcriptAtLastPlacement,
+            _latestTrackingTranscript,
+          )
+        : _latestTrackingTranscript;
+    if (text.length < 18) return;
+    _outsideContextCheckInFlight = true;
+    _lastOutsideContextCheckAt = now;
+    final session = _outsideContextSession;
+    try {
+      final outside = await _engine.isOutsideContextPassage(
+        text.length > 100 ? text.substring(text.length - 100) : text,
+        expectedSurah: expectedSurah,
+        expectedAyah: expectedAyah,
+      );
+      if (!outside ||
+          !mounted ||
+          !_recordingSessionActive ||
+          session != _outsideContextSession) {
+        return;
+      }
+      _dockNotices.showTransient(_outsideContextNotice);
+    } catch (_) {
+      // Insufficient or failed evidence abstains silently.
+    } finally {
+      _outsideContextCheckInFlight = false;
+    }
+  }
+
+  /// Forward search width while fresh recognition continues without placement.
+  int _escalatedLookahead = 3;
+
+  void _applyLookahead(int lookahead) {
+    if (lookahead == _escalatedLookahead) return;
+    _escalatedLookahead = lookahead;
+    _waitingForTracking.value = lookahead > 3;
+    final base = AppState.instance.trackerConfig;
+    final p = base.policy;
+    _engine.updateConfig(
+      base.copyWith(
+        policy: MatchingPolicy(
+          maxConsonantEdits: p.maxConsonantEdits,
+          maxVowelEdits: p.maxVowelEdits,
+          maxLookaheadWords: lookahead,
+          maxLookbackWords: p.maxLookbackWords,
+          lookbackTargetVerdicts: p.lookbackTargetVerdicts,
+          vowelEditCost: p.vowelEditCost,
+          vowelSubCost: p.vowelSubCost,
+          longToShortCost: p.longToShortCost,
+          consonantEditCost: p.consonantEditCost,
+          maxTotalCost: p.maxTotalCost,
+        ),
+      ),
+    );
+  }
+
+  void _resetLookaheadEscalation() => _applyLookahead(3);
+
+  void _startStallChecks() {
+    _stallCheckTimer?.cancel();
+    _stallCheckTimer = Timer.periodic(const Duration(seconds: 2), (_) {
+      unawaited(_checkStalledTracking());
+    });
+  }
+
+  void _stopStallChecks() {
+    _stallCheckTimer?.cancel();
+    _stallCheckTimer = null;
+    _resetLookaheadEscalation();
+  }
+
+  /// Continued recognition with no word placement escalates the package's
+  /// forward lookahead (3 → 6 → 9 words) so correctly recited following
+  /// words can anchor past incorrect ones. Silence/pauses produce no fresh
+  /// recognition, so they never escalate. Any placement resets to base.
+  /// The (currently disabled) outside-context check then also runs.
+  Future<void> _checkStalledTracking() async {
+    if (!_recordingSessionActive || _isVoiceSearching || _ctrl == null) return;
+    if (_engine.pageAnchorArmedListenable.value) return;
+    final segment = StallDetector.segmentSince(
+      _transcriptAtLastPlacement,
+      _latestTrackingTranscript,
+    );
+    if (segment.length >= 36) {
+      _applyLookahead(9);
+    } else if (segment.length >= 18) {
+      _applyLookahead(6);
+    } else {
+      return;
+    }
+    if (!StallDetector.shouldCheck(
+      now: DateTime.now(),
+      lastProgressAt: _lastPlacementAt,
+      newCharsSinceProgress: segment.length,
+      recording: _recordingSessionActive,
+    )) {
+      return;
+    }
+    final (surah, ayah) = _ctrl!.recitationCoordinate;
+    if (ayah == null) return;
+    await _checkOutsideContext(surah, ayah, segmentOnly: true);
   }
 
   void _onAsrAutoReanchored(AutoReanchorEvent e) {
@@ -576,6 +787,10 @@ class _OrchestratorState extends State<_Orchestrator> {
         notice.tone != DockNoticeTone.warning) {
       return;
     }
+    // Sound only when the centralized policy approved this notice's event;
+    // visual presentation above is unaffected either way.
+    if (!_feedbackSoundApproved) return;
+    _feedbackSoundApproved = false;
     _audio.muteFor(AudioCues.mistakeLength);
     _cues.mistake();
   }
@@ -692,7 +907,7 @@ class _OrchestratorState extends State<_Orchestrator> {
     return PageAnchorScope.fromAyahs(pageNumber: pageNumber, coords: coords);
   }
 
-  void _advanceToNextSurah(int nextSurah) {
+  void _advanceToNextSurah(int nextSurah, WordPlacementEvent boundary) {
     if (!mounted || _ctrl == null || !_isRecording) return;
     if (!QuranMetadata.isValidSurah(nextSurah)) return;
 
@@ -703,7 +918,7 @@ class _OrchestratorState extends State<_Orchestrator> {
       notifyCoordinator: false,
     );
     MushafProvider.instance.syncPositionAndPage(nextSurah, 1);
-    _engine.setTarget(surah: nextSurah, ayah: 1);
+    _engine.advanceSurah(nextSurah, boundary);
   }
 
   static bool _isCorruptModelError(TajweedError err) =>
@@ -714,6 +929,7 @@ class _OrchestratorState extends State<_Orchestrator> {
 
   @override
   void dispose() {
+    if (kIsWeb) WidgetsBinding.instance.removeObserver(this);
     AppState.instance.tajweedConfigNotifier.removeListener(
       _onTajweedConfigChanged,
     );
@@ -722,6 +938,7 @@ class _OrchestratorState extends State<_Orchestrator> {
     );
     AppState.instance.modeNotifier.removeListener(_onAppModeChanged);
     _engine.pageAnchorArmedListenable.removeListener(_onPageAnchorArmedChanged);
+    _stopStallChecks();
     _voiceSearchLoadingSub?.cancel();
     _voiceSearchResultSub?.cancel();
     _recitationSub?.cancel();
@@ -729,6 +946,7 @@ class _OrchestratorState extends State<_Orchestrator> {
     _engineErrorSub?.cancel();
     _voiceSearchLoadingNotifier.dispose();
     _voiceSearchResultNotifier.dispose();
+    _waitingForTracking.dispose();
     _dockNotices.dispose();
     _transcriptionSub?.cancel();
     _cues.dispose();
@@ -916,6 +1134,8 @@ class _OrchestratorState extends State<_Orchestrator> {
     _engine.cancelPageAnchor();
     _dockNotices.clear();
     _recordingSessionActive = false;
+    _outsideContextSession++;
+    _stopStallChecks();
     unawaited(_audio.stop().catchError((_) {}));
     if (wasVoiceSearching) {
       _voiceSearchCancelRequested = true;
@@ -934,7 +1154,7 @@ class _OrchestratorState extends State<_Orchestrator> {
     try {
       await _audio.start(
         onChunk: (chunk, isFinal) {
-          if (!_isRecording) return;
+          if (!_isRecording || _browserCaptureSuspended) return;
           _engine.transcribe(chunk, isFinal: isFinal);
         },
       );
@@ -971,13 +1191,18 @@ class _OrchestratorState extends State<_Orchestrator> {
 
     try {
       if (_isRecording) {
+        _browserCaptureSuspended = false;
         _lastAdvancedSurah = null;
+        _pendingSurahBoundary = null;
         _clearOnFirstPageAnchor = false;
         await _audio.stop();
         _cues.stop();
         _engine.cancelPageAnchor();
         _dockNotices.clear();
         _recordingSessionActive = false;
+        _outsideContextSession++;
+        _latestTrackingTranscript = '';
+        _stopStallChecks();
         _engine.flushThenReset();
         if (mounted) {
           setState(() {
@@ -985,6 +1210,8 @@ class _OrchestratorState extends State<_Orchestrator> {
           });
         }
       } else {
+        final pagePractice = _useVisiblePageOnStart;
+        _useVisiblePageOnStart = false;
         if (!await _ensureMicPermission(PermissionReason.tracking)) {
           _isToggling = false;
           return;
@@ -999,6 +1226,15 @@ class _OrchestratorState extends State<_Orchestrator> {
         _engine.resetBuffer();
         _dockNotices.clear();
         _recordingSessionActive = true;
+        _outsideContextSession++;
+        _latestTrackingTranscript = '';
+        _lastOutsideContextCheckAt = null;
+        _feedbackPolicy.reset();
+        _ctrl?.resetMistakeHistory();
+        _feedbackSoundApproved = false;
+        _lastPlacementAt = DateTime.now();
+        _transcriptAtLastPlacement = '';
+        _startStallChecks();
 
         if (_ctrl != null) {
           final int currentPage = AppState.instance.currentMushafPage.value;
@@ -1020,7 +1256,10 @@ class _OrchestratorState extends State<_Orchestrator> {
 
           _lastAdvancedSurah = null;
 
-          if (hasSelectedAyahOnPage) {
+          if (!pagePractice) {
+            _clearOnFirstPageAnchor = true;
+            _engine.armPageAnchor(const PageAnchorScope.quranWide());
+          } else if (hasSelectedAyahOnPage) {
             _startTargetTracking(
               surah: selectedSurah,
               ayah: activeAyah,
@@ -1347,6 +1586,7 @@ class _OrchestratorState extends State<_Orchestrator> {
   Widget build(BuildContext context) {
     if (_isInit) return _loadingScreen();
     return TrackingScreen(
+      repository: _repo,
       controller: _ctrl!,
       isRecording: _isRecording,
       isLoadingEngine: _isEngineLoading,
@@ -1354,6 +1594,12 @@ class _OrchestratorState extends State<_Orchestrator> {
       dockNoticeListenable: _dockNotices.listenable,
       voiceSearchResultNotifier: _voiceSearchResultNotifier,
       onToggleRecord: _toggleRecord,
+      waitingForTracking: _waitingForTracking,
+      onStartPagePractice: () {
+        if (_isRecording || _isToggling || _isVoiceSearching) return;
+        _useVisiblePageOnStart = true;
+        unawaited(_toggleRecord());
+      },
       onVoiceSearchToggle: _toggleVoiceSearch,
       isVoiceSearchLoading: _voiceSearchLoadingNotifier,
       onVoiceSearchHoldChanged: _onVoiceSearchHoldChanged,

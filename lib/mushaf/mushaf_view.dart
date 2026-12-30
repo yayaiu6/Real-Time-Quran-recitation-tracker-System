@@ -5,13 +5,10 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
-import 'package:quran_tarteel/quran_tarteel.dart'
-    show WordEvaluationVerdict;
 import 'package:qvp_flutter/qvp_flutter.dart';
 import '../core/app_state.dart';
 import '../core/highlighting_controller.dart';
 import '../core/platform_utils.dart';
-import '../ui/widgets/dialogs/dialog_service.dart';
 import '../ui/theme/app_theme.dart';
 import 'mushaf_overlays.dart';
 import 'mushaf_page_loading.dart';
@@ -29,6 +26,7 @@ class MushafView extends StatefulWidget {
   final bool isRecording;
   final ValueListenable<bool>? isRecordingListenable;
   final bool showBottomPageNumber;
+  final bool embedded;
 
   const MushafView({
     super.key,
@@ -36,6 +34,7 @@ class MushafView extends StatefulWidget {
     required this.isRecording,
     this.isRecordingListenable,
     this.showBottomPageNumber = true,
+    this.embedded = false,
   });
 
   @override
@@ -70,8 +69,6 @@ class _MushafViewState extends State<MushafView> {
   final ValueNotifier<int> _overlayRepaintTrigger = ValueNotifier<int>(0);
   late final Listenable _underlayRepaintListenable;
   late final Listenable _overlayRepaintListenable;
-  final ValueNotifier<List<int>> _yellowWordsNotifier =
-      ValueNotifier<List<int>>(const []);
 
   ({bool onPage, int surah, int? ayah, int? lead, int rev, bool recording})?
   _lastUnderlayState;
@@ -136,8 +133,6 @@ class _MushafViewState extends State<MushafView> {
     _overlayRepaintListenable = Listenable.merge([
       _underlayRepaintTrigger,
       _overlayRepaintTrigger,
-      app.hasClickedTajweedNotifier,
-      _yellowWordsNotifier,
     ]);
 
     widget.controller.addListener(_onControllerProgress);
@@ -235,7 +230,6 @@ class _MushafViewState extends State<MushafView> {
     _pageController.dispose();
     _underlayRepaintTrigger.dispose();
     _overlayRepaintTrigger.dispose();
-    _yellowWordsNotifier.dispose();
     AppModalRouteObserver.instance.activeModalsNotifier.removeListener(
       _onModalStateChanged,
     );
@@ -457,14 +451,11 @@ class _MushafViewState extends State<MushafView> {
       _hasMasks = false;
     }
     _lastHiddenWords = const [];
-    if (_yellowWordsNotifier.value.isNotEmpty) {
-      _yellowWordsNotifier.value = const [];
-    }
   }
 
   // Visual synchronization & recitation highlights
   bool _needsSyncAfterModal = false;
-  (QvpPage, int, bool, bool)? _lastVisualState;
+  (QvpPage, (int, int, int)?)? _lastVisualState;
 
   void _onVisualSettingsChanged() {
     _syncVisuals();
@@ -482,45 +473,24 @@ class _MushafViewState extends State<MushafView> {
 
     final app = AppState.instance;
     final ctrl = widget.controller;
-    final bool isSessionActive = _isRecording;
-    final bool isBlurEffective = app.isBlurEffective(
-      isRecording: isSessionActive,
-    );
-    final bool needsTajweedTooltip =
-        !app.hasClickedTajweedWord && app.currentMode == AppMode.tajweed;
-    final state = (
-      page,
-      ctrl.verdictRevision.value,
-      isBlurEffective,
-      needsTajweedTooltip,
-    );
+    final hiddenFrom = app.isBlurMode ? ctrl.nextUnrecitedWord : null;
+    final state = (page, hiddenFrom);
     if (state == _lastVisualState) return;
     _lastVisualState = state;
 
-    if (!isBlurEffective &&
-        !needsTajweedTooltip &&
-        !_hasMasks &&
-        _yellowWordsNotifier.value.isEmpty) {
-      return;
-    }
+    if (hiddenFrom == null && !_hasMasks) return;
 
     final int wordCount = page.words.length;
-    final List<int> yellowWords = [];
     final List<int> hiddenWords = [];
-    final Set<(int, int)> seenAyahsWithYellow = {};
 
     for (int i = 0; i < wordCount; i++) {
       final w = page.words[i];
-      final verdict = ctrl.wordVerdict(w.surah, w.ayah, w.word - 1);
-
-      if (needsTajweedTooltip &&
-          verdict == WordEvaluationVerdict.tajweedWarning) {
-        final ayahKey = (w.surah, w.ayah);
-        if (seenAyahsWithYellow.add(ayahKey)) {
-          yellowWords.add(i);
+      if (hiddenFrom case (final surah, final ayah, final word)) {
+        if (w.surah > surah ||
+            (w.surah == surah &&
+                (w.ayah > ayah || (w.ayah == ayah && w.word > word)))) {
+          hiddenWords.add(i);
         }
-      } else if (isBlurEffective && verdict == null) {
-        hiddenWords.add(i);
       }
     }
 
@@ -536,66 +506,20 @@ class _MushafViewState extends State<MushafView> {
       _hasMasks = false;
       _lastHiddenWords = const [];
     }
-
-    // Notify Tajweed tooltips
-    if (!listEquals(_yellowWordsNotifier.value, yellowWords)) {
-      _yellowWordsNotifier.value = yellowWords;
-    }
   }
 
   void _onWordTap(BuildContext context, QvpPage page, int wordIndex) {
     if (wordIndex < 0 || wordIndex >= page.words.length) return;
-    int effectiveIndex = wordIndex;
-    var w = page.words[effectiveIndex];
-    var surah = w.surah;
-    var ayah = w.ayah;
-    var wordIndex0 = w.word - 1;
-
-    bool isWordYellow(int s, int a, int w0) =>
-        widget.controller.isWordYellow(s, a, w0);
-
-    // Proximity snap: if tapped adjacent to a yellow word on the same line, snap to it.
-    if (!isWordYellow(surah, ayah, wordIndex0)) {
-      if (effectiveIndex > 0 &&
-          page.words[effectiveIndex - 1].line == w.line &&
-          isWordYellow(
-            page.words[effectiveIndex - 1].surah,
-            page.words[effectiveIndex - 1].ayah,
-            page.words[effectiveIndex - 1].word - 1,
-          )) {
-        effectiveIndex = effectiveIndex - 1;
-        w = page.words[effectiveIndex];
-        surah = w.surah;
-        ayah = w.ayah;
-        wordIndex0 = w.word - 1;
-      } else if (effectiveIndex + 1 < page.words.length &&
-          page.words[effectiveIndex + 1].line == w.line &&
-          isWordYellow(
-            page.words[effectiveIndex + 1].surah,
-            page.words[effectiveIndex + 1].ayah,
-            page.words[effectiveIndex + 1].word - 1,
-          )) {
-        effectiveIndex = effectiveIndex + 1;
-        w = page.words[effectiveIndex];
-        surah = w.surah;
-        ayah = w.ayah;
-        wordIndex0 = w.word - 1;
-      }
-    }
-
-    QuranInteractionService.handleWordTap(
-      context: context,
-      surah: surah,
-      ayah: ayah,
-      wordIndex: wordIndex0,
-      wordText: w.text,
-      controller: widget.controller,
-      isRecording: _isRecording,
-      onAyahTap: _notifyUnderlayIfRelevant,
-    );
+    if (_isRecording) return;
+    final word = page.words[wordIndex];
+    if (widget.controller.activeAyahCoordinate == (word.surah, word.ayah))
+      return;
+    widget.controller.selectCoordinate(word.surah, word.ayah);
+    _notifyUnderlayIfRelevant();
   }
 
   void _onDecorationTap(QvpDecorationInfo dec) {
+    if (_isRecording) return;
     if (dec.surah > 0 && dec.ayah > 0) {
       widget.controller.selectCoordinate(dec.surah, dec.ayah);
       _notifyUnderlayIfRelevant(surah: dec.surah, ayah: dec.ayah);
@@ -617,8 +541,11 @@ class _MushafViewState extends State<MushafView> {
     final safeBottom = math.max(padding.bottom, viewPadding.bottom);
     final safeLeft = math.max(padding.left, viewPadding.left);
 
-    final double topPadding = safeTop > 0 ? safeTop + 4.0 : 8.0;
-    final double bottomPadding = safeBottom + ReaderChrome.mushafBottomInset;
+    final double topPadding = widget.embedded
+        ? safeTop
+        : (safeTop > 0 ? safeTop + 4.0 : 8.0);
+    final double bottomPadding =
+        safeBottom + (widget.embedded ? 0 : ReaderChrome.mushafBottomInset);
 
     return Directionality(
       textDirection: TextDirection.rtl,
@@ -693,6 +620,15 @@ class _MushafViewState extends State<MushafView> {
                           },
                           child: PageView.builder(
                             controller: _pageController,
+                            scrollBehavior: ScrollConfiguration.of(context)
+                                .copyWith(
+                                  dragDevices: {
+                                    ...ScrollConfiguration.of(
+                                      context,
+                                    ).dragDevices,
+                                    PointerDeviceKind.mouse,
+                                  },
+                                ),
                             itemCount: QuranMetadata.maxPage,
                             padEnds: false,
                             physics: const ClampingScrollPhysics(),
@@ -735,7 +671,6 @@ class _MushafViewState extends State<MushafView> {
       controller: widget.controller,
       isRecording: widget.isRecording,
       isRecordingListenable: widget.isRecordingListenable,
-      yellowWordsNotifier: _yellowWordsNotifier,
       underlayRepaintListenable: _underlayRepaintListenable,
       overlayRepaintListenable: _overlayRepaintListenable,
       onWordTap: (ctx, page, wordIdx) => _onWordTap(ctx, page, wordIdx),
@@ -816,7 +751,6 @@ class _MushafPageItem extends StatefulWidget {
   final HighlightingController controller;
   final bool isRecording;
   final ValueListenable<bool>? isRecordingListenable;
-  final ValueListenable<List<int>> yellowWordsNotifier;
   final Listenable underlayRepaintListenable;
   final Listenable overlayRepaintListenable;
   final void Function(BuildContext context, QvpPage page, int wordIndex)
@@ -830,7 +764,6 @@ class _MushafPageItem extends StatefulWidget {
     required this.controller,
     required this.isRecording,
     this.isRecordingListenable,
-    required this.yellowWordsNotifier,
     required this.underlayRepaintListenable,
     required this.overlayRepaintListenable,
     required this.onWordTap,
@@ -873,7 +806,6 @@ class _MushafPageItemState extends State<_MushafPageItem>
     _overlayListenable = Listenable.merge([
       widget.overlayRepaintListenable,
       _pageViewCtrl,
-      widget.yellowWordsNotifier,
     ]);
   }
 
@@ -897,7 +829,7 @@ class _MushafPageItemState extends State<_MushafPageItem>
     if (oldWidget.underlayRepaintListenable !=
             widget.underlayRepaintListenable ||
         oldWidget.overlayRepaintListenable != widget.overlayRepaintListenable ||
-        oldWidget.yellowWordsNotifier != widget.yellowWordsNotifier) {
+        oldWidget.controller != widget.controller) {
       _rebuildMergedListenables();
     }
     if (oldWidget.pageNum != widget.pageNum) {
@@ -987,7 +919,7 @@ class _MushafPageItemState extends State<_MushafPageItem>
           controller: _pageViewCtrl,
           panZoomEnabled: false,
           selectionEnabled: false,
-          layout: MushafProvider.mushafLayout,
+          layout: MushafProvider.layoutFor(page),
           hitMaxDistance: 28.0,
           paper: null,
           paperShadow: false,
@@ -1004,7 +936,6 @@ class _MushafPageItemState extends State<_MushafPageItem>
                   page: page,
                   viewCtrl: _pageViewCtrl,
                   controller: widget.controller,
-                  yellowWordsNotifier: widget.yellowWordsNotifier,
                   repaint: _overlayListenable,
                 ),
               ),
@@ -1023,8 +954,7 @@ class _MushafPageItemState extends State<_MushafPageItem>
   QvpPage page,
   QvpViewController viewCtrl,
 ) {
-  final bool hasCustomOffset =
-      viewCtrl.offsetX != 0 || viewCtrl.offsetY != 0;
+  final bool hasCustomOffset = viewCtrl.offsetX != 0 || viewCtrl.offsetY != 0;
   final double scale = viewCtrl.scale != 1.0 || hasCustomOffset
       ? viewCtrl.scale
       : (page.currentLayout?.fitScale ?? 1.0);
@@ -1063,12 +993,7 @@ class _MushafUnderlayPainter extends CustomPainter {
     canvas.scale(transform.scale);
     try {
       final app = AppState.instance;
-      MushafOverlays.paintSurahHeaders(
-        canvas,
-        page,
-        page.currentLayout,
-        colors: app.colors,
-      );
+      MushafOverlays.paintReaderSurahFrames(canvas, page);
       MushafOverlays.paintAyahHighlights(
         canvas,
         page,
@@ -1093,13 +1018,11 @@ class _MushafOverlayPainter extends CustomPainter {
   final QvpPage page;
   final QvpViewController viewCtrl;
   final HighlightingController controller;
-  final ValueListenable<List<int>> yellowWordsNotifier;
 
   _MushafOverlayPainter({
     required this.page,
     required this.viewCtrl,
     required this.controller,
-    required this.yellowWordsNotifier,
     required Listenable repaint,
   }) : super(repaint: repaint);
 
@@ -1113,7 +1036,6 @@ class _MushafOverlayPainter extends CustomPainter {
     canvas.scale(transform.scale);
     try {
       final app = AppState.instance;
-      final c = app.colors;
 
       MushafOverlays.paintWordColorHighlights(
         canvas,
@@ -1122,20 +1044,6 @@ class _MushafOverlayPainter extends CustomPainter {
         controller: controller,
         app: app,
       );
-
-      if (!app.hasClickedTajweedWord &&
-          app.currentMode == AppMode.tajweed &&
-          yellowWordsNotifier.value.isNotEmpty) {
-        MushafOverlays.paintTajweedTooltip(
-          canvas,
-          size,
-          page,
-          page.currentLayout,
-          app: app,
-          goldColor: c.gold,
-          yellowWords: yellowWordsNotifier.value,
-        );
-      }
     } finally {
       canvas.restore();
     }

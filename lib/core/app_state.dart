@@ -9,8 +9,11 @@
 import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'reader_location.dart'
+    if (dart.library.js_interop) 'reader_location_web.dart';
 import 'package:quran_tarteel/quran_tarteel.dart'
     show
+        MatchingPolicy,
         MatchingStrictness,
         ReanchorPolicy,
         RecitationSpeed,
@@ -245,12 +248,17 @@ class AppState extends ChangeNotifier {
   late AppLanguage _lang;
   bool get isArabic => _lang == AppLanguage.ar;
 
+  Future<void> setLanguage(AppLanguage language) async {
+    if (_lang == language) return;
+    _lang = language;
+    languageNotifier.value = language;
+    final preferences = await _getPrefs();
+    await preferences.setString('readerLanguage', language.name);
+  }
+
   // ── Mode ───────────────────────────────────────────────────────────────────
 
   AppMode currentMode = AppMode.tajweed;
-  int tajweedClickCount = 0;
-  bool get hasClickedTajweedWord => tajweedClickCount >= 10;
-  final ValueNotifier<bool> hasClickedTajweedNotifier = ValueNotifier(false);
 
   void setMode(AppMode mode) async {
     if (currentMode != mode) {
@@ -264,32 +272,12 @@ class AppState extends ChangeNotifier {
     }
   }
 
-  Future<void> markTajweedWordClicked() async {
-    if (tajweedClickCount < 10) {
-      tajweedClickCount++;
-      if (tajweedClickCount >= 10) {
-        hasClickedTajweedNotifier.value = true;
-      }
-      notifyListeners();
-      try {
-        final prefs = await _getPrefs();
-        await prefs.setInt('tajweed_click_count', tajweedClickCount);
-      } catch (_) {}
-    }
-  }
-
   // ── Blur Mode ──────────────────────────────────────────────────────────────
 
   bool isBlurMode = false;
 
   /// Dedicated notifier for blur mode changes (allows scoped listening without global ChangeNotifier).
   final ValueNotifier<bool> blurModeNotifier = ValueNotifier<bool>(false);
-
-  /// Whether blur (memorization concealing) should actively conceal unrecited words.
-  /// Strictly active inside an active recitation session (local recording).
-  bool isBlurEffective({bool isRecording = false}) {
-    return isBlurMode && isRecording;
-  }
 
   void toggleBlurMode() async {
     isBlurMode = !isBlurMode;
@@ -313,6 +301,7 @@ class AppState extends ChangeNotifier {
   Future<void> saveMushafPage(int page) async {
     if (!QuranMetadata.isValidPage(page)) return;
     currentMushafPage.value = page;
+    updateReaderLocation(page);
     try {
       final prefs = await _getPrefs();
       await prefs.setInt('last_mushaf_page', page);
@@ -379,9 +368,8 @@ class AppState extends ChangeNotifier {
   }
 
   // ── Tracker Configuration ──────────────────────────────────────────────────
-  // Matching strictness is user-selectable and persisted. The package resolves
-  // the matching policy from it (lookback: 8 words targeting skipped words and
-  // Tajweed warnings, so a re-read mistake re-opens exactly those words).
+  // Matching strictness is user-selectable and persisted. Confirmed lookback
+  // spans up to 30 words and may revisit any verdict for repetition/correction.
   MatchingStrictness _matchingStrictness = MatchingStrictness.general;
   MatchingStrictness get matchingStrictness => _matchingStrictness;
   final ValueNotifier<MatchingStrictness> matchingStrictnessNotifier =
@@ -403,8 +391,22 @@ class AppState extends ChangeNotifier {
         ? RecitationSpeed.normal
         : RecitationSpeed.fast,
     matchingStrictness: _matchingStrictness,
+    policy: const MatchingPolicy(
+      maxLookaheadWords: 3,
+      maxLookbackWords: 30,
+      lookbackTargetVerdicts: {
+        WordEvaluationVerdict.skipped,
+        WordEvaluationVerdict.tajweedWarning,
+        WordEvaluationVerdict.correct,
+      },
+    ),
     enableAutoReanchor: true,
-    reanchor: const ReanchorPolicy(allowBackward: false),
+    // Backstop recovery: fuzzy reanchor may run after ~30 unconsumed ASR
+    // chars (instead of the package default 100) when the reader continues
+    // past an unmatched word, with conservative acceptance (dist ratio
+    // 0.15). Ambiguity guards in the package still apply.
+    reanchorStallThreshold: 30,
+    reanchor: const ReanchorPolicy(allowBackward: false, maxDistRatio: 0.15),
     tajweed: _tajweedConfig,
     enableDebugLogs: kDebugMode,
   );
@@ -573,19 +575,14 @@ class AppState extends ChangeNotifier {
   Future<void> load() async {
     try {
       final prefs = await _getPrefs();
+      _lang = prefs.getString('readerLanguage') == AppLanguage.en.name
+          ? AppLanguage.en
+          : AppLanguage.ar;
 
       isBlurMode = prefs.getBool('blurMode') ?? false;
       blurModeNotifier.value = isBlurMode;
       isTajweedColoring = prefs.getBool('tajweedColoring') ?? false;
       tajweedColoringNotifier.value = isTajweedColoring;
-
-      tajweedClickCount = prefs.getInt('tajweed_click_count') ?? 0;
-      // Migrate old boolean value if present
-      if (tajweedClickCount == 0 &&
-          (prefs.getBool('has_clicked_tajweed_word') ?? false)) {
-        tajweedClickCount = 10;
-      }
-      hasClickedTajweedNotifier.value = (tajweedClickCount >= 10);
 
       final seenBanners = prefs.getStringList('seen_banner_ids');
       if (seenBanners != null) {
@@ -597,7 +594,10 @@ class AppState extends ChangeNotifier {
         1,
         QuranMetadata.getAyahCount(lastSurah),
       );
-      final savedPage = prefs.getInt('last_mushaf_page');
+      final savedPage = resolveReaderPage(
+        kIsWeb ? Uri.base.queryParameters['page'] : null,
+        prefs.getInt('last_mushaf_page'),
+      );
       if (savedPage != null && QuranMetadata.isValidPage(savedPage)) {
         currentMushafPage.value = savedPage;
       }
@@ -646,6 +646,12 @@ class AppState extends ChangeNotifier {
         debugPrint('[AppState] Error loading settings: $e');
       }
     }
+  }
+
+  static int? resolveReaderPage(String? link, int? saved) {
+    final page = int.tryParse(link ?? '');
+    if (page != null && QuranMetadata.isValidPage(page)) return page;
+    return saved != null && QuranMetadata.isValidPage(saved) ? saved : null;
   }
 }
 
@@ -753,8 +759,8 @@ class QuranHighlightPalette {
 
   factory QuranHighlightPalette.fromTheme({required ThemeColors colors}) =>
       QuranHighlightPalette(
-        leadWordBand: colors.gold.withValues(alpha: 0.24),
-        activeAyahBand: colors.gold.withValues(alpha: 0.08),
+        leadWordBand: const Color(0x21000000),
+        activeAyahBand: const Color(0x0d000000),
       );
 
   /// Resolves the foreground ink color directly from a [WordEvaluationVerdict].
@@ -762,9 +768,9 @@ class QuranHighlightPalette {
     WordEvaluationVerdict? verdict,
     ThemeColors colors,
   ) => switch (verdict) {
-    WordEvaluationVerdict.correct => colors.green,
-    WordEvaluationVerdict.tajweedWarning => colors.warning,
-    WordEvaluationVerdict.skipped => colors.red,
+    WordEvaluationVerdict.correct => const Color(0xff1daa61),
+    WordEvaluationVerdict.tajweedWarning => const Color(0xffd9a400),
+    WordEvaluationVerdict.skipped => const Color(0xffb3261e),
     null => null,
   };
 }

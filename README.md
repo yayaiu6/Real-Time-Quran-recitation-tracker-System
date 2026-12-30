@@ -16,11 +16,21 @@
 
 ---
 
+## Local web development
+
+From the project root, run `flutter test tests --concurrency=1` and build with
+`flutter build web --release --base-href / --pwa-strategy=none --no-web-resources-cdn --no-tree-shake-icons --dart-define-from-file=quranlab.json`.
+Keep recognition configuration in the ignored project-root `quranlab.json`.
+Serve `build/web/` over HTTP on loopback for local testing.
+
+See [Reader and recitation architecture](docs/reader_architecture.md) for
+session, navigation, and mistake-review behavior.
+
 ## What It Does
 
 - **Word-by-Word Live Tracking:** Recite while looking at the Mushaf and see instant feedback directly on every word:
   - **Green** — recited correctly
-  - **Yellow** — Tajweed or pronunciation warning (tap the word to inspect exact millisecond diagnostics and tips)
+  - **Yellow** — Tajweed or pronunciation warning
   - **Red** — missed or skipped word
 - **Tajweed & Pronunciation Checking:** Powered by **TajweedFormer V4** (`quranlab_tajweedformer`) and `quran_tarteel`, with per-rule toggles for:
   - **Tashkeel** (vowels / harakat)
@@ -29,8 +39,10 @@
   - **Shaddah** (gemination)
   - **Qalqalah** (echo)
   - **Replaced Letters** (similar articulation letters such as `س` vs `ص`)
+  - **Plain-letter duration** (length of unelongated letter sounds)
+- **Mistake Review:** Open **Mistakes** for the expected recitation, its ayah context, and an explanation. A possible recited word is shown only when the evidence supports it.
 - **Hifz & Hide Verses (Memorization Mode):** Conceal unrecited words on the Mushaf page and reveal each word automatically as you recite from memory.
-- **Hands-Free Page Anchor:** No need to manually tap an ayah before reciting. Open any Mushaf page, press record, and start reading — the app detects which ayah on the page you are reciting and locks onto it automatically.
+- **Hands-Free Localization:** Start reciting from any Surah; the app searches Quran-wide for your place. Choose **Recite this page** in Settings for page-scoped practice.
 - **Voice Search:** Speak any part of an ayah to search all 6,236 ayahs and jump straight to its page.
 - **Offline & Private:** After a one-time ~56 MB model download, speech recognition and Tajweed evaluation run completely on your device without sending audio to the cloud.
 
@@ -46,7 +58,7 @@
 ### 1. Clone and install dependencies
 ```bash
 git clone <repo-url>
-cd 
+cd <checkout-directory>
 flutter pub get
 ```
 

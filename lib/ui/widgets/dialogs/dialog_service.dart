@@ -1,13 +1,8 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:quran_tarteel/quran_tarteel.dart'
-    show ReciterError, VoiceSearchResult;
-import '../../../core/app_state.dart';
-import '../../../core/highlighting_controller.dart';
+import 'package:quran_tarteel/quran_tarteel.dart' show VoiceSearchResult;
 import 'app_alert_dialogs.dart';
-import 'error_detail_dialog.dart';
 import 'voice_search_dialog.dart';
-import 'surah_picker_sheet.dart';
 import 'tajweed_rules_dialog.dart';
 import 'dialog_base.dart';
 
@@ -23,25 +18,6 @@ export 'dialog_base.dart';
 abstract final class DialogService {
   /// Standard modal barrier dimming color across all application dialogs & sheets.
   static final Color barrierColor = DialogTokens.barrierColor;
-
-  /// Opens the Tajweed Phonetic Error breakdown bottom sheet.
-  static void showTajweedError(
-    BuildContext context, {
-    required String word,
-    required List<ReciterError> errors,
-    int? surah,
-    int? ayah,
-    int? wordIndex,
-  }) {
-    ErrorDetailDialog.show(
-      context,
-      word: word,
-      errors: errors,
-      surah: surah,
-      ayah: ayah,
-      wordIndex: wordIndex,
-    );
-  }
 
   /// Displays the Voice Search modal dialog.
   static void showVoiceSearch(
@@ -90,90 +66,5 @@ abstract final class DialogService {
   /// Opens the Tajweed verification rules modal dialog.
   static Future<void> showTajweedSettings(BuildContext context) {
     return TajweedRulesDialog.show(context);
-  }
-
-  /// Opens the Surah Navigator bottom sheet.
-  static Future<void> showSurahPicker(
-    BuildContext context, {
-    required int current,
-    required void Function(int surah, {int? ayah}) onPick,
-  }) {
-    return showDialog<void>(
-      context: context,
-      barrierColor: barrierColor,
-      barrierDismissible: true,
-      builder: (_) => SurahPickerSheet(current: current, onPick: onPick),
-    );
-  }
-}
-
-/// Centralized Quran User Interaction Service.
-///
-/// Handles Ayah selection and word clicks (Tajweed error dialog)
-/// in the Mushaf vector view.
-abstract final class QuranInteractionService {
-  /// Handles selecting/tapping an Ayah without clearing any highlights.
-  static Future<void> selectAyah({
-    required int surah,
-    required int ayah,
-    required HighlightingController controller,
-    VoidCallback? onTap,
-  }) async {
-    controller.selectCoordinate(surah, ayah);
-    onTap?.call();
-  }
-
-  /// Handles tapping a Quranic word.
-  static void handleWordTap({
-    required BuildContext context,
-    required int surah,
-    required int ayah,
-    required int wordIndex,
-    required String wordText,
-    required HighlightingController controller,
-    bool isRecording = false,
-    VoidCallback? onWordErrorTap,
-    VoidCallback? onAyahTap,
-    List<ReciterError>? overrideErrors,
-  }) {
-    final bool isAlreadySelected =
-        controller.targetSurah == surah && controller.activeAyah.value == ayah;
-
-    final errors =
-        overrideErrors ?? controller.wordErrors(surah, ayah, wordIndex);
-    final bool hasYellowError = errors != null && errors.isNotEmpty;
-
-    if (hasYellowError) {
-      if (!isRecording && !isAlreadySelected) {
-        selectAyah(
-          surah: surah,
-          ayah: ayah,
-          controller: controller,
-          onTap: onAyahTap,
-        );
-        return;
-      }
-
-      AppState.instance.markTajweedWordClicked();
-      DialogService.showTajweedError(
-        context,
-        word: wordText,
-        errors: errors,
-        surah: surah,
-        ayah: ayah,
-        wordIndex: wordIndex,
-      );
-      onWordErrorTap?.call();
-      return;
-    }
-
-    if (!isAlreadySelected) {
-      selectAyah(
-        surah: surah,
-        ayah: ayah,
-        controller: controller,
-        onTap: onAyahTap,
-      );
-    }
   }
 }

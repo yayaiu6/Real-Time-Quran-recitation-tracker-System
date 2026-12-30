@@ -1,17 +1,77 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
-import 'package:flutter/foundation.dart' show listEquals;
 import 'package:qvp_flutter/qvp_flutter.dart';
 import '../core/app_state.dart';
-import '../ui/theme/app_theme.dart';
 import '../core/highlighting_controller.dart';
 
 /// Ultra-lightweight, zero-allocation single-pass overlay/underlay painters
 /// for Surah headers and Tajweed tutorial tooltips.
 class MushafOverlays {
-  MushafOverlays._();
+  static final Paint _surahFrameInk = Paint()
+    ..color = const Color(0xff1b1b1b)
+    ..style = PaintingStyle.stroke
+    ..strokeWidth = 1;
 
-  static final Paint _headerFillPaint = Paint()..style = PaintingStyle.fill;
+  /// Ornaments follow the renderer's laid-out title band and leave the Quran
+  /// glyph paths and hit geometry unchanged.
+  static void paintReaderSurahFrames(Canvas canvas, QvpPage page) {
+    for (final header in page.surahHeadersView()) {
+      final width = header.x1 - header.x0;
+      final height = (header.y1 - header.y0) * .84;
+      if (width <= 0 || height <= 4) continue;
+      final centerY = (header.titleY0 + header.titleY1) / 2;
+      final frame = Rect.fromCenter(
+        center: Offset((header.x0 + header.x1) / 2, centerY),
+        width: width,
+        height: height,
+      );
+      canvas.drawRect(frame, _surahFrameInk);
+      canvas.drawRect(frame.deflate(2), _surahFrameInk);
+      final center = Rect.fromCenter(
+        center: frame.center,
+        width: width * .50,
+        height: height - 5,
+      );
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(center, Radius.circular(height / 3)),
+        _surahFrameInk,
+      );
+      for (final x in [frame.left + width * .17, frame.right - width * .17]) {
+        final radius = height * .30;
+        canvas.drawCircle(Offset(x, centerY), radius, _surahFrameInk);
+        final lozenge = Path()
+          ..moveTo(x, centerY - radius * .75)
+          ..quadraticBezierTo(
+            x + radius * .25,
+            centerY - radius * .25,
+            x + radius * .75,
+            centerY,
+          )
+          ..quadraticBezierTo(
+            x + radius * .25,
+            centerY + radius * .25,
+            x,
+            centerY + radius * .75,
+          )
+          ..quadraticBezierTo(
+            x - radius * .25,
+            centerY + radius * .25,
+            x - radius * .75,
+            centerY,
+          )
+          ..quadraticBezierTo(
+            x - radius * .25,
+            centerY - radius * .25,
+            x,
+            centerY - radius * .75,
+          )
+          ..close();
+        canvas.drawPath(lozenge, _surahFrameInk);
+      }
+    }
+  }
+
+  MushafOverlays._();
 
   static final Paint _highlightFillPaint = Paint()..style = PaintingStyle.fill;
   static final Paint _wordFillPaint = Paint()
@@ -26,21 +86,7 @@ class MushafOverlays {
     ..style = PaintingStyle.fill
     ..isAntiAlias = true;
 
-  static final Paint _tooltipBgPaint = Paint()..style = PaintingStyle.fill;
-  static final Paint _tooltipBorderPaint = Paint()
-    ..style = PaintingStyle.stroke
-    ..strokeWidth = 0.7;
-  static const Radius _tooltipRadius = Radius.circular(2);
   static const Radius _highlightCornerRadius = Radius.circular(2);
-  static const TextStyle _tooltipTextStyle = TextStyle(
-    color: AppDesign.ink,
-    fontSize: 7,
-    fontWeight: FontWeight.w600,
-    fontFamily: 'sans-serif',
-  );
-
-  static TextPainter? _cachedPainterAr;
-  static TextPainter? _cachedPainterEn;
 
   static final Expando<_PageWordLayoutCache> _pageWordCaches =
       Expando<_PageWordLayoutCache>();
@@ -54,72 +100,6 @@ class MushafOverlays {
       return cache;
     }
     return cached;
-  }
-
-  static TextPainter _getTooltipTextPainter(bool isArabic) {
-    if (isArabic) {
-      if (_cachedPainterAr == null) {
-        _cachedPainterAr = TextPainter(
-          text: const TextSpan(text: 'اضغط هنا', style: _tooltipTextStyle),
-          textAlign: TextAlign.center,
-          textDirection: TextDirection.rtl,
-        )..layout();
-        final w = (_cachedPainterAr!.width + 8).roundToDouble();
-        _cachedPainterAr!.layout(minWidth: w, maxWidth: w);
-      }
-      return _cachedPainterAr!;
-    } else {
-      if (_cachedPainterEn == null) {
-        _cachedPainterEn = TextPainter(
-          text: const TextSpan(text: 'Tap here', style: _tooltipTextStyle),
-          textAlign: TextAlign.center,
-          textDirection: TextDirection.ltr,
-        )..layout();
-        final w = (_cachedPainterEn!.width + 8).roundToDouble();
-        _cachedPainterEn!.layout(minWidth: w, maxWidth: w);
-      }
-      return _cachedPainterEn!;
-    }
-  }
-
-  /// Single-pass underlay: Paints elegant modern cards behind Surah titles.
-  static void paintSurahHeaders(
-    Canvas canvas,
-    QvpPage page,
-    QvpLayout? layout, {
-    required ThemeColors colors,
-  }) {
-    if (page.isDisposed) return;
-    final headers = page.surahHeadersView();
-    if (headers.isEmpty) return;
-
-    final l = layout ?? page.readLayout() ?? page.currentLayout;
-    if (l == null) return;
-
-    final double contentW = l.contentW;
-
-    final Color paper = colors.surfaceHigh;
-    final Color band = Color.alphaBlend(
-      colors.gold.withValues(alpha: 0.07),
-      paper,
-    );
-
-    _headerFillPaint.color = band;
-
-    for (final h in headers) {
-      final double top = h.y1 > h.y0 ? h.y0 : (h.titleY0 - 6.0);
-      final double bottom = h.y1 > h.y0 ? h.y1 : (h.titleY1 + 6.0);
-      if (bottom <= top) continue;
-
-      final double left = (h.x1 > h.x0 && h.x0 >= 0) ? h.x0 : 0.0;
-      final double right = (h.x1 > h.x0 && h.x1 <= contentW) ? h.x1 : contentW;
-
-      final rect = Rect.fromLTRB(left, top, right, bottom);
-      canvas.drawRRect(
-        RRect.fromRectAndRadius(rect, const Radius.circular(4)),
-        _headerFillPaint,
-      );
-    }
   }
 
   /// Single-pass underlay: Paints continuous Ayah background highlight box
@@ -324,10 +304,8 @@ class MushafOverlays {
       for (final w in ayahWords) {
         if (w.nPaths <= 0) continue;
 
-        final Color? color = QuranHighlightPalette.inkForVerdict(
-          controller.wordVerdict(w.surah, w.ayah, w.word - 1),
-          c,
-        );
+        final verdict = controller.wordVerdict(w.surah, w.ayah, w.word - 1);
+        final Color? color = QuranHighlightPalette.inkForVerdict(verdict, c);
 
         if (color == null) continue;
 
@@ -354,168 +332,18 @@ class MushafOverlays {
           canvas.drawPath(path, _wordFillPaint);
         }
         if (open) canvas.restore();
+        if (ls > 0 &&
+            (verdict?.name == 'skipped' || verdict?.name == 'tajweedWarning')) {
+          final box = page.wordBoxFast(w.index, layout: l);
+          final radius = 1.2 * ls;
+          final y = box.y1 - radius;
+          for (var x = box.x0 + radius; x <= box.x1 - radius; x += radius * 4) {
+            canvas.drawCircle(Offset(x, y), radius, _wordFillPaint);
+          }
+        }
       }
     }
   }
-
-  /// Single-pass overlay: Paints onboarding Tajweed tutorial tooltip ("اضغط هنا") beneath yellow words.
-  static void paintTajweedTooltip(
-    Canvas canvas,
-    Size size,
-    QvpPage page,
-    QvpLayout? layout, {
-    required AppState app,
-    required Color goldColor,
-    required List<int> yellowWords,
-  }) {
-    if (app.hasClickedTajweedWord ||
-        app.currentMode != AppMode.tajweed ||
-        page.isDisposed ||
-        yellowWords.isEmpty) {
-      return;
-    }
-
-    final l = layout ?? page.currentLayout ?? page.readLayout();
-    if (l == null) return;
-
-    final textPainter = _getTooltipTextPainter(app.isArabic);
-    final tooltipWidth = textPainter.width;
-    final tooltipHeight = (textPainter.height + 2).roundToDouble();
-
-    final double maxW = l.contentW > 0 ? l.contentW : size.width;
-
-    // Badge geometry is cached per (page, layout, yellowWords) with zero full-page FFI calls.
-    if (!identical(page, _tooltipCachePage) ||
-        !identical(l, _tooltipCacheLayout) ||
-        !listEquals(yellowWords, _tooltipCacheWords)) {
-      _tooltipCachePage = page;
-      _tooltipCacheLayout = l;
-      _tooltipCacheWords = yellowWords;
-      _tooltipCacheBadges = _computeTooltipBadges(
-        page,
-        l,
-        yellowWords,
-        tooltipWidth: tooltipWidth,
-        tooltipHeight: tooltipHeight,
-        maxW: maxW,
-      );
-    }
-    final badges = _tooltipCacheBadges;
-    if (badges == null || badges.isEmpty) return;
-
-    _tooltipBgPaint.color = goldColor;
-    for (final (rawX, by) in badges) {
-      final double bx = rawX.roundToDouble();
-
-      final bgRect = RRect.fromLTRBR(
-        bx,
-        by,
-        bx + tooltipWidth,
-        by + tooltipHeight,
-        _tooltipRadius,
-      );
-
-      _tooltipBgPaint
-        ..shader = null
-        ..color = goldColor;
-      canvas.drawRRect(bgRect, _tooltipBgPaint);
-      canvas.drawRRect(bgRect.deflate(0.35), _tooltipBorderPaint);
-      textPainter.paint(canvas, Offset(bx, by + 1.0));
-    }
-  }
-
-  static QvpPage? _tooltipCachePage;
-  static QvpLayout? _tooltipCacheLayout;
-  static List<int>? _tooltipCacheWords;
-  static List<(double, double)>? _tooltipCacheBadges;
-
-  /// Resolves badge positions for the current yellow words: one badge per
-  /// ayah, placed beneath its first word's line, then spread apart so badges
-  /// never overlap and stay inside the content bounds.
-  static List<(double, double)> _computeTooltipBadges(
-    QvpPage page,
-    QvpLayout layout,
-    List<int> yellowWords, {
-    required double tooltipWidth,
-    required double tooltipHeight,
-    required double maxW,
-  }) {
-    final Set<(int, int)> seenAyahs = {};
-    final Map<int, List<int>> wordsByLine = {};
-    for (final wordIdx in yellowWords) {
-      if (wordIdx < 0 || wordIdx >= page.words.length) continue;
-      final w = page.words[wordIdx];
-      final ayahKey = (w.surah, w.ayah);
-      if (seenAyahs.add(ayahKey)) {
-        final line = w.line;
-        (wordsByLine[line] ??= []).add(wordIdx);
-      }
-    }
-
-    const double minGap = 2.0;
-
-    final badges = <(double, double)>[];
-    for (final wordsOnLine in wordsByLine.values) {
-      final List<_BadgePosition> lineBadges = [];
-
-      for (final wordIdx in wordsOnLine) {
-        final box = page.wordBoxFast(wordIdx, layout: layout);
-        final double centerX = (box.x0 + box.x1) / 2.0;
-        final double idealX = centerX - tooltipWidth / 2.0;
-        final double tooltipY = (box.y1 + 1.0).roundToDouble();
-
-        lineBadges.add(_BadgePosition(x: idealX, y: tooltipY));
-      }
-
-      if (lineBadges.length > 1) {
-        lineBadges.sort((a, b) => a.x.compareTo(b.x));
-
-        for (int i = 0; i < lineBadges.length - 1; i++) {
-          final cur = lineBadges[i];
-          final next = lineBadges[i + 1];
-          if (cur.x + tooltipWidth + minGap > next.x) {
-            final overlap = (cur.x + tooltipWidth + minGap) - next.x;
-            cur.x -= overlap / 2.0;
-            next.x += overlap / 2.0;
-          }
-        }
-
-        for (int i = 1; i < lineBadges.length; i++) {
-          if (lineBadges[i].x < lineBadges[i - 1].x + tooltipWidth + minGap) {
-            lineBadges[i].x = lineBadges[i - 1].x + tooltipWidth + minGap;
-          }
-        }
-
-        if (lineBadges.last.x + tooltipWidth > maxW - 4.0) {
-          final shift = (lineBadges.last.x + tooltipWidth) - (maxW - 4.0);
-          for (final b in lineBadges) {
-            b.x -= shift;
-          }
-        }
-        if (lineBadges.first.x < 4.0) {
-          final shift = 4.0 - lineBadges.first.x;
-          for (final b in lineBadges) {
-            b.x += shift;
-          }
-        }
-      } else if (lineBadges.isNotEmpty) {
-        lineBadges.first.x = lineBadges.first.x
-            .clamp(4.0, maxW - tooltipWidth - 4.0)
-            .roundToDouble();
-      }
-
-      for (final badge in lineBadges) {
-        badges.add((badge.x, badge.y));
-      }
-    }
-    return badges;
-  }
-}
-
-class _BadgePosition {
-  double x;
-  final double y;
-  _BadgePosition({required this.x, required this.y});
 }
 
 class _LineHighlightGeometry {

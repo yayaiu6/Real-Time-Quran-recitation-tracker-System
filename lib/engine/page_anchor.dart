@@ -10,11 +10,7 @@ typedef PageAnchorCoord = ({int surah, int ayah, int wordInAyah});
 
 /// Event emitted when hands-free page discovery anchors onto a verse on the
 /// visible Mushaf page.
-typedef PageAnchorEvent = ({
-  int surah,
-  int ayah,
-  int wordInAyah,
-});
+typedef PageAnchorEvent = ({int surah, int ayah, int wordInAyah});
 
 /// Result produced by [PageAnchorCoordinator] once a verse on the active Mushaf
 /// page is uniquely identified.
@@ -22,11 +18,13 @@ class PageAnchorResolution {
   final PageAnchorCoord target;
   final int stripLeadingChars;
   final List<TranscriptionResult> replayTranscripts;
+  final bool global;
 
   const PageAnchorResolution({
     required this.target,
     required this.stripLeadingChars,
     required this.replayTranscripts,
+    this.global = false,
   });
 }
 
@@ -38,14 +36,19 @@ class PageAnchorScope {
   /// True when the page opens at least one non-Fatihah, non-Tawbah surah and
   /// does not contain `1:1` (so spoken Basmalah is a header, not a verse).
   final bool stripBasmalahPrefix;
+  final bool global;
 
   const PageAnchorScope({
     required this.pageNumber,
     required this.ayahs,
     this.stripBasmalahPrefix = false,
+    this.global = false,
   });
 
-  bool get isEmpty => ayahs.isEmpty;
+  const PageAnchorScope.quranWide()
+    : this(pageNumber: 0, ayahs: const {}, global: true);
+
+  bool get isEmpty => !global && ayahs.isEmpty;
   bool contains(int surah, int ayah) => ayahs.contains((surah, ayah));
 
   /// Builds a deduplicated [PageAnchorScope] from visible `(surah, ayah)` pairs.
@@ -91,7 +94,7 @@ class PageAnchorCoordinator {
   final VoiceSearchController _search;
 
   final List<({int streamEpoch, TranscriptionResult result, String phonemes})>
-      _pendingEpochs = [];
+  _pendingEpochs = [];
 
   PageAnchorScope? _scope;
   bool _armed = false;
@@ -99,18 +102,20 @@ class PageAnchorCoordinator {
   int _generation = 0;
   bool _disposed = false;
   String? _basmalahPhonemes;
+  ({PageAnchorCoord target, String query})? _globalCandidate;
+  bool _globalSearchInFlight = false;
 
   PageAnchorCoordinator({
     required this.repository,
     this.ignorePrefixes = const [],
     bool enableDebugLogs = false,
   }) : _search = VoiceSearchController(
-          repository: repository,
-          ignorePrefixes: ignorePrefixes,
-          useAdaptiveErrorRatio: true,
-          allowSuffixFallback: true,
-          enableDebugLogs: enableDebugLogs,
-        );
+         repository: repository,
+         ignorePrefixes: ignorePrefixes,
+         useAdaptiveErrorRatio: true,
+         allowSuffixFallback: true,
+         enableDebugLogs: enableDebugLogs,
+       );
 
   Stream<QuranTarteelLog> get onLog => _search.onLog;
   bool get enableDebugLogs => _search.enableDebugLogs;
@@ -126,10 +131,7 @@ class PageAnchorCoordinator {
   /// Arms one-shot hands-free discovery scoped strictly to [scope].
   void arm(PageAnchorScope scope) {
     if (_disposed) return;
-    _setScope(
-      scope.isEmpty ? null : scope,
-      armed: !scope.isEmpty,
-    );
+    _setScope(scope.isEmpty ? null : scope, armed: !scope.isEmpty);
     if (_armed) unawaited(_ensureIndexReady());
   }
 
@@ -148,6 +150,8 @@ class PageAnchorCoordinator {
   void _clearBuffers() {
     _generation++;
     _pendingEpochs.clear();
+    _globalCandidate = null;
+    _globalSearchInFlight = false;
     _search.clear();
   }
 
@@ -157,10 +161,7 @@ class PageAnchorCoordinator {
     _armedNotifier.value = value;
   }
 
-  void _setScope(
-    PageAnchorScope? scope, {
-    required bool armed,
-  }) {
+  void _setScope(PageAnchorScope? scope, {required bool armed}) {
     _scope = scope;
     _setArmed(armed);
     _clearBuffers();
@@ -201,8 +202,10 @@ class PageAnchorCoordinator {
       }
     }
     if (scope.stripBasmalahPrefix && repository.isLoaded) {
-      final basmalah = _basmalahPhonemes ??=
-          repository.getVerse(1, 1).phonemeWords.join();
+      final basmalah = _basmalahPhonemes ??= repository
+          .getVerse(1, 1)
+          .phonemeWords
+          .join();
       offset = _matchPrefixEnd(query, offset, basmalah);
     }
     return offset;
@@ -222,10 +225,12 @@ class PageAnchorCoordinator {
     if (phonemes.isEmpty) return null;
 
     _recordEpoch(res, phonemes);
+    if (scope.global) return _evaluateGlobal();
     final combined = _combinedPhonemes();
     final int prefixStrip = computePrefixStripLength(combined, scope);
-    final String query =
-        prefixStrip < combined.length ? combined.substring(prefixStrip) : '';
+    final String query = prefixStrip < combined.length
+        ? combined.substring(prefixStrip)
+        : '';
 
     if (query.isEmpty) {
       if (res.isFinal && prefixStrip > 0) _pendingEpochs.clear();
@@ -242,7 +247,9 @@ class PageAnchorCoordinator {
     if (_disposed || !_armed || evalGen != _generation) {
       return null;
     }
-    if (searchRes == null || !searchRes.isUnique || searchRes.topMatch == null) {
+    if (searchRes == null ||
+        !searchRes.isUnique ||
+        searchRes.topMatch == null) {
       return null;
     }
 
@@ -255,6 +262,57 @@ class PageAnchorCoordinator {
       stripLeadingChars: prefixStrip,
       replayTranscripts: replay,
     );
+  }
+
+  Future<PageAnchorResolution?> _evaluateGlobal() async {
+    if (_globalSearchInFlight) return null;
+    final generation = _generation;
+    _globalSearchInFlight = true;
+    try {
+      if (!await _ensureIndexReady() || generation != _generation) return null;
+      final query = _pendingEpochs.last.phonemes;
+      final epoch = _pendingEpochs.last.streamEpoch;
+      if (query.length < 18) return null;
+      final result = await _search.processRealtime(query, minLength: 18);
+      if (_disposed || generation != _generation) return null;
+      if (_pendingEpochs.last.streamEpoch != epoch ||
+          !_pendingEpochs.last.phonemes.startsWith(query)) {
+        _globalCandidate = null;
+        return null;
+      }
+      final match = result?.topMatch;
+      if (match == null || !result!.isUnique) {
+        _globalCandidate = null;
+        return null;
+      }
+      final target = PageAnchorScope.extractAnchorCoord(match);
+      final verses = repository.getSurah(target.surah);
+      if (target.ayah < 1 || target.ayah > verses.length) return null;
+      final words = verses[target.ayah - 1].phonemeWords;
+      if (target.wordInAyah >= words.length) return null;
+      final previous = _globalCandidate;
+      _globalCandidate = (target: target, query: query);
+      if (previous == null ||
+          previous.target != target ||
+          query.length <= previous.query.length ||
+          !query.startsWith(previous.query)) {
+        return null;
+      }
+      final transcript = _pendingEpochs.last.result;
+      final cut = findGlobalReplayCut([
+        transcript,
+      ], words.skip(target.wordInAyah).take(2).toList());
+      if (cut == null) return null;
+      _setScope(null, armed: false);
+      return PageAnchorResolution(
+        target: target,
+        stripLeadingChars: cut,
+        replayTranscripts: [transcript],
+        global: true,
+      );
+    } finally {
+      if (generation == _generation) _globalSearchInFlight = false;
+    }
   }
 
   Future<VoiceSearchResult?> _queryScoped({
@@ -350,4 +408,57 @@ class PageAnchorCoordinator {
     _search.dispose();
     _armedNotifier.dispose();
   }
+}
+
+/// Finds a unique whole-word occurrence with original token boundaries.
+int? findGlobalReplayCut(
+  List<TranscriptionResult> transcripts,
+  List<String> words,
+) {
+  String normalize(String text) {
+    final out = StringBuffer();
+    int? previous;
+    for (final char in text.codeUnits) {
+      if (char != previous) out.writeCharCode(char);
+      previous = char;
+    }
+    return out.toString();
+  }
+
+  final expected = words.map(normalize).toList();
+  if (expected.isEmpty || expected.any((word) => word.isEmpty)) return null;
+  var offset = 0;
+  int? found;
+  for (final transcript in transcripts) {
+    final tokens = transcript.tokens
+        .where((token) => !PhoneticSymbols.isControlToken(token))
+        .toList();
+    final boundaries = [0];
+    for (final token in tokens) {
+      boundaries.add(boundaries.last + token.length);
+    }
+    Set<int> wordEnds(int start, String word) {
+      final ends = <int>{};
+      var evidence = '';
+      for (var i = start; i < tokens.length; i++) {
+        evidence = normalize(evidence + tokens[i]);
+        if (!word.startsWith(evidence)) break;
+        if (word == evidence) ends.add(i + 1);
+      }
+      return ends;
+    }
+
+    for (var start = 0; start < tokens.length; start++) {
+      var heads = {start};
+      for (final word in expected) {
+        heads = {for (final head in heads) ...wordEnds(head, word)};
+        if (heads.isEmpty) break;
+      }
+      if (heads.isEmpty) continue;
+      if (found != null) return null;
+      found = offset + boundaries[start];
+    }
+    offset += boundaries.last;
+  }
+  return found;
 }
