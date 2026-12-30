@@ -6,6 +6,12 @@ page geometry. Page browsing, the active recitation position, and an explicitly
 selected practice target are separate. The reader restores the last page unless
 the browser opens a valid page link.
 
+Search groups page, Surah, and ayah matches in one reader-width view. Its
+microphone uses the existing voice-search session, which cannot run alongside
+recitation capture. Selecting a voice match opens the ayah; closing Search or
+returning to typing cancels voice capture. Settings applies language immediately
+and keeps Tajweed edits as a draft until the user starts Tajweed mode.
+
 A recitation take begins with Quran-wide localization by default. Page practice
 uses a selected passage or a page-scoped anchor, and voice search is a separate
 interaction. Localization can establish a scorer target but cannot create

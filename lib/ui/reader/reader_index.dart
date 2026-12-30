@@ -9,7 +9,7 @@ import 'reader_shell.dart';
 
 enum _IndexTab { surahs, parts, bookmarks }
 
-/// The tab and order survive closing the index, just like the reference.
+/// Retains the selected tab and sort order when the reader reopens the index.
 class ReaderIndexSelection {
   _IndexTab _tab = _IndexTab.surahs;
   bool _descending = false;

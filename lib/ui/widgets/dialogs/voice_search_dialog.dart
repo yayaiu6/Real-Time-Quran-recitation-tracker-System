@@ -747,7 +747,7 @@ class _VoiceSearchDialogState extends State<VoiceSearchDialog>
                 ),
               ),
               const SizedBox(height: AppSpace.xs),
-              _CandidateVerseText(
+              VoiceSearchVersePreview(
                 key: ValueKey(
                   '${match.surah}:${match.startAyah}:${match.endAyah}:${match.startWordIdx}:${match.endWordIdx}',
                 ),
@@ -766,18 +766,18 @@ class _VoiceSearchDialogState extends State<VoiceSearchDialog>
 /// ([QvpPassage]) sliced to at most 2 rows around the matched words, baked
 /// into a cached [ui.Picture] so [MushafProvider] page evictions and dialog
 /// animations add zero overhead.
-class _CandidateVerseText extends StatefulWidget {
+class VoiceSearchVersePreview extends StatefulWidget {
   final AyahSearchMatch match;
   final ThemeColors colors;
 
-  const _CandidateVerseText({
+  const VoiceSearchVersePreview({
     super.key,
     required this.match,
     required this.colors,
   });
 
   @override
-  State<_CandidateVerseText> createState() => _CandidateVerseTextState();
+  State<VoiceSearchVersePreview> createState() => _CandidateVerseTextState();
 }
 
 typedef _BakeKey = (int, int, int, int, int, int, int, int);
@@ -788,7 +788,7 @@ typedef _BakedPassage = ({
   _BakeKey key,
 });
 
-class _CandidateVerseTextState extends State<_CandidateVerseText> {
+class _CandidateVerseTextState extends State<VoiceSearchVersePreview> {
   static const double _lineHeightPx = 30.0;
   static const double _padY = 2.0;
 
@@ -815,7 +815,7 @@ class _CandidateVerseTextState extends State<_CandidateVerseText> {
   }
 
   @override
-  void didUpdateWidget(covariant _CandidateVerseText old) {
+  void didUpdateWidget(covariant VoiceSearchVersePreview old) {
     super.didUpdateWidget(old);
     final a = old.match;
     final b = widget.match;
@@ -955,7 +955,12 @@ class _CandidateVerseTextState extends State<_CandidateVerseText> {
     }
   }
 
-  static bool _isMatchedWord(int surah, int ayah, int word1, AyahSearchMatch m) {
+  static bool _isMatchedWord(
+    int surah,
+    int ayah,
+    int word1,
+    AyahSearchMatch m,
+  ) {
     final int idx0 = word1 - 1;
     if (surah != m.surah ||
         idx0 < 0 ||
@@ -1300,7 +1305,10 @@ class _CountdownTrackPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final Radius radius = Radius.circular(size.height / 2);
     _paint.color = colors.surfaceVariant;
-    canvas.drawRRect(RRect.fromRectAndRadius(Offset.zero & size, radius), _paint);
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(Offset.zero & size, radius),
+      _paint,
+    );
 
     final double fraction = (1.0 - animation.value).clamp(0.0, 1.0);
     if (fraction <= 0) return;

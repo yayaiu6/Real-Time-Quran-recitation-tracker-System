@@ -112,8 +112,8 @@ class AppAudioProcessor {
   }
 
   /// Zeroes only the next [duration] of captured audio (plus a 120ms tail) so
-  /// a locally played cue never reaches the recognizer. Mirrors the reference
-  /// cue-mute without touching any recognition audio setting.
+  /// a locally played cue never reaches the recognizer. Recognition settings
+  /// stay unchanged during the mute window.
   void muteFor(Duration duration) {
     final int now = _cueClock.elapsedMilliseconds;
     _muteFromMs = now > _muteUntilMs ? now : _muteFromMs;

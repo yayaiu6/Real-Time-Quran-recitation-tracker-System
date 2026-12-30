@@ -42,7 +42,7 @@ session, navigation, and mistake-review behavior.
   - **Plain-letter duration** (length of unelongated letter sounds)
 - **Mistake Review:** Open **Mistakes** for the expected recitation, its ayah context, and an explanation. A possible recited word is shown only when the evidence supports it.
 - **Hifz & Hide Verses (Memorization Mode):** Conceal unrecited words on the Mushaf page and reveal each word automatically as you recite from memory.
-- **Hands-Free Localization:** Start reciting from any Surah; the app searches Quran-wide for your place. Choose **Recite this page** in Settings for page-scoped practice.
+- **Hands-Free Localization:** Start reciting from any Surah; the app searches Quran-wide for your place. Press and hold the Surah title for **Reading options**, then choose **Recite this page** for page-scoped practice or **Hide controls** for an uncluttered page.
 - **Voice Search:** Speak any part of an ayah to search all 6,236 ayahs and jump straight to its page.
 - **Offline & Private:** After a one-time ~56 MB model download, speech recognition and Tajweed evaluation run completely on your device without sending audio to the cloud.
 

@@ -280,6 +280,7 @@ class _OrchestratorState extends State<_Orchestrator>
   final QuranRepository _repo = QuranRepository();
   late final RecitationEngine _engine;
   final ValueNotifier<bool> _voiceSearchLoadingNotifier = ValueNotifier(false);
+  final ValueNotifier<bool> _voiceSearchActive = ValueNotifier(false);
   final ValueNotifier<VoiceSearchResult?> _voiceSearchResultNotifier =
       ValueNotifier(null);
   late final DockNoticeController _dockNotices;
@@ -310,8 +311,8 @@ class _OrchestratorState extends State<_Orchestrator>
   Future<void>? _engineWarmUp;
   bool _isEngineWarmUpRunning = false;
   bool _isCancellingEngineDownload = false;
-  bool _isVoiceSearching = false;
-  bool _isVoiceSearchPaused = false;
+  bool get _isVoiceSearching => _voiceSearchActive.value;
+  set _isVoiceSearching(bool active) => _voiceSearchActive.value = active;
   bool _voiceSearchCancelRequested = false;
   String _voiceSearchAsrText = '';
   bool _voiceSearchEvalInFlight = false;
@@ -385,7 +386,9 @@ class _OrchestratorState extends State<_Orchestrator>
       _voiceSearchLoadingNotifier.value = loading;
     });
     _voiceSearchResultSub = _engine.onSearchResult.listen((res) {
-      _voiceSearchResultNotifier.value = res;
+      if (_isVoiceSearching && !_voiceSearchCancelRequested) {
+        _voiceSearchResultNotifier.value = res;
+      }
     });
     _recitationSub = _engine.onRecitationEvent.listen(_onRecitationEvent);
     _pageAnchorSub = _engine.onPageAnchored.listen(_onPageAnchored);
@@ -405,11 +408,13 @@ class _OrchestratorState extends State<_Orchestrator>
       if (_recordingSessionActive && !_isVoiceSearching) {
         _latestTrackingTranscript = res.text;
       }
-      if (!mounted || !_isVoiceSearching || _isVoiceSearchPaused) return;
+      if (!mounted || !_isVoiceSearching || _voiceSearchCancelRequested) return;
       _voiceSearchAsrText = res.text;
       _pendingVoiceSearchText = res.text;
       _pendingVoiceSearchFinal = _pendingVoiceSearchFinal || res.isFinal;
-      if (!_voiceSearchEvalInFlight) unawaited(_drainVoiceSearchEval());
+      if (!_isToggling && !_voiceSearchEvalInFlight) {
+        unawaited(_drainVoiceSearchEval());
+      }
     });
 
     _init();
@@ -436,6 +441,7 @@ class _OrchestratorState extends State<_Orchestrator>
     }
     _browserHidden = state == AppLifecycleState.hidden;
     if (_browserHidden) {
+      if (_isVoiceSearching) unawaited(_cancelVoiceSearch());
       if (!_isRecording || _browserCaptureSuspended) return;
       _browserCaptureSuspended = true;
       _engine.cancelPageAnchor();
@@ -945,6 +951,7 @@ class _OrchestratorState extends State<_Orchestrator>
     _pageAnchorSub?.cancel();
     _engineErrorSub?.cancel();
     _voiceSearchLoadingNotifier.dispose();
+    _voiceSearchActive.dispose();
     _voiceSearchResultNotifier.dispose();
     _waitingForTracking.dispose();
     _dockNotices.dispose();
@@ -1041,7 +1048,10 @@ class _OrchestratorState extends State<_Orchestrator>
     }
   }
 
-  Future<bool> _ensureEngineReady({bool syncTarget = true}) async {
+  Future<bool> _ensureEngineReady({
+    bool syncTarget = true,
+    bool Function()? isCancelled,
+  }) async {
     final progressTracker = ModelDownloadProgressTracker();
 
     if (!_engine.isInitialized) {
@@ -1060,9 +1070,10 @@ class _OrchestratorState extends State<_Orchestrator>
         }
         if (!_engine.isInitialized) {
           final bool cached = await _engine.isModelCached();
+          if (isCancelled?.call() ?? false) return false;
           if (!cached) {
             final accepted = await _confirmPrimaryModelDownload();
-            if (!accepted) return false;
+            if (!accepted || (isCancelled?.call() ?? false)) return false;
           }
           await _engine.initialize(
             onDownloadProgress: progressTracker.onProgress,
@@ -1094,6 +1105,7 @@ class _OrchestratorState extends State<_Orchestrator>
       }
     }
 
+    if (isCancelled?.call() ?? false) return false;
     final int? targetSurah = syncTarget
         ? ((_ctrl?.targetSurah ?? 0) > 0
               ? _ctrl!.targetSurah
@@ -1130,7 +1142,6 @@ class _OrchestratorState extends State<_Orchestrator>
       return;
     }
     _clearOnFirstPageAnchor = false;
-    _isVoiceSearchPaused = false;
     _engine.cancelPageAnchor();
     _dockNotices.clear();
     _recordingSessionActive = false;
@@ -1333,23 +1344,13 @@ class _OrchestratorState extends State<_Orchestrator>
     _pendingVoiceSearchFinal = false;
     try {
       final target = await _engine.processRealtimeSearch(text);
-      if (!mounted ||
-          session != _voiceSearchSession ||
-          !_isVoiceSearching ||
-          _isVoiceSearchPaused) {
+      if (!mounted || session != _voiceSearchSession || !_isVoiceSearching) {
         return;
       }
       if (target != null) {
-        await _stopVoiceSearch(precalculatedTarget: target);
+        await _stopVoiceSearch(useCurrentResult: true);
       } else if (isFinal && _pendingVoiceSearchText == null) {
-        final current = _engine.currentSearchResult;
-        if (current == null || current.candidates.isEmpty) {
-          _log(
-            'VoiceSearch',
-            'Auto-stopping on VAD endpoint (no matches found)',
-          );
-          await _stopVoiceSearch();
-        }
+        await _stopVoiceSearch();
       }
     } catch (e) {
       _log('VOICE_SEARCH', '❌ Realtime search error: $e');
@@ -1357,52 +1358,43 @@ class _OrchestratorState extends State<_Orchestrator>
       _voiceSearchEvalInFlight = false;
       if (mounted &&
           _isVoiceSearching &&
-          !_isVoiceSearchPaused &&
+          !_voiceSearchCancelRequested &&
           _pendingVoiceSearchText != null) {
         unawaited(_drainVoiceSearchEval());
       }
     }
   }
 
-  /// Toggles global voice search across the Quran
-  Future<void> _toggleVoiceSearch() async {
-    if (_isToggling && !_isVoiceSearching) return;
-
-    if (_isVoiceSearching) {
-      await _stopVoiceSearch();
-    } else {
-      if (_isRecording) {
-        await _toggleRecord();
-      }
-      await _startVoiceSearch();
+  Future<bool> _startVoiceSearch() async {
+    if (!mounted || _isRecording || _isVoiceSearching || _isToggling) {
+      return false;
     }
-  }
-
-  Future<void> _startVoiceSearch() async {
-    if (_isVoiceSearching || _isToggling) return;
     _isToggling = true;
     _voiceSearchCancelRequested = false;
     _resetVoiceSearchEval();
+    _voiceSearchResultNotifier.value = null;
+    _voiceSearchAsrText = '';
+    bool cancelled() =>
+        !mounted || _voiceSearchCancelRequested || _browserHidden;
 
     try {
-      if (!await _ensureMicPermission(PermissionReason.voiceSearch)) {
-        return;
+      if (!await _ensureMicPermission(PermissionReason.voiceSearch) ||
+          cancelled()) {
+        return false;
       }
 
-      if (!await _ensureEngineReady(syncTarget: false)) {
-        return;
+      if (!await _ensureEngineReady(
+            syncTarget: false,
+            isCancelled: cancelled,
+          ) ||
+          cancelled()) {
+        return false;
       }
 
       // Suspend highlighting tracking while voice search uses the engine buffer.
       _engine.finalize();
 
-      // SHOW UI IMMEDIATELY!
-      if (mounted) {
-        setState(() {
-          _isVoiceSearching = true;
-        });
-      }
-      _voiceSearchAsrText = '';
+      setState(() => _isVoiceSearching = true);
 
       await _engine.startSearch();
       if (_voiceSearchCancelRequested || !mounted) {
@@ -1410,16 +1402,14 @@ class _OrchestratorState extends State<_Orchestrator>
         if (mounted && _isVoiceSearching) {
           setState(() => _isVoiceSearching = false);
         }
-        return;
+        return false;
       }
 
       _engine.resetBuffer();
-      _isVoiceSearchPaused = false;
-
       try {
         await _audio.start(
           onChunk: (chunk, isFinal) {
-            if (!_isVoiceSearchPaused && !_voiceSearchCancelRequested) {
+            if (!_voiceSearchCancelRequested && _isVoiceSearching) {
               _engine.transcribe(chunk, isFinal: isFinal);
             }
           },
@@ -1431,7 +1421,7 @@ class _OrchestratorState extends State<_Orchestrator>
           setState(() => _isVoiceSearching = false);
           AppState.instance.showMicErrorBanner();
         }
-        return;
+        return false;
       }
 
       if (_voiceSearchCancelRequested || !mounted) {
@@ -1440,76 +1430,64 @@ class _OrchestratorState extends State<_Orchestrator>
         if (mounted && _isVoiceSearching) {
           setState(() => _isVoiceSearching = false);
         }
+        return false;
       }
+      return true;
     } catch (e) {
       _log('VOICE_SEARCH', '❌ START ERROR: $e');
       _engine.clearSearch();
       if (mounted) setState(() => _isVoiceSearching = false);
+      return false;
     } finally {
       _isToggling = false;
+      if (mounted &&
+          _isVoiceSearching &&
+          !_voiceSearchCancelRequested &&
+          !_voiceSearchEvalInFlight &&
+          _pendingVoiceSearchText != null) {
+        unawaited(_drainVoiceSearchEval());
+      }
     }
   }
 
+  Future<void> _cancelVoiceSearch() async {
+    _voiceSearchCancelRequested = true;
+    _resetVoiceSearchEval();
+    await _stopVoiceSearch(discard: true);
+  }
+
   Future<void> _stopVoiceSearch({
-    ({int surah, int ayah})? precalculatedTarget,
+    bool discard = false,
+    bool useCurrentResult = false,
   }) async {
     if (!_isVoiceSearching) return;
-    _resetVoiceSearchEval();
-    _voiceSearchCancelRequested = true;
     if (_isToggling) {
-      _isVoiceSearchPaused = false;
-      if (mounted) {
-        setState(() {
-          _isVoiceSearching = false;
-        });
-      }
       return;
     }
+    _resetVoiceSearchEval();
+    final session = _voiceSearchSession;
+    _voiceSearchCancelRequested = true;
     _isToggling = true;
-    _isVoiceSearchPaused = false;
 
     try {
       await _audio.stop();
       _engine.resetBuffer();
-
-      if (mounted) {
-        setState(() {
-          _isVoiceSearching = false;
-        });
-      }
-
-      ({int surah, int ayah})? target = precalculatedTarget;
-      target ??= await _engine.stopSearch(_voiceSearchAsrText);
-      _engine.clearSearch();
-      if (!mounted) return;
-      if (target != null && _ctrl != null) {
-        _ctrl!.selectCoordinate(target.surah, target.ayah);
-        MushafProvider.instance.syncPositionAndPage(target.surah, target.ayah);
-      } else {
-        if (_ctrl != null) {
-          final int currentSurah = _ctrl!.targetSurah != 0
-              ? _ctrl!.targetSurah
-              : AppState.instance.lastSurah;
-          _engine.setTarget(surah: currentSurah, ayah: _ctrl!.activeAyah.value);
+      if (!discard && mounted && session == _voiceSearchSession) {
+        if (!useCurrentResult) {
+          await _engine.stopSearch(_voiceSearchAsrText);
         }
-
-        AppState.instance.showAyahNotFoundBanner();
+        if (mounted && session == _voiceSearchSession) {
+          _voiceSearchResultNotifier.value = _engine.currentSearchResult;
+        }
       }
     } catch (e) {
       _log('VOICE_SEARCH', '❌ STOP ERROR: $e');
     } finally {
-      _isToggling = false;
-    }
-  }
-
-  void _onVoiceSearchHoldChanged(bool isPaused) {
-    _isVoiceSearchPaused = isPaused;
-    if (!isPaused) {
-      _engine.resetBuffer();
-      _audio.clearBuffer();
-      if (_isVoiceSearching && !_voiceSearchEvalInFlight) {
-        unawaited(_drainVoiceSearchEval());
+      if (mounted) {
+        _engine.clearSearch();
+        setState(() => _isVoiceSearching = false);
       }
+      _isToggling = false;
     }
   }
 
@@ -1592,7 +1570,6 @@ class _OrchestratorState extends State<_Orchestrator>
       isLoadingEngine: _isEngineLoading,
       isVoiceSearching: _isVoiceSearching,
       dockNoticeListenable: _dockNotices.listenable,
-      voiceSearchResultNotifier: _voiceSearchResultNotifier,
       onToggleRecord: _toggleRecord,
       waitingForTracking: _waitingForTracking,
       onStartPagePractice: () {
@@ -1600,12 +1577,14 @@ class _OrchestratorState extends State<_Orchestrator>
         _useVisiblePageOnStart = true;
         unawaited(_toggleRecord());
       },
-      onVoiceSearchToggle: _toggleVoiceSearch,
-      isVoiceSearchLoading: _voiceSearchLoadingNotifier,
-      onVoiceSearchHoldChanged: _onVoiceSearchHoldChanged,
-      onSelectVoiceCandidate: (surah, ayah) {
-        _stopVoiceSearch(precalculatedTarget: (surah: surah, ayah: ayah));
-      },
+      voiceSearch: (
+        active: _voiceSearchActive,
+        preparing: _voiceSearchLoadingNotifier,
+        results: _voiceSearchResultNotifier,
+        start: _startVoiceSearch,
+        finish: _stopVoiceSearch,
+        cancel: _cancelVoiceSearch,
+      ),
     );
   }
 }

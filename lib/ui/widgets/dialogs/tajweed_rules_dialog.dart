@@ -2,26 +2,23 @@ import 'package:flutter/material.dart';
 import 'package:quran_tarteel/quran_tarteel.dart'
     show MatchingStrictness, TajweedConfig;
 import '../../../core/app_state.dart';
+import '../../reader/reader_settings_sheet.dart';
 import '../../theme/app_theme.dart';
-import 'dialog_base.dart';
 
 // ══════════════════════════════════════════════════════════════════════════════
 // TAJWEED VERIFICATION RULES MODAL DIALOG
 // ══════════════════════════════════════════════════════════════════════════════
 
-/// Ultra-lightweight modal dialog for toggling Tajweed verification rules.
-///
-/// Built on [AppDialog] and [DialogTokens]: a master "All" radio row followed
-/// by flat toggle rows with a single gold accent, and Start / Stop actions.
+/// Edits Tajweed rules and matching strictness before applying a reading mode.
 class TajweedRulesDialog extends StatefulWidget {
   const TajweedRulesDialog({super.key});
 
   /// Displays the Tajweed rules dialog modally.
   static Future<void> show(BuildContext context) {
-    return showDialog<void>(
-      context: context,
-      barrierColor: DialogTokens.barrierColor,
-      builder: (_) => const TajweedRulesDialog(),
+    return showReaderSettingsSheet<void>(
+      context,
+      title: (arabic) => arabic ? 'أحكام التجويد' : 'Tajweed Rules',
+      body: (_, _) => const TajweedRulesDialog(),
     );
   }
 
@@ -130,210 +127,114 @@ class _TajweedRulesDialogState extends State<TajweedRulesDialog> {
   @override
   Widget build(BuildContext context) {
     final app = AppState.instance;
-    final c = app.colors;
     final isAr = app.isArabic;
     final allSelected = _allSelected;
 
-    return AppDialog(
-      maxWidth: 380,
-      padding: const EdgeInsets.fromLTRB(18, 18, 18, 16),
-      title: isAr ? 'أحكام التجويد' : 'Tajweed Rules',
-      showCloseButton: false,
-      scrollable: true,
-      customActions: Row(
-        // In RTL (Arabic), MainAxisAlignment.end aligns the action pair to the
-        // left edge with the primary action ("تشغيل") at the far left.
-        mainAxisAlignment: MainAxisAlignment.end,
-        children: [
-          SizedBox(
-            height: 48,
-            child: OutlinedButton(
-              onPressed: _onTurnOff,
-              style: OutlinedButton.styleFrom(
-                foregroundColor: c.error,
-                backgroundColor: c.error.withValues(alpha: 0.08),
-                side: BorderSide(color: c.error.withValues(alpha: 0.24)),
-                minimumSize: const Size(0, 48),
-                padding: const EdgeInsets.symmetric(horizontal: 22),
-                shape: const StadiumBorder(),
-                textStyle: AppType.buttonFor(isAr),
-              ),
-              child: Text(isAr ? 'إيقاف' : 'Stop'),
-            ),
-          ),
-          const SizedBox(width: AppSpace.xs),
-          Tooltip(
-            message: _config.isAnyCheckEnabled
-                ? ''
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const SizedBox(height: 4),
+
+        ReaderSettingsChoices<MatchingStrictness>(
+          options: {
+            MatchingStrictness.general: isAr ? 'عام' : 'General',
+            MatchingStrictness.strict: isAr ? 'دقيق' : 'Strict',
+          },
+          selected: _strictness,
+          onSelect: (value) => setState(() => _strictness = value),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(4, 6, 4, 0),
+          child: Text(
+            _strictness == MatchingStrictness.strict
+                ? (isAr
+                      ? 'مطابقة حرفية دقيقة لكل كلمة'
+                      : 'Exact letter-by-letter matching')
                 : (isAr
-                      ? 'اختر قاعدة واحدة على الأقل للبدء'
-                      : 'Select at least one rule to start'),
-            child: AppGoldButton(
-              label: isAr ? 'تشغيل' : 'Start',
-              onPressed: _config.isAnyCheckEnabled ? _onStart : null,
-              height: 48,
-            ),
+                      ? 'متسامح مع أخطاء النطق البسيطة'
+                      : 'Tolerant of minor pronunciation slips'),
+            style: AppType.micro.copyWith(color: readerSettingsMuted),
           ),
-        ],
-      ),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          const SizedBox(height: 4),
+        ),
+        const SizedBox(height: 10),
 
-          // ── Matching strictness ──
-          SegmentedButton<MatchingStrictness>(
-            segments: [
-              ButtonSegment<MatchingStrictness>(
-                value: MatchingStrictness.general,
-                label: Text(isAr ? 'عام' : 'General'),
-                icon: const Icon(Icons.speed_rounded, size: 16),
-              ),
-              ButtonSegment<MatchingStrictness>(
-                value: MatchingStrictness.strict,
-                label: Text(isAr ? 'دقيق' : 'Strict'),
-                icon: const Icon(Icons.verified_rounded, size: 16),
-              ),
-            ],
-            selected: {_strictness},
-            onSelectionChanged: (s) => setState(() => _strictness = s.single),
+        Material(
+          color: Colors.white,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+            side: const BorderSide(color: readerSettingsBorder),
           ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(4, 6, 4, 0),
-            child: Text(
-              _strictness == MatchingStrictness.strict
-                  ? (isAr
-                        ? 'مطابقة حرفية دقيقة لكل كلمة'
-                        : 'Exact letter-by-letter matching')
-                  : (isAr
-                        ? 'متسامح مع أخطاء النطق البسيطة'
-                        : 'Tolerant of minor pronunciation slips'),
-              style: AppType.micro.copyWith(color: c.muted),
-            ),
-          ),
-          const SizedBox(height: 10),
-
-          // ── Rules card ──
-          ClipRRect(
-            borderRadius: BorderRadius.circular(AppDesign.rLg),
-            child: ColoredBox(
-              color: c.surfaceHigh.withValues(alpha: 0.45),
-              child: Column(
-                children: [
-                  // Master switch, pinned above the individual rules.
-                  _SelectAllTile(
-                    allSelected: allSelected,
-                    isAr: isAr,
-                    onTap: _toggleAll,
-                  ),
-                  Divider(
-                    height: 1,
-                    thickness: 1,
-                    color: c.border.withValues(alpha: 0.50),
-                  ),
-                  for (var idx = 0; idx < _rules.length; idx++)
-                    _RuleTile(
-                      titleAr: _rules[idx].$2,
-                      titleEn: _rules[idx].$3,
-                      noteAr: _rules[idx].$1 == 'checkQalqalah'
-                          ? _qalqalahNoteAr
-                          : null,
-                      noteEn: _rules[idx].$1 == 'checkQalqalah'
-                          ? _qalqalahNoteEn
-                          : null,
-                      isSelected: _isChecked(_rules[idx].$1),
-                      isAr: isAr,
-                      onTap: () => _toggle(_rules[idx].$1),
-                    ),
-                ],
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// Radio-style master row: selects or clears every rule at once.
-class _SelectAllTile extends StatelessWidget {
-  final bool allSelected;
-  final bool isAr;
-  final VoidCallback onTap;
-
-  const _SelectAllTile({
-    required this.allSelected,
-    required this.isAr,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final c = AppState.instance.colors;
-    final Duration morph = AppMotion.resolve(context, AppMotion.fast);
-
-    return Material(
-      color: allSelected
-          ? c.primary.withValues(alpha: AppStateLayer.container)
-          : Colors.transparent,
-      child: InkWell(
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(
-            horizontal: AppSpace.md,
-            vertical: AppSpace.sm,
-          ),
-          child: Row(
+          clipBehavior: Clip.antiAlias,
+          child: Column(
             children: [
-              DecoratedBox(
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  border: Border.all(
-                    color: allSelected
-                        ? c.primary
-                        : c.muted.withValues(alpha: 0.40),
-                    width: 1.6,
-                  ),
-                ),
-                child: SizedBox(
-                  width: 22,
-                  height: 22,
-                  child: Center(
-                    child: AnimatedScale(
-                      duration: morph,
-                      curve: AppDesign.ease,
-                      scale: allSelected ? 1 : 0,
-                      child: DecoratedBox(
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          color: c.primary,
-                        ),
-                        child: const SizedBox(width: 10, height: 10),
-                      ),
-                    ),
-                  ),
-                ),
+              _RuleTile(
+                titleAr: 'الكل',
+                titleEn: 'All',
+                isSelected: allSelected,
+                isAr: isAr,
+                onTap: _toggleAll,
               ),
-              const SizedBox(width: AppSpace.sm),
-              Expanded(
-                child: Text(
-                  isAr ? 'الكل' : 'All',
-                  style: AppType.body.copyWith(
-                    color: allSelected ? c.text : c.textSecondary,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
+              const Divider(
+                height: 1,
+                thickness: 1,
+                color: readerSettingsBorder,
               ),
+              for (var idx = 0; idx < _rules.length; idx++)
+                _RuleTile(
+                  titleAr: _rules[idx].$2,
+                  titleEn: _rules[idx].$3,
+                  noteAr: _rules[idx].$1 == 'checkQalqalah'
+                      ? _qalqalahNoteAr
+                      : null,
+                  noteEn: _rules[idx].$1 == 'checkQalqalah'
+                      ? _qalqalahNoteEn
+                      : null,
+                  isSelected: _isChecked(_rules[idx].$1),
+                  isAr: isAr,
+                  onTap: () => _toggle(_rules[idx].$1),
+                ),
             ],
           ),
         ),
-      ),
+        const SizedBox(height: 12),
+        Wrap(
+          alignment: WrapAlignment.end,
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            TextButton(
+              onPressed: _onTurnOff,
+              style: TextButton.styleFrom(
+                backgroundColor: readerSettingsControl,
+                foregroundColor: readerSettingsMuted,
+                minimumSize: const Size(88, 44),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+              ),
+              child: Text(isAr ? 'إيقاف' : 'Stop'),
+            ),
+            FilledButton(
+              onPressed: _config.isAnyCheckEnabled ? _onStart : null,
+              style: FilledButton.styleFrom(
+                backgroundColor: readerSettingsAccent,
+                foregroundColor: Colors.white,
+                minimumSize: const Size(88, 44),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+              ),
+              child: Text(isAr ? 'تشغيل' : 'Start'),
+            ),
+          ],
+        ),
+      ],
     );
   }
 }
 
-/// One flat rule row: tonal fill when active, solid gold check square.
+/// A rule control with a directional switch and an optional explanation.
 class _RuleTile extends StatelessWidget {
   final String titleAr;
   final String titleEn;
@@ -355,13 +256,10 @@ class _RuleTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final c = AppState.instance.colors;
     final Duration morph = AppMotion.resolve(context, AppMotion.fast);
 
-    return Material(
-      color: isSelected
-          ? c.primary.withValues(alpha: AppStateLayer.container)
-          : Colors.transparent,
+    return Semantics(
+      toggled: isSelected,
       child: InkWell(
         onTap: onTap,
         child: Padding(
@@ -371,33 +269,6 @@ class _RuleTile extends StatelessWidget {
           ),
           child: Row(
             children: [
-              DecoratedBox(
-                decoration: BoxDecoration(
-                  color: isSelected ? c.primary : Colors.transparent,
-                  borderRadius: BorderRadius.circular(AppRadius.xs),
-                  border: Border.all(
-                    color: isSelected
-                        ? c.primary
-                        : c.muted.withValues(alpha: 0.40),
-                    width: 1.6,
-                  ),
-                ),
-                child: SizedBox(
-                  width: 22,
-                  height: 22,
-                  child: AnimatedScale(
-                    duration: morph,
-                    curve: AppDesign.ease,
-                    scale: isSelected ? 1 : 0,
-                    child: const Icon(
-                      Icons.check_rounded,
-                      size: AppSize.iconSm,
-                      color: Colors.white,
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(width: AppSpace.sm),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -405,8 +276,8 @@ class _RuleTile extends StatelessWidget {
                   children: [
                     Text(
                       isAr ? titleAr : titleEn,
-                      style: AppType.body.copyWith(
-                        color: isSelected ? c.text : c.textSecondary,
+                      style: AppType.bodySmall.copyWith(
+                        color: readerSettingsInk,
                         fontWeight: isSelected
                             ? FontWeight.w600
                             : FontWeight.w500,
@@ -417,13 +288,43 @@ class _RuleTile extends StatelessWidget {
                       Text(
                         note,
                         style: AppType.micro.copyWith(
-                          color: c.muted,
+                          color: readerSettingsMuted,
                           fontWeight: FontWeight.w500,
                           height: 1.25,
                         ),
                       ),
                     ],
                   ],
+                ),
+              ),
+              const SizedBox(width: 12),
+              AnimatedContainer(
+                duration: morph,
+                curve: AppDesign.ease,
+                width: 38,
+                height: 22,
+                padding: const EdgeInsets.all(3),
+                decoration: BoxDecoration(
+                  color: isSelected
+                      ? readerSettingsAccent
+                      : const Color(0xffb4c4bb),
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: AnimatedAlign(
+                  duration: morph,
+                  curve: AppDesign.ease,
+                  alignment: isSelected
+                      ? AlignmentDirectional.centerEnd
+                      : AlignmentDirectional.centerStart,
+                  child: const SizedBox.square(
+                    dimension: 16,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: Colors.white,
+                      ),
+                    ),
+                  ),
                 ),
               ),
             ],

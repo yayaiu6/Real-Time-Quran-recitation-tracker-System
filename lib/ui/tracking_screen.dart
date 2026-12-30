@@ -12,6 +12,7 @@ import '../core/app_state.dart';
 import 'widgets/reader_banner.dart';
 import 'reader/reader_index.dart';
 import 'reader/reader_shell.dart';
+import 'reader/reader_settings_sheet.dart';
 import 'reader/reader_search.dart';
 import 'reader/reader_mistakes.dart';
 import '../mushaf/mushaf_view.dart';
@@ -27,12 +28,8 @@ class TrackingScreen extends StatefulWidget {
   final Future<void> Function() onToggleRecord;
   final VoidCallback onStartPagePractice;
   final ValueListenable<bool> waitingForTracking;
-  final VoidCallback onVoiceSearchToggle;
   final bool isLoadingEngine;
-  final ValueListenable<bool>? isVoiceSearchLoading;
-  final ValueListenable<VoiceSearchResult?>? voiceSearchResultNotifier;
-  final void Function(int surah, int ayah)? onSelectVoiceCandidate;
-  final ValueChanged<bool>? onVoiceSearchHoldChanged;
+  final ReaderSearchVoice? voiceSearch;
 
   const TrackingScreen({
     super.key,
@@ -41,15 +38,11 @@ class TrackingScreen extends StatefulWidget {
     required this.isRecording,
     required this.isVoiceSearching,
     required this.dockNoticeListenable,
-    this.voiceSearchResultNotifier,
-    this.onSelectVoiceCandidate,
-    this.onVoiceSearchHoldChanged,
+    this.voiceSearch,
     required this.onToggleRecord,
     required this.onStartPagePractice,
     required this.waitingForTracking,
-    required this.onVoiceSearchToggle,
     this.isLoadingEngine = false,
-    this.isVoiceSearchLoading,
   });
 
   @override
@@ -130,7 +123,7 @@ class _TrackingScreenState extends State<TrackingScreen>
         AppState.instance.currentMushafPage.value,
       );
       if (widget.isRecording) widget.onToggleRecord();
-      if (widget.isVoiceSearching) widget.onVoiceSearchToggle();
+      if (widget.isVoiceSearching) widget.voiceSearch?.cancel();
       return;
     }
 
@@ -152,7 +145,7 @@ class _TrackingScreenState extends State<TrackingScreen>
           widget.onToggleRecord();
         }
         if (widget.isVoiceSearching) {
-          widget.onVoiceSearchToggle();
+          widget.voiceSearch?.cancel();
         }
       }
     }
@@ -187,27 +180,6 @@ class _TrackingScreenState extends State<TrackingScreen>
     if (widget.isRecording && !oldWidget.isRecording) {
       AppState.instance.dismissBanner();
       _lastAyah = widget.controller.activeAyah.value;
-    }
-
-    if (widget.isVoiceSearching && !oldWidget.isVoiceSearching) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted && widget.isVoiceSearching) {
-          DialogService.showVoiceSearch(
-            context,
-            onStop: widget.onVoiceSearchToggle,
-            isLoading: widget.isVoiceSearchLoading,
-            searchResultNotifier: widget.voiceSearchResultNotifier,
-            onSelectCandidate: widget.onSelectVoiceCandidate,
-            onHoldChanged: widget.onVoiceSearchHoldChanged,
-          );
-        }
-      });
-    } else if (!widget.isVoiceSearching && oldWidget.isVoiceSearching) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted && Navigator.of(context).canPop()) {
-          Navigator.of(context).popUntil((route) => route.isFirst);
-        }
-      });
     }
   }
 
@@ -254,6 +226,20 @@ class _TrackingScreenState extends State<TrackingScreen>
   String _label(String ar, String en) => AppState.instance.isArabic ? ar : en;
 
   void _goToPage(int page) => AppState.instance.currentMushafPage.value = page;
+
+  void _showSearch() {
+    showReaderSearch(
+      context,
+      isArabic: AppState.instance.isArabic,
+      voice: widget.isRecording ? null : widget.voiceSearch,
+      startWithVoice: false,
+      onPage: _goToPage,
+      onSelect: (surah, ayah, {required fromVoice}) {
+        if (fromVoice) widget.controller.selectCoordinate(surah, ayah);
+        MushafProvider.instance.syncPositionAndPage(surah, ayah);
+      },
+    );
+  }
 
   Future<void> _showIndex() async {
     final app = AppState.instance;
@@ -332,70 +318,39 @@ class _TrackingScreenState extends State<TrackingScreen>
     }
   }
 
-  Future<void> _showTools(
-    VoidCallback onHideControls,
-  ) => showModalBottomSheet<void>(
-    context: context,
-    backgroundColor: const Color(0xfff7fcfa),
-    constraints: const BoxConstraints(maxWidth: 560),
-    showDragHandle: true,
-    builder: (sheet) => Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        ValueListenableBuilder<AppLanguage>(
-          valueListenable: AppState.instance.languageNotifier,
-          builder: (context, language, _) => ListTile(
-            leading: const Icon(Icons.language),
-            title: Text(_label('لغة الواجهة', 'Interface language')),
-            trailing: DropdownButton<AppLanguage>(
-              value: language,
-              items: const [
-                DropdownMenuItem(value: AppLanguage.ar, child: Text('العربية')),
-                DropdownMenuItem(value: AppLanguage.en, child: Text('English')),
-              ],
-              onChanged: (value) {
-                if (value != null) AppState.instance.setLanguage(value);
+  Future<void> _showSettings() async {
+    final openRules = await showReaderSettings(context);
+    if (mounted && openRules == true)
+      DialogService.showTajweedSettings(context);
+  }
+
+  Future<void> _showReadingActions(VoidCallback onHideControls) =>
+      showReaderSettingsSheet<void>(
+        context,
+        title: (_) => _label('خيارات القراءة', 'Reading options'),
+        body: (sheet, _) => Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.my_location),
+              title: Text(_label('تسميع الصفحة', 'Recite this page')),
+              enabled: !widget.isRecording && !widget.isVoiceSearching,
+              onTap: () {
+                Navigator.pop(sheet);
+                widget.onStartPagePractice();
               },
             ),
-          ),
+            ListTile(
+              leading: const Icon(Icons.fullscreen),
+              title: Text(_label('إخفاء الأدوات', 'Hide controls')),
+              onTap: () {
+                Navigator.pop(sheet);
+                onHideControls();
+              },
+            ),
+          ],
         ),
-        ListTile(
-          leading: const Icon(Icons.mic_none),
-          title: Text(_label('البحث الصوتي', 'Voice search')),
-          enabled: !widget.isRecording,
-          onTap: () {
-            Navigator.pop(sheet);
-            widget.onVoiceSearchToggle();
-          },
-        ),
-        ListTile(
-          leading: const Icon(Icons.tune),
-          title: Text(_label('أحكام التجويد', 'Tajweed settings')),
-          onTap: () {
-            Navigator.pop(sheet);
-            DialogService.showTajweedSettings(context);
-          },
-        ),
-        ListTile(
-          leading: const Icon(Icons.my_location),
-          title: Text(_label('تسميع الصفحة', 'Recite this page')),
-          enabled: !widget.isRecording && !widget.isVoiceSearching,
-          onTap: () {
-            Navigator.pop(sheet);
-            widget.onStartPagePractice();
-          },
-        ),
-        ListTile(
-          leading: const Icon(Icons.fullscreen),
-          title: Text(_label('إخفاء الأدوات', 'Hide controls')),
-          onTap: () {
-            Navigator.pop(sheet);
-            onHideControls();
-          },
-        ),
-      ],
-    ),
-  );
+      );
 
   Widget _header(AppState app, VoidCallback onHideControls) =>
       ValueListenableBuilder<int>(
@@ -458,11 +413,15 @@ class _TrackingScreenState extends State<TrackingScreen>
           Expanded(
             child: TextButton(
               onPressed: _showIndex,
+              onLongPress: () => _showReadingActions(onHideControls),
               style: TextButton.styleFrom(
                 alignment: AlignmentDirectional.centerStart,
               ),
               child: Semantics(
-                hint: _label('فتح الفهرس', 'Open index'),
+                hint: _label(
+                  'فتح الفهرس، أو اضغط مطولاً لخيارات القراءة',
+                  'Open index. Long press for reading options.',
+                ),
                 child: ValueListenableBuilder<int>(
                   valueListenable: _surahNotifier,
                   builder: (context, surah, _) => Column(
@@ -530,22 +489,12 @@ class _TrackingScreenState extends State<TrackingScreen>
           ),
           IconButton(
             tooltip: _label('البحث', 'Search'),
-            onPressed: () => Navigator.of(context).push<void>(
-              MaterialPageRoute(
-                builder: (_) => ReaderSearch(
-                  isArabic: app.isArabic,
-                  onPage: _goToPage,
-                  onSelect: (surah, ayah) {
-                    MushafProvider.instance.syncPositionAndPage(surah, ayah);
-                  },
-                ),
-              ),
-            ),
+            onPressed: _showSearch,
             icon: const Icon(Icons.search),
           ),
           IconButton(
             tooltip: _label('الإعدادات', 'Settings'),
-            onPressed: () => _showTools(onHideControls),
+            onPressed: _showSettings,
             icon: const Icon(Icons.settings_outlined),
           ),
         ],
@@ -641,7 +590,7 @@ class _TrackingScreenState extends State<TrackingScreen>
                   onPressed: () {
                     app.dismissBanner();
                     if (widget.isVoiceSearching) {
-                      widget.onVoiceSearchToggle();
+                      widget.voiceSearch?.cancel();
                     } else {
                       widget.onToggleRecord();
                     }

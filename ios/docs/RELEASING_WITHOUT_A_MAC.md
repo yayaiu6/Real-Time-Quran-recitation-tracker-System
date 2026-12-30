@@ -16,7 +16,6 @@ A release is started by pushing a tag. That is the whole interface.
 Install [Git for Windows](https://git-scm.com/download/win). Then:
 
 ```bash
-# TODO: Update repo URL when migrating from Iam-Muslim/Natlu
 git clone https://github.com/Iam-Muslim/Natlu.git
 cd Natlu
 ```

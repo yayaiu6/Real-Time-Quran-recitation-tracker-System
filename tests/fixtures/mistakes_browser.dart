@@ -142,7 +142,6 @@ class _FixtureState extends State<_Fixture> {
           onToggleRecord: () async {},
           onStartPagePractice: () {},
           waitingForTracking: waiting,
-          onVoiceSearchToggle: () {},
         ),
       ),
     ),
