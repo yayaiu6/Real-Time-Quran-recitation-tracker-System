@@ -55,6 +55,9 @@ class ReaderShell extends StatefulWidget {
   final String restoreLabel;
   final bool forceControls;
 
+  static double readerWidth(double width, double height) =>
+      math.min(width, math.max(400, (height - 176) / 1.5));
+
   @override
   State<ReaderShell> createState() => _ReaderShellState();
 }
@@ -77,10 +80,7 @@ class _ReaderShellState extends State<ReaderShell> {
       body: LayoutBuilder(
         builder: (context, bounds) => Center(
           child: SizedBox(
-            width: math.min(
-              bounds.maxWidth,
-              math.max(400, (bounds.maxHeight - 176) / 1.5),
-            ),
+            width: ReaderShell.readerWidth(bounds.maxWidth, bounds.maxHeight),
             child: DecoratedBox(
               decoration: const BoxDecoration(
                 color: Color(0xfffbfbfb),

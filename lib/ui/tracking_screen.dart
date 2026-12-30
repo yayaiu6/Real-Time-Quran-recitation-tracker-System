@@ -10,6 +10,7 @@ import 'notifications/dock_notice.dart';
 import 'widgets/dialogs/dialog_service.dart';
 import '../core/app_state.dart';
 import 'widgets/reader_banner.dart';
+import 'reader/reader_index.dart';
 import 'reader/reader_shell.dart';
 import 'reader/reader_search.dart';
 import 'reader/reader_mistakes.dart';
@@ -63,6 +64,7 @@ class _TrackingScreenState extends State<TrackingScreen>
   int? _lastAyah;
   int? _lastSurah;
   final Set<int> _bookmarks = {};
+  final _indexSelection = ReaderIndexSelection();
   SharedPreferences? _readerPreferences;
 
   @override
@@ -253,193 +255,53 @@ class _TrackingScreenState extends State<TrackingScreen>
 
   void _goToPage(int page) => AppState.instance.currentMushafPage.value = page;
 
-  Future<void> _showIndex() => showModalBottomSheet<void>(
-    context: context,
-    backgroundColor: const Color(0xfffbfbfb),
-    constraints: const BoxConstraints(maxWidth: 560),
-    showDragHandle: true,
-    isScrollControlled: true,
-    builder: (sheet) {
-      final provider = MushafProvider.instance;
-      final bookmarks = _bookmarks.toList()..sort();
-      final surahs = List.generate(114, (index) => index + 1);
-      final currentPage = AppState.instance.currentMushafPage.value;
-      final currentPlace = provider.isReady
-          ? provider.atlas.pageRange(currentPage)?.first
-          : null;
-      final currentPart = currentPlace == null
-          ? null
-          : provider.atlas.juzOf(currentPlace.$1, currentPlace.$2);
-      var alphabetical = false;
-      void openPage(int page) {
-        Navigator.pop(sheet);
-        _goToPage(page);
-      }
-
-      void openAyah(int surah, int ayah) {
-        Navigator.pop(sheet);
-        provider.syncPositionAndPage(surah, ayah);
-      }
-
-      String name(int surah) => _label(
-        QuranMetadata.getSurahNameArabic(surah),
-        QuranMetadata.getSurahNameEnglish(surah),
-      );
-
-      return FractionallySizedBox(
-        heightFactor: .85,
-        child: SafeArea(
-          child: DefaultTabController(
-            length: 3,
-            child: Column(
-              children: [
-                ListTile(
-                  title: Text(_label('الفهرس', 'Index')),
-                  trailing: IconButton(
-                    tooltip: _label('إغلاق الفهرس', 'Close index'),
-                    onPressed: () => Navigator.pop(sheet),
-                    icon: const Icon(Icons.close),
-                  ),
-                ),
-                ListTile(
-                  leading: const Icon(Icons.history),
-                  title: Text(_label('موضع القراءة', 'Current place')),
-                  subtitle: Text(
-                    currentPlace == null
-                        ? '${_label('صفحة', 'Page')} $currentPage'
-                        : '${name(currentPlace.$1)} · ${currentPlace.$2} · ${_label('صفحة', 'Page')} $currentPage',
-                  ),
-                  onTap: () {
-                    if (currentPlace == null) {
-                      openPage(currentPage);
-                    } else {
-                      openAyah(currentPlace.$1, currentPlace.$2);
-                    }
-                  },
-                ),
-                TabBar(
-                  tabs: [
-                    Tab(text: _label('السور', 'Surahs')),
-                    Tab(text: _label('الأجزاء', 'Parts')),
-                    Tab(text: _label('العلامات', 'Bookmarks')),
-                  ],
-                ),
-                Expanded(
-                  child: TabBarView(
-                    children: [
-                      StatefulBuilder(
-                        builder: (context, update) => Column(
-                          children: [
-                            TextButton.icon(
-                              icon: const Icon(Icons.sort),
-                              label: Text(
-                                alphabetical
-                                    ? _label('ترتيب أبجدي', 'Alphabetical')
-                                    : _label('ترتيب المصحف', 'Quran order'),
-                              ),
-                              onPressed: () => update(() {
-                                alphabetical = !alphabetical;
-                                surahs.sort(
-                                  alphabetical
-                                      ? (a, b) => name(a).compareTo(name(b))
-                                      : (a, b) => a.compareTo(b),
-                                );
-                              }),
-                            ),
-                            Expanded(
-                              child: ListView.builder(
-                                itemCount: surahs.length,
-                                itemBuilder: (context, index) {
-                                  final surah = surahs[index];
-                                  final page = provider.getPageForAyah(
-                                    surah,
-                                    1,
-                                  );
-                                  return ListTile(
-                                    selected: surah == _effectiveSurah,
-                                    leading: Text('$surah'),
-                                    title: Text(name(surah)),
-                                    subtitle: page == null
-                                        ? null
-                                        : Text(
-                                            '${_label('صفحة', 'Page')} $page',
-                                          ),
-                                    onTap: page == null
-                                        ? null
-                                        : () => openPage(page),
-                                  );
-                                },
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      ListView.builder(
-                        itemCount: 30,
-                        itemBuilder: (context, index) {
-                          final part = index + 1;
-                          final start = provider.isReady
-                              ? provider.atlas.juz(part)
-                              : null;
-                          if (start == null) return const SizedBox.shrink();
-                          return ExpansionTile(
-                            key: PageStorageKey(('reader-part', part)),
-                            initiallyExpanded: part == currentPart,
-                            title: Text('${_label('الجزء', 'Part')} $part'),
-                            subtitle: Text(
-                              '${name(start.surah)} · ${start.ayah}',
-                            ),
-                            children: [
-                              for (var quarter = 0; quarter < 8; quarter++)
-                                if (provider.atlas.rubuAlHizb(
-                                      index * 8 + quarter + 1,
-                                    )
-                                    case final location?)
-                                  ListTile(
-                                    leading: quarter % 4 == 0
-                                        ? Text(
-                                            '${_label('الحزب', 'Hizb')} ${index * 2 + quarter ~/ 4 + 1}',
-                                          )
-                                        : const Icon(Icons.circle, size: 6),
-                                    title: Text(
-                                      '${name(location.surah)} · ${location.ayah}',
-                                    ),
-                                    subtitle: Text(
-                                      '${_label('صفحة', 'Page')} ${location.page}',
-                                    ),
-                                    onTap: () =>
-                                        openAyah(location.surah, location.ayah),
-                                  ),
-                            ],
-                          );
-                        },
-                      ),
-                      if (bookmarks.isEmpty)
-                        Center(
-                          child: Text(
-                            _label('لا توجد علامات', 'No bookmarks yet'),
-                          ),
-                        )
-                      else
-                        ListView(
-                          children: [
-                            for (final page in bookmarks)
-                              ListTile(
-                                title: Text('${_label('صفحة', 'Page')} $page'),
-                                onTap: () => openPage(page),
-                              ),
-                          ],
-                        ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      );
-    },
-  );
+  Future<void> _showIndex() async {
+    final app = AppState.instance;
+    final provider = MushafProvider.instance;
+    final target = await showReaderIndex(
+      context,
+      isArabic: app.isArabic,
+      atlas: provider.isReady ? provider.atlas : null,
+      currentPage: app.currentMushafPage.value,
+      currentSurah: _effectiveSurah,
+      bookmarks: Set.of(_bookmarks),
+      selection: _indexSelection,
+      loadPreview: (start) async {
+        final words = <int, String>{};
+        for (
+          var number = start.page;
+          QuranMetadata.isValidPage(number) && words.length < 4;
+          number++
+        ) {
+          final page = await provider.getPage(number);
+          if (page == null || page.isDisposed) break;
+          for (final word in page.words) {
+            if (word.surah == start.surah &&
+                word.ayah == start.ayah &&
+                word.word >= 1 &&
+                word.word <= 4 &&
+                word.text.isNotEmpty) {
+              words[word.word] = word.text;
+            }
+          }
+          if (provider.atlas.pageRange(number)?.last !=
+              (start.surah, start.ayah)) {
+            break;
+          }
+        }
+        return [
+          for (var i = 1; i <= 4; i++)
+            if (words[i] case final text?) text,
+        ].join(' ');
+      },
+    );
+    if (!mounted || target == null) return;
+    if (target.ayah case (final surah, final ayah)) {
+      provider.syncPositionAndPage(surah, ayah);
+    } else {
+      _goToPage(target.page);
+    }
+  }
 
   Future<void> _showMistakes() async {
     final target = await showModalBottomSheet<(int, int)>(
@@ -557,17 +419,29 @@ class _TrackingScreenState extends State<TrackingScreen>
                   );
                   if (first == null || last == null || last < first)
                     return const SizedBox.shrink();
-                  return LinearProgressIndicator(
-                    value:
-                        (page - first + 1).clamp(1, last - first + 1) /
-                        (last - first + 1),
-                    minHeight: 3,
-                    borderRadius: BorderRadius.circular(3),
-                    color: const Color(0xff0b8a57),
-                    backgroundColor: const Color(0xffe2ece7),
-                    semanticsLabel: _label(
-                      'موضع الصفحة في السورة',
-                      'Page position in Surah',
+                  final total = last - first + 1;
+                  final fraction = (page - first + 1).clamp(1, total) / total;
+                  return TweenAnimationBuilder<double>(
+                    tween: Tween(end: fraction),
+                    duration: MediaQuery.disableAnimationsOf(context)
+                        ? Duration.zero
+                        : const Duration(milliseconds: 200),
+                    curve: const Cubic(0.4, 0, 0.2, 1),
+                    // Quran page progress grows from the right in both locales.
+                    builder: (context, value, _) => Directionality(
+                      textDirection: TextDirection.rtl,
+                      child: LinearProgressIndicator(
+                        value: value,
+                        minHeight: 3,
+                        borderRadius: BorderRadius.circular(3),
+                        color: const Color(0xff0b8a57),
+                        backgroundColor: const Color(0xffe2ece7),
+                        semanticsLabel: _label(
+                          'موضع الصفحة في السورة',
+                          'Page position in Surah',
+                        ),
+                        semanticsValue: '${(fraction * 100).round()}%',
+                      ),
                     ),
                   );
                 },
@@ -579,6 +453,7 @@ class _TrackingScreenState extends State<TrackingScreen>
 
   Widget _headerControls(AppState app, int page, VoidCallback onHideControls) =>
       Row(
+        key: ValueKey(app.isArabic),
         children: [
           Expanded(
             child: TextButton(
@@ -586,34 +461,50 @@ class _TrackingScreenState extends State<TrackingScreen>
               style: TextButton.styleFrom(
                 alignment: AlignmentDirectional.centerStart,
               ),
-              child: ValueListenableBuilder<int>(
-                valueListenable: _surahNotifier,
-                builder: (context, surah, _) => Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      app.isArabic
-                          ? QuranMetadata.getSurahNameArabic(surah)
-                          : QuranMetadata.getSurahNameEnglish(surah),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: Color(0xff14251d),
-                        fontSize: 18,
-                        fontWeight: FontWeight.w600,
+              child: Semantics(
+                hint: _label('فتح الفهرس', 'Open index'),
+                child: ValueListenableBuilder<int>(
+                  valueListenable: _surahNotifier,
+                  builder: (context, surah, _) => Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Flexible(
+                            child: Text(
+                              app.isArabic
+                                  ? QuranMetadata.getSurahNameArabic(surah)
+                                  : QuranMetadata.getSurahNameEnglish(surah),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                color: Color(0xff14251d),
+                                fontSize: 18,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                          const Icon(
+                            Icons.expand_more,
+                            size: 14,
+                            color: Color(0xff62736a),
+                          ),
+                        ],
                       ),
-                    ),
-                    Text(
-                      _pageMetadata(page),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: Color(0xff62736a),
-                        fontSize: 11,
+                      Text(
+                        _pageMetadata(page),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: Color(0xff62736a),
+                          fontSize: 11,
+                        ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -837,7 +728,12 @@ class _TrackingScreenState extends State<TrackingScreen>
           fit: StackFit.expand,
           children: [
             ReaderShell(
-              header: (onHideControls) => _header(app, onHideControls),
+              header: (onHideControls) => Directionality(
+                textDirection: app.isArabic
+                    ? TextDirection.rtl
+                    : TextDirection.ltr,
+                child: _header(app, onHideControls),
+              ),
               reader: _buildMushafView(),
               footer: _footer(app),
               restoreLabel: _label('إظهار الأدوات', 'Show controls'),
