@@ -46,13 +46,14 @@ class MushafProvider {
 
   QvpEngine? _engine;
   QvpAtlas? _atlas;
-  bool _isReady = false;
+  final _ready = ValueNotifier<bool>(false);
   bool _isLoading = false;
   Completer<void>? _loadingCompleter;
   String? _extractedPagesPath;
 
   final ValueNotifier<bool> isPageScrolling = ValueNotifier<bool>(false);
-  bool get isReady => _isReady;
+  ValueListenable<bool> get readiness => _ready;
+  bool get isReady => _ready.value;
   QvpEngine get engine => _engine!;
   QvpAtlas get atlas => _atlas!;
 
@@ -154,13 +155,9 @@ class MushafProvider {
   }
 
   void preloadData({bool force = false}) {
-    if ((_isReady && !force) || _isLoading) return;
+    if ((isReady && !force) || _isLoading) return;
     unawaited(loadData(force: force));
   }
-
-  /// Pages are fetched and cached strictly on-demand as the user navigates,
-  /// matching the pure on-demand architecture of quran-engine.
-  void startBackgroundMushafCaching() {}
 
   Future<void> _ensureExtracted({bool force = false}) async {
     if (kIsWeb || (_extractedPagesPath != null && !force)) return;
@@ -245,7 +242,7 @@ class MushafProvider {
   }
 
   Future<void> loadData({bool force = false}) async {
-    if (_isReady && !force) return;
+    if (isReady && !force) return;
     if (_isLoading) {
       await _loadingCompleter?.future;
       return;
@@ -255,21 +252,30 @@ class MushafProvider {
 
     try {
       if (kIsWeb) {
-        await QvpEngine.initWeb();
+        final initialPage = AppState.instance.currentMushafPage.value;
+        if (!force && !_pendingLoads.containsKey(initialPage)) {
+          final bytes = _readWebPage(initialPage);
+          // Decode only after the shared atlas and QVP engine are ready.
+          final page = _loadingCompleter!.future.then(
+            (_) => isReady
+                ? _loadPageInternal(initialPage, webBytes: bytes)
+                : null,
+          );
+          _pendingLoads[initialPage] = page;
+          unawaited(page.whenComplete(() => _pendingLoads.remove(initialPage)));
+        }
+        Uint8List? atlasBytes;
+        await Future.wait<void>([
+          QvpEngine.initWeb(),
+          if (_atlas == null || force)
+            _readWebAsset('atlas.qva').then((bytes) => atlasBytes = bytes),
+        ]);
         _engine ??= QvpEngine.open();
 
         if (_atlas == null || force) {
-          var atlasBytes = await web_storage.getPageFromIndexedDb('atlas.qva');
-          if (atlasBytes == null || atlasBytes.isEmpty) {
-            atlasBytes = await web_storage.fetchPageFromCdn('atlas.qva');
-            if (atlasBytes != null && atlasBytes.isNotEmpty) {
-              unawaited(
-                web_storage.savePageToIndexedDb('atlas.qva', atlasBytes),
-              );
-            }
-          }
-          if (atlasBytes != null && atlasBytes.isNotEmpty) {
-            _atlas = _engine!.loadAtlas(atlasBytes);
+          final bytes = atlasBytes;
+          if (bytes != null && bytes.isNotEmpty) {
+            _atlas = _engine!.loadAtlas(bytes);
           } else {
             throw StateError(
               'Mushaf atlas.qva could not be loaded from CDN or Cache',
@@ -296,14 +302,13 @@ class MushafProvider {
         // renders synchronously from _pageCache on its first frame.
         await _loadPageInternal(resolveInitialPage());
       }
-      _isReady = true;
+      _ready.value = true;
 
       if (kIsWeb) {
         final initialPage = QuranMetadata.clampPage(
           AppState.instance.currentMushafPage.value,
         );
         unawaited(getPage(initialPage));
-        startBackgroundMushafCaching();
       }
     } catch (e, st) {
       debugPrint('Error loading MushafProvider QVP data: $e\n$st');
@@ -314,10 +319,10 @@ class MushafProvider {
   }
 
   Future<QvpPage?> getPage(int pageNumber) async {
-    if (!_isReady) {
+    if (!isReady) {
       await loadData();
     }
-    if (_engine == null) return null;
+    if (!isReady || _engine == null) return null;
 
     final cached = getCachedPage(pageNumber);
     if (cached != null) return cached;
@@ -330,7 +335,29 @@ class MushafProvider {
     return future.whenComplete(() => _pendingLoads.remove(pageNumber));
   }
 
-  Future<QvpPage?> _loadPageInternal(int pageNumber) async {
+  Future<Uint8List?> _readWebAsset(String key, {String? legacyKey}) async {
+    var bytes = await web_storage.getPageFromIndexedDb(key);
+    if ((bytes == null || bytes.isEmpty) && legacyKey != null) {
+      bytes = await web_storage.getPageFromIndexedDb(legacyKey);
+    }
+    if (bytes == null || bytes.isEmpty) {
+      bytes = await web_storage.fetchPageFromCdn(key);
+      if (bytes != null && bytes.isNotEmpty) {
+        unawaited(web_storage.savePageToIndexedDb(key, bytes));
+      }
+    }
+    return bytes;
+  }
+
+  Future<Uint8List?> _readWebPage(int pageNumber) => _readWebAsset(
+    QuranMetadata.formatPageKey(pageNumber),
+    legacyKey: '$pageNumber.qvp',
+  );
+
+  Future<QvpPage?> _loadPageInternal(
+    int pageNumber, {
+    Future<Uint8List?>? webBytes,
+  }) async {
     final cached = _pageCache.remove(pageNumber);
     if (cached != null && !cached.isDisposed) {
       _pageCache[pageNumber] = cached;
@@ -340,18 +367,7 @@ class MushafProvider {
     try {
       Uint8List? pageBytes;
       if (kIsWeb) {
-        final key = QuranMetadata.formatPageKey(pageNumber);
-        pageBytes = await web_storage.getPageFromIndexedDb(key);
-        if (pageBytes == null || pageBytes.isEmpty) {
-          // Fallback check unpadded key
-          pageBytes = await web_storage.getPageFromIndexedDb('$pageNumber.qvp');
-        }
-        if (pageBytes == null || pageBytes.isEmpty) {
-          pageBytes = await web_storage.fetchPageFromCdn(key);
-          if (pageBytes != null && pageBytes.isNotEmpty) {
-            unawaited(web_storage.savePageToIndexedDb(key, pageBytes));
-          }
-        }
+        pageBytes = await (webBytes ?? _readWebPage(pageNumber));
       } else {
         File? localPage;
         if (_extractedPagesPath != null) {
@@ -426,12 +442,12 @@ class MushafProvider {
   }
 
   (int surah, int ayah)? getFirstAyahOnPage(int pageNumber) {
-    if (!_isReady || _atlas == null) return null;
+    if (!isReady || _atlas == null) return null;
     return _atlas!.pageRange(pageNumber)?.first;
   }
 
   int? getDominantSurahOnPage(int pageNumber) {
-    if (!_isReady || _atlas == null) return null;
+    if (!isReady || _atlas == null) return null;
     return _atlas!.pageRange(pageNumber)?.first.$1;
   }
 
@@ -443,7 +459,7 @@ class MushafProvider {
     required int surah,
     required int ayah,
   }) {
-    if (!_isReady ||
+    if (!isReady ||
         !QuranMetadata.isValidPage(pageNumber) ||
         surah <= 0 ||
         ayah <= 0) {
@@ -463,7 +479,7 @@ class MushafProvider {
   }
 
   int? getPageForAyah(int surah, int ayah) {
-    if (!_isReady || _atlas == null) return null;
+    if (!isReady || _atlas == null) return null;
     return _atlas!.pageOf(surah, ayah);
   }
 

@@ -25,7 +25,6 @@ class MushafView extends StatefulWidget {
   final HighlightingController controller;
   final bool isRecording;
   final ValueListenable<bool>? isRecordingListenable;
-  final bool showBottomPageNumber;
   final bool embedded;
 
   const MushafView({
@@ -33,7 +32,6 @@ class MushafView extends StatefulWidget {
     required this.controller,
     required this.isRecording,
     this.isRecordingListenable,
-    this.showBottomPageNumber = true,
     this.embedded = false,
   });
 
@@ -46,8 +44,6 @@ class _MushafViewState extends State<MushafView> {
       widget.isRecordingListenable?.value ?? widget.isRecording;
   int _currentPage = 1;
   QvpPage? _currentPageObject;
-  bool _isLoading = true;
-  Timer? _pageLoadRetry;
   final FocusNode _focusNode = FocusNode();
   int? _lastProgressRev;
   int? _lastHandledAyah;
@@ -116,13 +112,11 @@ class _MushafViewState extends State<MushafView> {
   @override
   void initState() {
     super.initState();
-    final provider = MushafProvider.instance;
     _currentPage = _findInitialPage();
     final coord = widget.controller.recitationCoordinate;
     _lastHandledSurah = coord.$1;
     _lastHandledAyah = coord.$2;
     _pageController = PageController(initialPage: _currentPage - 1);
-    _isLoading = !provider.isReady;
 
     final app = AppState.instance;
     _underlayRepaintListenable = Listenable.merge([
@@ -144,20 +138,11 @@ class _MushafViewState extends State<MushafView> {
       _onModalStateChanged,
     );
 
-    if (provider.isReady) {
-      _isLoading = false;
-      _loadCurrentPage(_currentPage, notify: false);
-    } else {
-      _initMushafData();
-    }
+    _loadCurrentPage(_currentPage, notify: false);
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
         AppState.instance.currentMushafPage.value = _currentPage;
-        MushafProvider.instance.preloadAdjacentPages(
-          _currentPage,
-          MushafProvider.instance.lastViewportSize,
-        );
       }
     });
   }
@@ -206,26 +191,8 @@ class _MushafViewState extends State<MushafView> {
 
   int _findInitialPage() => MushafProvider.instance.resolveInitialPage();
 
-  Future<void> _initMushafData() async {
-    await MushafProvider.instance.loadData();
-    if (mounted) {
-      final initialPage = _findInitialPage();
-      _currentPage = initialPage;
-      AppState.instance.currentMushafPage.value = _currentPage;
-      await _loadCurrentPage(_currentPage);
-      if (_pageController.hasClients) {
-        _pageController.jumpToPage(_currentPage - 1);
-      } else {
-        _pageController.dispose();
-        _pageController = PageController(initialPage: _currentPage - 1);
-      }
-      setState(() => _isLoading = false);
-    }
-  }
-
   @override
   void dispose() {
-    _pageLoadRetry?.cancel();
     _clearPageVisuals(_currentPageObject);
     _pageController.dispose();
     _underlayRepaintTrigger.dispose();
@@ -413,8 +380,6 @@ class _MushafViewState extends State<MushafView> {
     QvpPage? oldPage,
     bool notify = true,
   }) async {
-    _pageLoadRetry?.cancel();
-    _pageLoadRetry = null;
     final bool alreadyLoaded =
         MushafProvider.instance.getCachedPage(pageNumber) != null;
     var page = MushafProvider.instance.getCachedPage(pageNumber);
@@ -428,12 +393,10 @@ class _MushafViewState extends State<MushafView> {
     _syncVisuals();
     _notifyUnderlayIfRelevant();
 
-    if (page == null || page.isDisposed) {
-      _pageLoadRetry = Timer(const Duration(seconds: 2), () {
-        if (mounted &&
-            _currentPage == pageNumber &&
-            (_currentPageObject == null || _currentPageObject!.isDisposed)) {
-          _loadCurrentPage(pageNumber);
+    if (page != null && !page.isDisposed && !alreadyLoaded) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _currentPage == pageNumber) {
+          MushafProvider.instance.preloadAdjacentPages(pageNumber);
         }
       });
     }
@@ -528,18 +491,10 @@ class _MushafViewState extends State<MushafView> {
 
   @override
   Widget build(BuildContext context) {
-    final app = AppState.instance;
-    final c = app.colors;
-
-    if (_isLoading) {
-      return const MushafPageLoading();
-    }
-
     final padding = MediaQuery.paddingOf(context);
     final viewPadding = MediaQuery.viewPaddingOf(context);
     final safeTop = math.max(padding.top, viewPadding.top);
     final safeBottom = math.max(padding.bottom, viewPadding.bottom);
-    final safeLeft = math.max(padding.left, viewPadding.left);
 
     final double topPadding = widget.embedded
         ? safeTop
@@ -576,12 +531,6 @@ class _MushafViewState extends State<MushafView> {
                 }
               });
             }
-
-            final double pageLabelLeft =
-                isWideScreen && constraints.maxWidth > pageContainerWidth
-                ? ((constraints.maxWidth - pageContainerWidth) / 2 +
-                      ReaderChrome.mushafPageLabelInset)
-                : (safeLeft + ReaderChrome.mushafPageLabelInset);
 
             return Listener(
               onPointerSignal: _onPointerSignal,
@@ -640,19 +589,6 @@ class _MushafViewState extends State<MushafView> {
                       ),
                     ),
                   ),
-                  if (widget.showBottomPageNumber)
-                    // Recording: the badge drops into the left clearance below
-                    // the ayah via GPU transform (zero Stack/Text layout).
-                    Positioned(
-                      left: pageLabelLeft,
-                      bottom: safeBottom + 62.0,
-                      child: _PageNumberBadge(
-                        isRecordingListenable: widget.isRecordingListenable,
-                        fallbackIsRecording: widget.isRecording,
-                        fallbackPage: _currentPage,
-                        textColor: c.textSecondary,
-                      ),
-                    ),
                 ],
               ),
             );
@@ -675,67 +611,9 @@ class _MushafViewState extends State<MushafView> {
       overlayRepaintListenable: _overlayRepaintListenable,
       onWordTap: (ctx, page, wordIdx) => _onWordTap(ctx, page, wordIdx),
       onDecorationTap: (dec) => _onDecorationTap(dec),
-    );
-  }
-}
-
-class _PageNumberBadge extends StatelessWidget {
-  final ValueListenable<bool>? isRecordingListenable;
-  final bool fallbackIsRecording;
-  final int fallbackPage;
-  final Color textColor;
-
-  const _PageNumberBadge({
-    required this.isRecordingListenable,
-    required this.fallbackIsRecording,
-    required this.fallbackPage,
-    required this.textColor,
-  });
-
-  Widget _buildLabel(BuildContext context) {
-    return ValueListenableBuilder<int>(
-      valueListenable: AppState.instance.currentMushafPage,
-      builder: (context, currentPage, _) {
-        final int page = currentPage > 0 ? currentPage : fallbackPage;
-        return Text(
-          QuranTypography.toArabicDigits(page),
-          textDirection: TextDirection.rtl,
-          textScaler: TextScaler.noScaling,
-          style: TextStyle(
-            fontFamily: 'cairo',
-            fontSize: 10.5,
-            fontWeight: FontWeight.w600,
-            color: textColor,
-            height: 1.0,
-          ),
-        );
+      onRetried: () {
+        if (pageNum == _currentPage) _loadCurrentPage(pageNum);
       },
-    );
-  }
-
-  Widget _buildAnimated(BuildContext context, bool isRecording, Widget child) {
-    return TweenAnimationBuilder<double>(
-      tween: Tween<double>(end: isRecording ? 35.0 : 0.0),
-      duration: AppMotion.resolve(context, const Duration(milliseconds: 320)),
-      curve: Curves.easeInOutCubic,
-      builder: (context, dy, child) =>
-          Transform.translate(offset: Offset(0, dy), child: child),
-      child: child,
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final Widget label = _buildLabel(context);
-    final listenable = isRecordingListenable;
-    if (listenable == null) {
-      return _buildAnimated(context, fallbackIsRecording, label);
-    }
-    return ValueListenableBuilder<bool>(
-      valueListenable: listenable,
-      child: label,
-      builder: (context, isRecording, child) =>
-          _buildAnimated(context, isRecording, child!),
     );
   }
 }
@@ -756,6 +634,7 @@ class _MushafPageItem extends StatefulWidget {
   final void Function(BuildContext context, QvpPage page, int wordIndex)
   onWordTap;
   final void Function(QvpDecorationInfo dec) onDecorationTap;
+  final VoidCallback onRetried;
 
   const _MushafPageItem({
     super.key,
@@ -768,6 +647,7 @@ class _MushafPageItem extends StatefulWidget {
     required this.overlayRepaintListenable,
     required this.onWordTap,
     required this.onDecorationTap,
+    required this.onRetried,
   });
 
   @override
@@ -779,7 +659,7 @@ class _MushafPageItemState extends State<_MushafPageItem>
   QvpPage? _page;
   bool _showedPlaceholder = false;
   int _loadGen = 0;
-  Timer? _retryTimer;
+  bool _loadFailed = false;
   late final QvpViewController _pageViewCtrl = QvpViewController();
   late Listenable _underlayListenable;
   late Listenable _overlayListenable;
@@ -817,7 +697,6 @@ class _MushafPageItemState extends State<_MushafPageItem>
 
   @override
   void dispose() {
-    _retryTimer?.cancel();
     AppState.instance.currentMushafPage.removeListener(_onPageWindowChanged);
     _pageViewCtrl.dispose();
     super.dispose();
@@ -843,13 +722,14 @@ class _MushafPageItemState extends State<_MushafPageItem>
     }
   }
 
-  void _resolvePage() {
-    _retryTimer?.cancel();
+  void _resolvePage({bool retry = false}) {
+    _loadFailed = false;
     final int requested = widget.pageNum;
     final cached = MushafProvider.instance.getCachedPage(requested);
     if (cached != null && !cached.isDisposed) {
       _loadGen++;
       _page = cached;
+      if (retry) widget.onRetried();
       return;
     }
     _page = null;
@@ -859,17 +739,10 @@ class _MushafPageItemState extends State<_MushafPageItem>
         if (!mounted || gen != _loadGen) return;
         if (p != null && !p.isDisposed) {
           setState(() => _page = p);
+          if (retry) widget.onRetried();
           return;
         }
-        _retryTimer = Timer(const Duration(seconds: 2), () {
-          if (!mounted || gen != _loadGen) return;
-          final cached = MushafProvider.instance.getCachedPage(requested);
-          if (cached != null && !cached.isDisposed) {
-            setState(() => _page = cached);
-            return;
-          }
-          _resolvePage();
-        });
+        setState(() => _loadFailed = true);
       }),
     );
   }
@@ -886,7 +759,11 @@ class _MushafPageItemState extends State<_MushafPageItem>
     final c = AppState.instance.colors;
     if (page == null || page.isDisposed) {
       _showedPlaceholder = true;
-      return const MushafPageLoading();
+      return MushafPageLoading(
+        onRetry: _loadFailed
+            ? () => setState(() => _resolvePage(retry: true))
+            : null,
+      );
     }
 
     final content = Stack(

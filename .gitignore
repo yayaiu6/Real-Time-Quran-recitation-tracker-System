@@ -112,7 +112,8 @@ windows/runner/*.dll
 windows/runner/*.exp
 windows/runner/*.lib
 
-pubspec.lock
+# Browser test run metadata
+/tests/results/.last-run.json
 
 test
 .agents

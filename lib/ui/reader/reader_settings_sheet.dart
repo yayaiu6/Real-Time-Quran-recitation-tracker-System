@@ -2,14 +2,15 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../core/app_state.dart';
+import '../theme/tokens.dart';
 import 'reader_shell.dart';
 
-const readerSettingsSurface = Color(0xfff7fcfa);
-const readerSettingsInk = Color(0xff14251d);
-const readerSettingsMuted = Color(0xff53665d);
-const readerSettingsAccent = Color(0xff008857);
-const readerSettingsControl = Color(0xffedf3f1);
-const readerSettingsBorder = Color(0xffe9efec);
+const readerSettingsSurface = AppBrand.surface;
+const readerSettingsInk = AppBrand.ink;
+const readerSettingsMuted = AppBrand.muted;
+const readerSettingsAccent = AppBrand.accent;
+const readerSettingsControl = AppBrand.control;
+const readerSettingsBorder = AppBrand.divider;
 
 Future<bool?> showReaderSettings(BuildContext context) =>
     showReaderSettingsSheet<bool>(

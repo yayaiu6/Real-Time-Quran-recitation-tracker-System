@@ -24,6 +24,7 @@ import 'package:quran_tarteel/quran_tarteel.dart'
         TrackerConfig,
         WordEvaluationVerdict;
 import 'package:shared_preferences/shared_preferences.dart';
+import '../ui/theme/tokens.dart' show AppBrand;
 
 // Supported UI languages.
 enum AppLanguage { ar, en }
@@ -529,29 +530,27 @@ class AppState extends ChangeNotifier {
   ThemeColors get colors => _whiteColors;
 
   // ──────────────────────────────────────────────────────────────────────────
-  // LIGHT THEME — Warm cloud, white cards, one gold accent.
-  // A near-white foundation keeps the reader calm and glare-free while gold
+  // A near-white foundation keeps the reader calm and glare-free while green
   // stays reserved for actions, active states and the mushaf itself.
   // ──────────────────────────────────────────────────────────────────────────
   static const ThemeColors _whiteColors = ThemeColors(
     bg: Color(0xFFFFFFFF), // Pure white: page and chrome are one surface
     surface: Color(0xFFFFFFFF), // White card
-    surfaceHigh: Color(0xFFF7F6F3), // Tonal fill (near-white, no cream cast)
-    surfaceVariant: Color(0xFFE8E5DC), // Deeper tonal fill
+    surfaceHigh: AppBrand.surface,
+    surfaceVariant: AppBrand.control,
     glassSurface: Color(0xF7FFFFFF), // Frosted white overlay
-    border: Color(0xFFE4E0D6), // Quiet hairline
-    cardBorder: Color(0xFFEDEAE2),
-    primary: Color(0xFF82620F), // Deep gold (5.9:1 on white)
+    border: AppBrand.border,
+    cardBorder: AppBrand.divider,
+    primary: AppBrand.accent,
     onPrimary: Color(0xFFFFFFFF), // White ink
-    secondary: Color(0xFFA6821D), // Burnished brass
-    gold: Color(0xFFB08A1F), // Brass accent
+    secondary: AppBrand.strong,
     green: Color(0xFF2A6A45), // Semantic "correct" (calm forest, not neon)
     red: Color(0xFFAE3A2E), // Terracotta crimson
-    muted: Color(0xFF7D7769), // Warm muted ink
+    muted: AppBrand.muted,
     currentWord: Color(0xFF8F6C12), // Active word
     wordHighlight: Color(0xFF9C7818), // Active word highlight
-    text: Color(0xFF1D1B16), // Near-black ink
-    textSecondary: Color(0xFF5C574C), // Warm slate
+    text: AppBrand.ink,
+    textSecondary: AppBrand.muted,
     tashkeel: Color(0xFF8F897B), // Muted diacritics
     tajweed: const TajweedPalette(
       madd: Color(0xFFD14361),
@@ -562,7 +561,7 @@ class AppState extends ChangeNotifier {
       dabt: Color(0xFFA6821D),
     ),
     ayahOutline: Color(0x38B08A1F), // Gold outline
-    ambientGlow: Color(0x1FB08A1F), // Ambient gold glow
+    ambientGlow: AppBrand.selection,
     success: Color(0xFF2C7046),
     warning: Color(0xFF8A5E0E),
     error: Color(0xFFAE3A2E),
@@ -676,7 +675,7 @@ class TajweedPalette {
 
 /// 2026 Design Token Palette used across the application.
 ///
-/// Light theme palette: warm ivory surfaces with brass/gold accents.
+/// Reader palette, including separate colors for recitation feedback.
 class ThemeColors {
   final Color bg;
   final Color surface;
@@ -688,7 +687,6 @@ class ThemeColors {
   final Color primary;
   final Color onPrimary;
   final Color secondary;
-  final Color gold;
   final Color green;
   final Color red;
   final Color muted;
@@ -719,7 +717,6 @@ class ThemeColors {
     required this.primary,
     required this.onPrimary,
     required this.secondary,
-    required this.gold,
     required this.green,
     required this.red,
     required this.muted,

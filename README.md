@@ -18,8 +18,9 @@
 
 ## Local web development
 
-From the project root, run `flutter test tests --concurrency=1` and build with
-`flutter build web --release --base-href / --pwa-strategy=none --no-web-resources-cdn --no-tree-shake-icons --dart-define-from-file=quranlab.json`.
+After installing the locked dependencies from the project root, run
+`flutter test tests --no-pub --concurrency=1` and build with
+`flutter build web --no-pub --release --base-href / --pwa-strategy=none --no-web-resources-cdn --no-tree-shake-icons --dart-define-from-file=quranlab.json`.
 Keep recognition configuration in the ignored project-root `quranlab.json`.
 Serve `build/web/` over HTTP on loopback for local testing.
 
@@ -52,6 +53,8 @@ session, navigation, and mistake-review behavior.
 
 ### Prerequisites
 - **Flutter** `>= 3.44.0` (Dart `^3.11.0`)
+- **Node.js** on `PATH` if using the web build scripts; the Bash script also uses `npx` for optional JavaScript downleveling.
+- Network access to install dependencies and download the initial recognition model. The web reader also fetches uncached Mushaf pages from `cdn.quran.ws`.
 - A free API key (`qlk_v1_...`) from **[sdk.quranlab.ai](https://sdk.quranlab.ai)** (choose Apps for Android/iOS, Desktop for Windows, or Web for browser origins)
 - Platform tooling as needed: Android (`minSdk 26`), iOS (`15+` with Xcode), Windows (x64 + Visual Studio C++ tools), or Web
 
@@ -59,8 +62,11 @@ session, navigation, and mistake-review behavior.
 ```bash
 git clone <repo-url>
 cd <checkout-directory>
-flutter pub get
+flutter pub get --enforce-lockfile
 ```
+
+Use `--enforce-lockfile` to install the versions recorded in `pubspec.lock`.
+Update the lockfile deliberately when changing dependencies.
 
 ### 2. Configure your QuranLab API key
 Create a `quranlab.json` file in the project root (do not commit personal keys to public repos):
@@ -75,11 +81,11 @@ Create a `quranlab.json` file in the project root (do not commit personal keys t
 
 ### 3. Run
 ```bash
-flutter run --dart-define-from-file=quranlab.json
+flutter run --no-pub --dart-define-from-file=quranlab.json
 ```
 Or pass a single key directly:
 ```bash
-flutter run --dart-define=QURANLAB_KEY=qlk_v1_your_key
+flutter run --no-pub --dart-define=QURANLAB_KEY=qlk_v1_your_key
 ```
 For web builds, use `web/scripts/build.sh` (or `web/scripts/build.bat` on Windows).
 

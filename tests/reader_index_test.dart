@@ -5,6 +5,32 @@ import 'package:flutter_test/flutter_test.dart';
 import '../lib/ui/reader/reader_index.dart';
 
 void main() {
+  testWidgets('an unavailable atlas has an explicit failure state', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder: (context) => TextButton(
+            onPressed: () => showReaderIndex(
+              context,
+              isArabic: false,
+              atlas: null,
+              currentPage: 19,
+              currentSurah: 2,
+              bookmarks: {},
+              selection: ReaderIndexSelection(),
+            ),
+            child: const Text('Open index'),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Open index'));
+    await tester.pumpAndSettle();
+    expect(find.text('Chapter and part data is unavailable'), findsOneWidget);
+  });
+
   testWidgets('bookmarks share the Quran sort order and return a page', (
     tester,
   ) async {
@@ -71,6 +97,12 @@ void main() {
     );
     await tester.tap(find.text('Open'));
     await tester.pumpAndSettle();
+    for (final label in ['السور', 'الأجزاء', 'العلامات']) {
+      expect(
+        DefaultTextStyle.of(tester.element(find.text(label))).style.fontFamily,
+        'cairo',
+      );
+    }
     expect(
       tester.getCenter(find.text('السور')).dx,
       greaterThan(tester.getCenter(find.text('العلامات')).dx),

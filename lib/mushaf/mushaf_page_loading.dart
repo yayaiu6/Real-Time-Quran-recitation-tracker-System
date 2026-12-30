@@ -1,17 +1,42 @@
 import 'package:flutter/material.dart';
 
+import '../core/app_state.dart';
 import '../ui/theme/tokens.dart';
 
 /// The same quiet placeholder for startup and for an unready page in the strip.
 class MushafPageLoading extends StatelessWidget {
-  const MushafPageLoading({super.key});
+  const MushafPageLoading({super.key, this.onRetry});
 
-  static const _label = 'جارٍ تحميل الصفحة…';
+  final VoidCallback? onRetry;
 
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    final arabic = AppState.instance.isArabic;
+    final direction = arabic ? TextDirection.rtl : TextDirection.ltr;
+    if (onRetry != null) {
+      return ColoredBox(
+        color: colors.surface,
+        child: Center(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                arabic ? 'تعذّر تحميل الصفحة' : 'Could not load the page',
+                textDirection: direction,
+                style: AppType.bodySmall,
+              ),
+              TextButton(
+                onPressed: onRetry,
+                child: Text(arabic ? 'إعادة المحاولة' : 'Retry'),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+    final label = arabic ? 'جارٍ تحميل الصفحة…' : 'Loading the page…';
 
     return ColoredBox(
       color: colors.surface,
@@ -21,12 +46,12 @@ class MushafPageLoading extends StatelessWidget {
           child: FittedBox(
             fit: BoxFit.scaleDown,
             child: Semantics(
-              label: _label,
+              label: label,
               liveRegion: true,
               excludeSemantics: true,
               child: Row(
                 mainAxisSize: MainAxisSize.min,
-                textDirection: TextDirection.rtl,
+                textDirection: direction,
                 children: [
                   SizedBox.square(
                     dimension: 16,
@@ -47,8 +72,8 @@ class MushafPageLoading extends StatelessWidget {
                   ),
                   const SizedBox(width: 10),
                   Text(
-                    _label,
-                    textDirection: TextDirection.rtl,
+                    label,
+                    textDirection: direction,
                     style: AppType.bodySmall.copyWith(
                       color: colors.onSurface.withValues(alpha: 0.76),
                     ),

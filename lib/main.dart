@@ -105,8 +105,13 @@ class QuranApp extends StatelessWidget {
           brightness: Brightness.light,
           primary: c.primary,
           onPrimary: c.onPrimary,
+          primaryContainer: AppBrand.selection,
+          onPrimaryContainer: c.text,
           secondary: c.secondary,
+          surfaceTint: c.primary,
           onSecondary: Colors.white,
+          secondaryContainer: AppBrand.selection,
+          onSecondaryContainer: c.text,
           error: c.error,
           onError: Colors.white,
           surface: c.surface,
@@ -142,7 +147,7 @@ class QuranApp extends StatelessWidget {
           space: 1,
         ),
         progressIndicatorTheme: ProgressIndicatorThemeData(
-          color: c.gold,
+          color: c.primary,
           linearTrackColor: c.border.withValues(alpha: 0.55),
           circularTrackColor: c.border.withValues(alpha: 0.40),
         ),
@@ -164,6 +169,10 @@ class QuranApp extends StatelessWidget {
           selectionColor: c.primary.withValues(alpha: 0.20),
           selectionHandleColor: c.primary,
         ),
+        hoverColor: c.primary.withValues(alpha: AppStateLayer.hover),
+        focusColor: c.primary.withValues(alpha: AppStateLayer.focus),
+        splashColor: c.primary.withValues(alpha: AppStateLayer.pressed),
+        highlightColor: c.primary.withValues(alpha: AppStateLayer.pressed),
         splashFactory: InkRipple.splashFactory,
         fontFamily: 'cairo',
       ),
@@ -981,13 +990,24 @@ class _OrchestratorState extends State<_Orchestrator>
           AppState.instance.saveLastPosition(surah, ayah);
         }
       };
-      final Future<void> syncFuture =
-          _syncEngineWithController(surah: initialSurah).catchError((
-            Object e,
-            StackTrace st,
-          ) {
-            _log('INIT', '❌ Engine sync failed: $e\n$st');
-          });
+      if (mounted) setState(() => _isInit = false);
+
+      if (kIsWeb && !(kDebugMode && _quranLabSample)) {
+        // Prefer the visible page over the scorer corpus and SDK loader.
+        final page = await MushafProvider.instance.getPage(
+          AppState.instance.currentMushafPage.value,
+        );
+        if (page == null) return;
+        await WidgetsBinding.instance.endOfFrame;
+        if (!mounted || _isToggling || _isRecording || _isVoiceSearching)
+          return;
+      }
+      final Future<void> syncFuture = _syncEngineWithController().catchError((
+        Object e,
+        StackTrace st,
+      ) {
+        _log('INIT', '❌ Engine sync failed: $e\n$st');
+      });
       if (kDebugMode && _quranLabSample) {
         unawaited(
           syncFuture.whenComplete(() async {
@@ -1000,8 +1020,6 @@ class _OrchestratorState extends State<_Orchestrator>
         _engineWarmUp = warmUp;
         unawaited(warmUp);
       }
-
-      if (mounted) setState(() => _isInit = false);
     } catch (e) {
       _log('INIT', '❌ Error: $e');
       if (mounted) setState(() => _initStatus = 'Error: $e');

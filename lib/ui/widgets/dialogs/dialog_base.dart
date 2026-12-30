@@ -217,7 +217,7 @@ class AppDialogActionButtons extends StatelessWidget {
   Widget build(BuildContext context) {
     final ThemeColors c = AppState.instance.colors;
 
-    final Widget primaryButton = AppGoldButton(
+    final Widget primaryButton = AppPrimaryButton(
       label: primary.label,
       onPressed: primary.isLoading ? null : primary.onPressed,
       destructive: primary.isDestructive,
@@ -337,7 +337,9 @@ class _AppModalPanel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final BorderRadius radius = BorderRadius.circular(DialogTokens.dialogRadius);
+    final BorderRadius radius = BorderRadius.circular(
+      DialogTokens.dialogRadius,
+    );
     return ConstrainedBox(
       constraints: BoxConstraints(maxWidth: maxWidth, maxHeight: maxHeight),
       child: DecoratedBox(
@@ -518,7 +520,8 @@ class AppFloatingModal extends StatelessWidget {
     final app = AppState.instance;
     final c = app.colors;
     final bool isAr = app.isArabic;
-    final double maxHeight = MediaQuery.sizeOf(context).height * maxHeightFactor;
+    final double maxHeight =
+        MediaQuery.sizeOf(context).height * maxHeightFactor;
     final Widget? effectiveHeader = headerBuilder?.call(context, c, isAr);
     final Widget effectiveChild = builder(context, c, isAr);
 
@@ -559,7 +562,8 @@ class AppFloatingModal extends StatelessWidget {
                       ],
                     ),
                   ),
-                if (effectiveHeader != null) const SizedBox(height: AppSpace.sm),
+                if (effectiveHeader != null)
+                  const SizedBox(height: AppSpace.sm),
                 if (isFixed)
                   Expanded(
                     child: Padding(padding: padding, child: effectiveChild),

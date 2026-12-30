@@ -225,6 +225,7 @@ self.addEventListener('fetch', (event) => {
 
   // 1. Navigation requests & entry bootstrap scripts: Network First, fallback to cached
   const isBootstrapOrVersion = url.pathname.endsWith('/flutter_bootstrap.js') ||
+    url.pathname.endsWith('/main.dart.js') ||
     url.pathname.endsWith('/version.json') ||
     url.pathname.endsWith('/manifest.json') ||
     url.pathname.endsWith('/pwa_install.js');

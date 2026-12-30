@@ -13,6 +13,21 @@ library;
 
 import 'package:flutter/material.dart';
 
+/// Shared reader chrome and interaction colors.
+abstract final class AppBrand {
+  static const accent = Color(0xff008857);
+  static const strong = Color(0xff087c5c);
+  static const ink = Color(0xff14251d);
+  static const muted = Color(0xff53665d);
+  static const surface = Color(0xfff7fcfa);
+  static const control = Color(0xffedf3f1);
+  static const selection = Color(0xffe9f6ef);
+  static const border = Color(0xffdce8e1);
+  static const divider = Color(0xffe9efec);
+  static const dock = Color(0xffedf0f3);
+  static const recordGradient = [Color(0xff20bf91), strong, Color(0xff00634c)];
+}
+
 /// 4dp spacing scale. Prefer these over ad-hoc numbers inside `lib/ui/`.
 abstract final class AppSpace {
   static const double xxs = 4.0;
@@ -42,6 +57,8 @@ abstract final class AppStateLayer {
 
   /// Held down.
   static const double pressed = 0.10;
+
+  static const double focus = 0.12;
 
   /// Quiet tonal fill for cards, badges, info banners and empty states.
   static const double container = 0.08;
@@ -241,7 +258,6 @@ abstract final class ReaderChrome {
   static const double mushafPageWidthFactor = 0.72;
 
   /// Inset of the page-number label from the page container's left edge.
-  static const double mushafPageLabelInset = 16.0;
 
   /// Worst-case width of the page badge's three Arabic-Indic digits at 10.5sp.
   static const double mushafPageBadgeMaxWidth = 24.0;

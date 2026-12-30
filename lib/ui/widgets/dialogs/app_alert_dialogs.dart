@@ -13,7 +13,7 @@ enum PermissionReason { tracking, voiceSearch }
 
 /// Dialog prompting user to grant microphone permissions.
 ///
-/// Fingerprint: gold shield hero, a numbered "how to enable" card built from
+/// A shield icon and a numbered "how to enable" card built from
 /// the shared design tokens, and a privacy note — no ad-hoc styling.
 class PermissionDialog extends StatelessWidget {
   final PermissionReason reason;

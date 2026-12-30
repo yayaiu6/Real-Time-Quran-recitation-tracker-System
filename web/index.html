@@ -8,7 +8,7 @@
     content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
   <meta content="IE=Edge" http-equiv="X-UA-Compatible">
   <meta name="description" content="استمع وتتبع تلاوة القرآن الكريم بالذكاء الاصطناعي على جهازك بدون إنترنت.">
-  <meta name="theme-color" content="#A9741A">
+  <meta name="theme-color" content="#087c5c">
 
   <!-- Mobile / iOS meta & icons -->
   <meta name="apple-mobile-web-app-capable" content="yes">
@@ -47,19 +47,75 @@
   <title>Quran Tarteel - ترتيل القران</title>
   <link rel="manifest" href="manifest.json">
 
-  <!-- Preload critical Web bootstrap & font resources -->
   <link rel="preload" href="flutter_bootstrap.js" as="script">
-  <link rel="preload" href="assets/assets/fonts/Cairo-Regular.ttf" as="font" type="font/ttf" crossorigin>
+  <link rel="preload" href="main.dart.js" as="script">
+  <link rel="preconnect" href="https://cdn.quran.ws" crossorigin>
+  <script>
+    // Match the Flutter engine's fetch destination so it can reuse the preload.
+    window.readerFontsReady = Promise.all(["Regular", "Medium", "SemiBold", "Bold"].map((weight) => {
+      return new Promise((resolve, reject) => {
+        const font = document.createElement("link");
+        font.rel = "preload";
+        font.as = "fetch";
+        font.crossOrigin = "anonymous";
+        font.href = `assets/assets/fonts/Cairo-${weight}.ttf`;
+        if (!font.relList.supports("preload")) {
+          fetch(font.href).then((response) => {
+            if (!response.ok) throw new Error(`Could not load Cairo ${weight}`);
+            return response.arrayBuffer();
+          }).then(resolve, reject);
+          return;
+        }
+        font.onload = resolve;
+        font.onerror = () => reject(new Error(`Could not load Cairo ${weight}`));
+        document.head.append(font);
+      });
+    }));
+    // The bootstrap also awaits this promise; handle early failures before it arrives.
+    window.readerFontsReady.catch(() => {});
+  </script>
 
   <style>
+    :root {
+      --reader-surface: #f7fcfa;
+      --reader-ink: #14251d;
+      --reader-muted: #53665d;
+      --reader-accent: #008857;
+      --reader-strong: #087c5c;
+      --reader-selection: #e9f6ef;
+      --reader-border: #dce8e1;
+    }
     html,
     body {
       margin: 0;
       padding: 0;
       width: 100%;
       height: 100%;
-      background: #FBF7EF;
+      background: var(--reader-surface);
       overflow: hidden;
+    }
+
+    #reader-startup {
+      position: fixed;
+      inset: 0;
+      z-index: 10000;
+      display: grid;
+      place-content: center;
+      justify-items: center;
+      gap: .7rem;
+      padding: 1.5rem;
+      background: var(--reader-surface);
+      color: var(--reader-ink);
+      font: 1rem system-ui, sans-serif;
+      text-align: center;
+      transition: opacity 180ms ease-out;
+    }
+    #reader-startup.leaving { opacity: 0; pointer-events: none; }
+    #reader-startup svg { width: 44px; color: var(--reader-accent); }
+    #reader-startup p { margin: 0; }
+    #reader-startup button { font: inherit; padding: .4rem .8rem; }
+    @media (prefers-reduced-motion: reduce) {
+      #reader-startup { transition: none; }
     }
 
     /* PWA Banner */
@@ -70,9 +126,9 @@
       transform: translateX(-50%);
       width: 90%;
       max-width: 420px;
-      background: linear-gradient(180deg, #FFFFFF 0%, #FBF7EF 100%);
-      border: 1px solid #E9DCC2;
-      box-shadow: 0 14px 34px -12px rgba(107, 70, 12, 0.28);
+      background: var(--reader-surface);
+      border: 1px solid var(--reader-border);
+      box-shadow: 0 14px 34px -12px rgba(20, 37, 29, 0.28);
       border-radius: 1rem;
       padding: 0.85rem 1rem;
       z-index: 10000;
@@ -98,18 +154,18 @@
     .pwa-title-ar {
       font-size: 0.9rem;
       font-weight: 700;
-      color: #211B11;
+      color: var(--reader-ink);
     }
 
     .pwa-subtitle {
       font-size: 0.75rem;
-      color: #5B5342;
+      color: var(--reader-muted);
       margin-top: 0.1rem;
     }
 
     .pwa-subtitle-en {
       font-size: 0.68rem;
-      color: #7C7260;
+      color: var(--reader-muted);
       direction: ltr;
       text-align: right;
     }
@@ -121,24 +177,37 @@
     }
 
     .pwa-btn {
-      background: linear-gradient(135deg, #E7BE62 0%, #D9A441 48%, #A9741A 100%);
-      color: #1B1305;
+      background: var(--reader-strong);
+      color: white;
       border: 1px solid rgba(255, 255, 255, 0.32);
       padding: 0.4rem 0.85rem;
       border-radius: 0.6rem;
       font-weight: 800;
       font-size: 0.78rem;
       cursor: pointer;
-      box-shadow: 0 6px 16px -6px rgba(169, 116, 26, 0.55);
     }
 
     .pwa-close-btn {
       background: transparent;
       border: none;
-      color: #7C7260;
+      color: var(--reader-muted);
       font-size: 1rem;
       cursor: pointer;
       padding: 0.25rem;
+    }
+    #reader-startup button {
+      background: var(--reader-selection);
+      color: var(--reader-strong);
+      border: 1px solid var(--reader-border);
+      border-radius: .6rem;
+      cursor: pointer;
+    }
+    .pwa-btn:hover { background: var(--reader-accent); }
+    .pwa-close-btn:hover, #reader-startup button:hover { background: var(--reader-border); }
+    .pwa-banner button:active, #reader-startup button:active { filter: brightness(.9); }
+    .pwa-banner button:focus-visible, #reader-startup button:focus-visible {
+      outline: 2px solid var(--reader-accent);
+      outline-offset: 2px;
     }
   </style>
 
@@ -251,20 +320,23 @@
         const file = url.includes('/') ? url.split('/').pop() : url;
         const targets = [url, '/api/qvp?file=' + encodeURIComponent(file)];
         for (const target of targets) {
+          const controller = new AbortController();
+          const deadline = setTimeout(() => controller.abort(), 12000);
           try {
-            const res = await fetch(target, { mode: 'cors' });
+            const res = await fetch(target, {
+              mode: 'cors',
+              signal: controller.signal,
+            });
             const type = res.headers.get('content-type') || '';
             if (res.ok && !type.includes('text/html')) {
               return new Uint8Array(await res.arrayBuffer());
             }
           } catch (_) { }
+          finally { clearTimeout(deadline); }
         }
         console.warn('[QVP Web] Failed to fetch on-demand asset:', url);
         return null;
       };
-
-      // Instant Boot: Start Flutter immediately on page load with zero splash or loading screen
-      window.hideAppSplash = function () { };
 
       window.clearAppCacheAndReload = async function () {
         try {
@@ -284,6 +356,56 @@
 </head>
 
 <body>
+  <div id="reader-startup">
+    <svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+      <path d="M24 13c-6-4-13-5-19-3v25c7-2 13-1 19 3 6-4 12-5 19-3V10c-6-2-13-1-19 3v25"/>
+    </svg>
+    <strong id="reader-startup-title">Quran Tarteel</strong>
+    <p id="reader-startup-status" role="status">Opening the reader…</p>
+    <button id="reader-startup-retry" type="button" hidden>Retry</button>
+    <noscript>Enable JavaScript to open Quran Tarteel.</noscript>
+  </div>
+  <script>
+    (() => {
+      const splash = document.getElementById('reader-startup');
+      const status = document.getElementById('reader-startup-status');
+      const retry = document.getElementById('reader-startup-retry');
+      let language;
+      try { language = JSON.parse(localStorage.getItem('flutter.readerLanguage')); } catch (_) {}
+      const arabic = language === 'ar' || (!language && navigator.language.startsWith('ar'));
+      const label = (ar, en) => arabic ? ar : en;
+      splash.lang = arabic ? 'ar' : 'en';
+      splash.dir = arabic ? 'rtl' : 'ltr';
+      document.getElementById('reader-startup-title').textContent = label('ترتيل القرآن', 'Quran Tarteel');
+      status.textContent = label('جارٍ فتح المصحف…', 'Opening the reader…');
+      retry.textContent = label('إعادة المحاولة', 'Retry');
+      retry.onclick = () => location.reload();
+
+      const slow = setTimeout(() => {
+        status.textContent = label('يستغرق فتح المصحف وقتًا أطول من المعتاد…', 'Opening the reader is taking longer than usual…');
+      }, 8000);
+      const timeout = setTimeout(() => window.showReaderStartupError(), 35000);
+      function clearTimers() {
+        clearTimeout(slow);
+        clearTimeout(timeout);
+      }
+      window.showReaderStartupError = (error) => {
+        if (!splash.isConnected || splash.classList.contains('leaving')) return;
+        clearTimers();
+        if (error) console.error('Reader startup failed', error);
+        status.textContent = label('تعذّر فتح المصحف. تحقّق من الاتصال ثم أعد المحاولة.', 'Could not open the reader. Check your connection and try again.');
+        retry.hidden = false;
+      };
+      window.readerFontsReady.catch(window.showReaderStartupError);
+      window.addEventListener('flutter-first-frame', () => {
+        clearTimers();
+        splash.inert = true;
+        splash.setAttribute('aria-hidden', 'true');
+        splash.classList.add('leaving');
+        setTimeout(() => splash.remove(), 200);
+      }, { once: true });
+    })();
+  </script>
   <!-- Chromium / Android PWA Install Banner -->
   <div id="pwa-install-banner" class="pwa-banner" style="display: none;">
     <div class="pwa-banner-content">
@@ -308,7 +430,7 @@
         <div class="pwa-title-ar">أضف التطبيق للشاشة الرئيسية</div>
         <div class="pwa-subtitle">
           اضغط على زر المشاركة
-          <svg viewBox="0 0 24 24" fill="none" stroke="#A9741A" stroke-width="2.2" stroke-linecap="round"
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"
             stroke-linejoin="round" style="width: 1.1em; height: 1.1em; vertical-align: -0.2em; display: inline-block;">
             <path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"></path>
             <polyline points="16 6 12 2 8 6"></polyline>
@@ -328,7 +450,7 @@
 
   <script src="js/pwa_install.js" defer></script>
   <script src="js/qvp.js" defer></script>
-  <script src="flutter_bootstrap.js" async></script>
+  <script src="flutter_bootstrap.js" async onerror="showReaderStartupError()"></script>
 </body>
 
 </html>

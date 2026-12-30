@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import '../theme/tokens.dart';
 
 class ReaderElapsedTime extends StatefulWidget {
   const ReaderElapsedTime({super.key});
@@ -103,7 +104,7 @@ class _ReaderShellState extends State<ReaderShell> {
                           maintainAnimation: true,
                           maintainSize: true,
                           child: ColoredBox(
-                            color: const Color(0xfff7fcfa),
+                            color: AppBrand.surface,
                             child: Padding(
                               padding: const EdgeInsets.symmetric(
                                 horizontal: 12,

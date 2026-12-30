@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:qvp_flutter/qvp_flutter.dart';
 
 import '../../core/app_state.dart' show QuranMetadata, QuranTypography;
+import '../theme/tokens.dart';
 import 'reader_shell.dart';
 
 enum _IndexTab { surahs, parts, bookmarks }
@@ -26,8 +27,10 @@ Future<ReaderIndexTarget?> showReaderIndex(
   required Set<int> bookmarks,
   required ReaderIndexSelection selection,
   Future<String> Function(QvpAtlasRubuAlHizb)? loadPreview,
+  Future<QvpAtlas?> Function()? loadAtlas,
 }) {
   final reduceMotion = MediaQuery.disableAnimationsOf(context);
+  var pendingAtlas = atlas == null ? loadAtlas?.call() : null;
   return showGeneralDialog<ReaderIndexTarget>(
     context: context,
     barrierDismissible: true,
@@ -66,14 +69,27 @@ Future<ReaderIndexTarget?> showReaderIndex(
                 const SingleActivator(LogicalKeyboardKey.escape): () =>
                     Navigator.pop(context),
               },
-              child: _ReaderIndex(
-                isArabic: isArabic,
-                atlas: atlas,
-                currentPage: currentPage,
-                currentSurah: currentSurah,
-                bookmarks: bookmarks,
-                selection: selection,
-                loadPreview: loadPreview,
+              child: StatefulBuilder(
+                builder: (context, setState) => FutureBuilder<QvpAtlas?>(
+                  future: pendingAtlas,
+                  builder: (context, snapshot) => _ReaderIndex(
+                    key: ValueKey(snapshot.data),
+                    isArabic: isArabic,
+                    atlas: atlas ?? snapshot.data,
+                    loadingAtlas:
+                        snapshot.connectionState == ConnectionState.waiting,
+                    retryAtlas: loadAtlas == null
+                        ? null
+                        : () => setState(() => pendingAtlas = loadAtlas()),
+                    currentPage: currentPage,
+                    currentSurah:
+                        snapshot.data?.pageRange(currentPage)?.first.$1 ??
+                        currentSurah,
+                    bookmarks: bookmarks,
+                    selection: selection,
+                    loadPreview: loadPreview,
+                  ),
+                ),
               ),
             ),
           ),
@@ -84,16 +100,19 @@ Future<ReaderIndexTarget?> showReaderIndex(
 }
 
 const _surface = Color(0xfffbfbfb);
-const _ink = Color(0xff14251d);
-const _muted = Color(0xff53665d);
-const _accent = Color(0xff008857);
-const _mint = Color(0xffe9f6ef);
-const _control = Color(0xffedf3f1);
+const _ink = AppBrand.ink;
+const _muted = AppBrand.muted;
+const _accent = AppBrand.accent;
+const _mint = AppBrand.selection;
+const _control = AppBrand.control;
 
 class _ReaderIndex extends StatefulWidget {
   const _ReaderIndex({
+    super.key,
     required this.isArabic,
     required this.atlas,
+    required this.loadingAtlas,
+    required this.retryAtlas,
     required this.currentPage,
     required this.currentSurah,
     required this.bookmarks,
@@ -103,6 +122,8 @@ class _ReaderIndex extends StatefulWidget {
 
   final bool isArabic;
   final QvpAtlas? atlas;
+  final bool loadingAtlas;
+  final VoidCallback? retryAtlas;
   final int currentPage;
   final int currentSurah;
   final Set<int> bookmarks;
@@ -488,6 +509,7 @@ class _ReaderIndexState extends State<_ReaderIndex> {
                   child: AnimatedDefaultTextStyle(
                     duration: _feedbackDuration,
                     style: TextStyle(
+                      fontFamily: AppType.family,
                       color: selected ? _accent : _muted,
                       fontSize: 14,
                       fontWeight: FontWeight.w600,
@@ -509,6 +531,35 @@ class _ReaderIndexState extends State<_ReaderIndex> {
   }
 
   Widget _list() {
+    if (_atlas == null && _tab != _IndexTab.bookmarks) {
+      final loading = widget.loadingAtlas;
+      final label = loading
+          ? _label('جارٍ تحميل الفهرس…', 'Loading the index…')
+          : _label(
+              'بيانات السور والأجزاء غير متاحة',
+              'Chapter and part data is unavailable',
+            );
+      return Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (loading) const CircularProgressIndicator(),
+            Semantics(
+              container: true,
+              liveRegion: true,
+              label: label,
+              excludeSemantics: true,
+              child: Text(label),
+            ),
+            if (!loading && widget.retryAtlas != null)
+              TextButton(
+                onPressed: widget.retryAtlas,
+                child: Text(_label('إعادة المحاولة', 'Retry')),
+              ),
+          ],
+        ),
+      );
+    }
     final Widget list;
     switch (_tab) {
       case _IndexTab.surahs:
@@ -601,7 +652,6 @@ class _ReaderIndexState extends State<_ReaderIndex> {
         ),
         child: InkWell(
           borderRadius: radius,
-          hoverColor: _control,
           onTap: onTap,
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 12),
@@ -739,9 +789,11 @@ class _ReaderIndexState extends State<_ReaderIndex> {
                 () => preview(start),
               ),
               builder: (context, snapshot) => Text(
-                snapshot.connectionState == ConnectionState.done
-                    ? snapshot.data ?? ''
-                    : '',
+                snapshot.connectionState != ConnectionState.done
+                    ? _label('جارٍ تحميل المعاينة…', 'Loading preview…')
+                    : (snapshot.data?.isNotEmpty ?? false)
+                    ? snapshot.data!
+                    : _label('المعاينة غير متاحة', 'Preview unavailable'),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 textDirection: TextDirection.rtl,

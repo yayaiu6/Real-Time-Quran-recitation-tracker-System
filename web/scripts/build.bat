@@ -3,7 +3,8 @@ setlocal
 cd /d "%~dp0\..\.."
 
 echo === [1/4] Building Flutter Web App ===
-call flutter pub get
+call flutter pub get --enforce-lockfile
+if errorlevel 1 exit /b 1
 set "KEY_ARG="
 if not "%QURANLAB_KEY_WEB%"=="" (
     set "KEY_ARG=%KEY_ARG% --dart-define=QURANLAB_KEY_WEB=%QURANLAB_KEY_WEB%"
@@ -13,12 +14,11 @@ if not "%QURANLAB_KEY%"=="" (
 ) else if "%KEY_ARG%"=="" if exist quranlab.json (
     set "KEY_ARG=--dart-define-from-file=quranlab.json"
 )
-call flutter build web --release --base-href "/" --pwa-strategy=none --no-web-resources-cdn --no-tree-shake-icons %KEY_ARG%
+call flutter build web --no-pub --release --base-href "/" --pwa-strategy=none --no-web-resources-cdn --no-tree-shake-icons %KEY_ARG%
+if errorlevel 1 exit /b 1
 
-echo === [2/4] Configuring Custom Service Worker and Local CanvasKit ===
+echo === [2/4] Configuring the Custom Service Worker ===
 echo // Neutralized to protect custom sw.js > build\web\flutter_service_worker.js
-
-node -e "const fs = require('fs'); const p = 'build/web/flutter_bootstrap.js'; if (fs.existsSync(p)) { let s = fs.readFileSync(p, 'utf8'); s = s.replace(/serviceWorkerSettings:\s*\{[\s\S]*?\}\s*,?/g, ''); s = s.replace('if (!window._flutter) {\n  window._flutter = {};\n}\n_flutter.buildConfig', 'var _flutter = window._flutter = window._flutter || {};\n_flutter.buildConfig'); s = s.replace(/\"builds\":/, '\"useLocalCanvasKit\":true,\"builds\":'); s = s.replace(/_flutter\.loader\.load\(\);?/, '_flutter.loader.load({config:{canvasKitBaseUrl:\"canvaskit/\"}});'); fs.writeFileSync(p, s, 'utf8'); }"
 
 echo === [4/5] Stamping Service Worker Cache Version ===
 node web\scripts\update_cache_version.js

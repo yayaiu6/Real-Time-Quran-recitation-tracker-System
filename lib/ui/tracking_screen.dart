@@ -15,6 +15,7 @@ import 'reader/reader_shell.dart';
 import 'reader/reader_settings_sheet.dart';
 import 'reader/reader_search.dart';
 import 'reader/reader_mistakes.dart';
+import 'theme/tokens.dart';
 import '../mushaf/mushaf_view.dart';
 
 /// Main interactive screen for real-time recitation tracking and reading.
@@ -65,7 +66,7 @@ class _TrackingScreenState extends State<TrackingScreen>
     super.initState();
     _surahNotifier = ValueNotifier<int>(_effectiveSurah);
     _isRecordingNotifier = ValueNotifier<bool>(widget.isRecording);
-    _refreshReaderLocation();
+    MushafProvider.instance.readiness.addListener(_refreshReaderLocation);
     SharedPreferences.getInstance().then((preferences) {
       if (!mounted) return;
       setState(() {
@@ -88,17 +89,9 @@ class _TrackingScreenState extends State<TrackingScreen>
     AppState.instance.currentMushafPage.addListener(_onMushafPageChanged);
   }
 
-  Future<void> _refreshReaderLocation() async {
-    final provider = MushafProvider.instance;
-    if (provider.isReady) return;
-    try {
-      await provider.loadData();
-      if (!mounted || !provider.isReady) return;
-      _onMushafPageChanged();
-      setState(() {});
-    } catch (_) {
-      // The reader owns the loading and retry surface for failed pages.
-    }
+  void _refreshReaderLocation() {
+    _onMushafPageChanged();
+    setState(() {});
   }
 
   Widget _buildMushafView() {
@@ -107,7 +100,6 @@ class _TrackingScreenState extends State<TrackingScreen>
       controller: widget.controller,
       isRecording: widget.isRecording,
       isRecordingListenable: _isRecordingNotifier,
-      showBottomPageNumber: true,
       embedded: true,
     );
   }
@@ -153,6 +145,7 @@ class _TrackingScreenState extends State<TrackingScreen>
 
   @override
   void dispose() {
+    MushafProvider.instance.readiness.removeListener(_refreshReaderLocation);
     if (!PlatformCapabilities.isWeb) {
       WidgetsBinding.instance.removeObserver(this);
     }
@@ -248,6 +241,11 @@ class _TrackingScreenState extends State<TrackingScreen>
       context,
       isArabic: app.isArabic,
       atlas: provider.isReady ? provider.atlas : null,
+      loadAtlas: () async {
+        await provider.loadData();
+        if (!provider.isReady) return null;
+        return provider.atlas;
+      },
       currentPage: app.currentMushafPage.value,
       currentSurah: _effectiveSurah,
       bookmarks: Set.of(_bookmarks),
@@ -292,7 +290,7 @@ class _TrackingScreenState extends State<TrackingScreen>
   Future<void> _showMistakes() async {
     final target = await showModalBottomSheet<(int, int)>(
       context: context,
-      backgroundColor: const Color(0xfff7fcfa),
+      backgroundColor: AppBrand.surface,
       constraints: const BoxConstraints(maxWidth: 560),
       showDragHandle: true,
       isScrollControlled: true,
@@ -389,8 +387,8 @@ class _TrackingScreenState extends State<TrackingScreen>
                         value: value,
                         minHeight: 3,
                         borderRadius: BorderRadius.circular(3),
-                        color: const Color(0xff0b8a57),
-                        backgroundColor: const Color(0xffe2ece7),
+                        color: AppBrand.accent,
+                        backgroundColor: AppBrand.control,
                         semanticsLabel: _label(
                           'موضع الصفحة في السورة',
                           'Page position in Surah',
@@ -406,99 +404,100 @@ class _TrackingScreenState extends State<TrackingScreen>
         ),
       );
 
-  Widget _headerControls(AppState app, int page, VoidCallback onHideControls) =>
-      Row(
-        key: ValueKey(app.isArabic),
-        children: [
-          Expanded(
-            child: TextButton(
-              onPressed: _showIndex,
-              onLongPress: () => _showReadingActions(onHideControls),
-              style: TextButton.styleFrom(
-                alignment: AlignmentDirectional.centerStart,
-              ),
-              child: Semantics(
-                hint: _label(
-                  'فتح الفهرس، أو اضغط مطولاً لخيارات القراءة',
-                  'Open index. Long press for reading options.',
-                ),
-                child: ValueListenableBuilder<int>(
-                  valueListenable: _surahNotifier,
-                  builder: (context, surah, _) => Column(
+  Widget _headerControls(
+    AppState app,
+    int page,
+    VoidCallback onHideControls,
+  ) => Row(
+    key: ValueKey(app.isArabic),
+    children: [
+      Expanded(
+        child: TextButton(
+          onPressed: _showIndex,
+          onLongPress: () => _showReadingActions(onHideControls),
+          style: TextButton.styleFrom(
+            alignment: AlignmentDirectional.centerStart,
+          ),
+          child: Semantics(
+            hint: _label(
+              'فتح الفهرس، أو اضغط مطولاً لخيارات القراءة',
+              'Open index. Long press for reading options.',
+            ),
+            child: ValueListenableBuilder<int>(
+              valueListenable: _surahNotifier,
+              builder: (context, surah, _) => Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
                     mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Flexible(
-                            child: Text(
-                              app.isArabic
-                                  ? QuranMetadata.getSurahNameArabic(surah)
-                                  : QuranMetadata.getSurahNameEnglish(surah),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                color: Color(0xff14251d),
-                                fontSize: 18,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
+                      Flexible(
+                        child: Text(
+                          !MushafProvider.instance.isReady
+                              ? _label('المصحف', 'Mushaf')
+                              : _label(
+                                  QuranMetadata.getSurahNameArabic(surah),
+                                  QuranMetadata.getSurahNameEnglish(surah),
+                                ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            color: AppBrand.ink,
+                            fontSize: 18,
+                            fontWeight: FontWeight.w600,
                           ),
-                          const SizedBox(width: 6),
-                          const Icon(
-                            Icons.expand_more,
-                            size: 14,
-                            color: Color(0xff62736a),
-                          ),
-                        ],
-                      ),
-                      Text(
-                        _pageMetadata(page),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          color: Color(0xff62736a),
-                          fontSize: 11,
                         ),
+                      ),
+                      const SizedBox(width: 6),
+                      const Icon(
+                        Icons.expand_more,
+                        size: 14,
+                        color: AppBrand.muted,
                       ),
                     ],
                   ),
-                ),
+                  Text(
+                    _pageMetadata(page),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(color: AppBrand.muted, fontSize: 11),
+                  ),
+                ],
               ),
             ),
           ),
-          IconButton(
-            tooltip: _label('إضافة علامة', 'Toggle bookmark'),
-            icon: Icon(
-              _bookmarks.contains(page)
-                  ? Icons.bookmark
-                  : Icons.bookmark_outline,
-            ),
-            onPressed: _readerPreferences == null
-                ? null
-                : () {
-                    setState(() {
-                      if (!_bookmarks.remove(page)) _bookmarks.add(page);
-                    });
-                    _readerPreferences?.setStringList(
-                      'readerBookmarks',
-                      _bookmarks.map((page) => '$page').toList(),
-                    );
-                  },
-          ),
-          IconButton(
-            tooltip: _label('البحث', 'Search'),
-            onPressed: _showSearch,
-            icon: const Icon(Icons.search),
-          ),
-          IconButton(
-            tooltip: _label('الإعدادات', 'Settings'),
-            onPressed: _showSettings,
-            icon: const Icon(Icons.settings_outlined),
-          ),
-        ],
-      );
+        ),
+      ),
+      IconButton(
+        tooltip: _label('إضافة علامة', 'Toggle bookmark'),
+        icon: Icon(
+          _bookmarks.contains(page) ? Icons.bookmark : Icons.bookmark_outline,
+        ),
+        onPressed: _readerPreferences == null
+            ? null
+            : () {
+                setState(() {
+                  if (!_bookmarks.remove(page)) _bookmarks.add(page);
+                });
+                _readerPreferences?.setStringList(
+                  'readerBookmarks',
+                  _bookmarks.map((page) => '$page').toList(),
+                );
+              },
+      ),
+      IconButton(
+        tooltip: _label('البحث', 'Search'),
+        onPressed: _showSearch,
+        icon: const Icon(Icons.search),
+      ),
+      IconButton(
+        tooltip: _label('الإعدادات', 'Settings'),
+        onPressed: _showSettings,
+        icon: const Icon(Icons.settings_outlined),
+      ),
+    ],
+  );
 
   String _pageMetadata(int page) {
     final provider = MushafProvider.instance;
@@ -565,15 +564,11 @@ class _TrackingScreenState extends State<TrackingScreen>
                   gradient: const LinearGradient(
                     begin: Alignment.topLeft,
                     end: Alignment.bottomRight,
-                    colors: [
-                      Color(0xff20bf91),
-                      Color(0xff087c5c),
-                      Color(0xff00634c),
-                    ],
+                    colors: AppBrand.recordGradient,
                   ),
-                  boxShadow: const [
+                  boxShadow: [
                     BoxShadow(
-                      color: Color(0x33047857),
+                      color: AppBrand.strong.withValues(alpha: 0.20),
                       blurRadius: 8,
                       offset: Offset(0, 4),
                     ),
@@ -614,7 +609,7 @@ class _TrackingScreenState extends State<TrackingScreen>
             DecoratedBox(
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(16),
-                color: const Color(0xffedf0f3),
+                color: AppBrand.dock,
               ),
               child: SizedBox(
                 height: 56,

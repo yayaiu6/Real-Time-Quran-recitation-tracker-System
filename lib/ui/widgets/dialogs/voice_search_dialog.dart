@@ -796,11 +796,10 @@ class _CandidateVerseTextState extends State<VoiceSearchVersePreview> {
   int _loadGen = 0;
   _BakeKey? _loadingKey;
   _BakeKey? _pendingKey;
-  Timer? _retryTimer;
+  _BakeKey? _failedKey;
 
   void _resetBakeState() {
-    _retryTimer?.cancel();
-    _retryTimer = null;
+    _failedKey = null;
     _pendingKey = null;
     _baked?.picture.dispose();
     _baked = null;
@@ -884,12 +883,11 @@ class _CandidateVerseTextState extends State<VoiceSearchVersePreview> {
     });
   }
 
-  void _scheduleRetry(int gen, _BakeKey key) {
+  void _showPreviewFailure(int gen, _BakeKey key) {
     if (!mounted || gen != _loadGen) return;
-    if (_loadingKey == key) _loadingKey = null;
-    _retryTimer?.cancel();
-    _retryTimer = Timer(const Duration(seconds: 2), () {
-      if (mounted && gen == _loadGen) setState(() {});
+    setState(() {
+      _loadingKey = null;
+      _failedKey = key;
     });
   }
 
@@ -910,7 +908,7 @@ class _CandidateVerseTextState extends State<VoiceSearchVersePreview> {
 
       final initial = _pageNumbersFor(m);
       if (initial.isEmpty) {
-        _scheduleRetry(gen, key);
+        _showPreviewFailure(gen, key);
         return;
       }
 
@@ -930,7 +928,7 @@ class _CandidateVerseTextState extends State<VoiceSearchVersePreview> {
         if (p >= initial.last && !_needsNextPage(page, m)) break;
       }
       if (failed) {
-        _scheduleRetry(gen, key);
+        _showPreviewFailure(gen, key);
         return;
       }
       final baked = pages.isEmpty
@@ -941,7 +939,7 @@ class _CandidateVerseTextState extends State<VoiceSearchVersePreview> {
         return;
       }
       if (baked == null) {
-        _scheduleRetry(gen, key);
+        _showPreviewFailure(gen, key);
         return;
       }
       setState(() {
@@ -951,7 +949,7 @@ class _CandidateVerseTextState extends State<VoiceSearchVersePreview> {
       });
     } catch (e) {
       debugPrint('Voice search passage bake failed: $e');
-      _scheduleRetry(gen, key);
+      _showPreviewFailure(gen, key);
     }
   }
 
@@ -1123,10 +1121,27 @@ class _CandidateVerseTextState extends State<VoiceSearchVersePreview> {
             : 280.0;
         final key = _bakeKey(widget.match, maxWidth, baseInk, greenInk);
         final baked = _baked;
-        if (baked?.key != key) _scheduleLoad(key, maxWidth);
+        final failed = _failedKey == key;
+        if (baked?.key != key && !failed) _scheduleLoad(key, maxWidth);
 
-        if (baked == null) {
-          return const SizedBox(height: _lineHeightPx * 1.8);
+        if (baked == null || baked.key != key) {
+          final arabic = AppState.instance.isArabic;
+          return SizedBox(
+            height: _lineHeightPx * 1.8,
+            child: Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: Text(
+                failed
+                    ? (arabic
+                          ? 'معاينة الآية غير متاحة'
+                          : 'Verse preview unavailable')
+                    : (arabic
+                          ? 'جارٍ تحميل معاينة الآية…'
+                          : 'Loading verse preview…'),
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+            ),
+          );
         }
 
         return SizedBox(

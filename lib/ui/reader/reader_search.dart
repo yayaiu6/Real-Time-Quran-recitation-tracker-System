@@ -9,6 +9,7 @@ import '../../core/app_state.dart';
 import '../../mushaf/mushaf_provider.dart';
 import '../widgets/dialogs/voice_search_dialog.dart'
     show VoiceSearchVersePreview;
+import '../theme/tokens.dart';
 import 'reader_shell.dart';
 import 'reader_verse_index.dart';
 
@@ -124,6 +125,7 @@ class _ReaderSearchState extends State<ReaderSearch> {
   @override
   void initState() {
     super.initState();
+    MushafProvider.instance.readiness.addListener(_refreshPageDetails);
     if (widget.startWithVoice && widget.voice != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) unawaited(_toggleVoice());
@@ -133,6 +135,7 @@ class _ReaderSearchState extends State<ReaderSearch> {
 
   @override
   void dispose() {
+    MushafProvider.instance.readiness.removeListener(_refreshPageDetails);
     _leaveVoice();
     _generation++;
     _debounce?.cancel();
@@ -141,6 +144,8 @@ class _ReaderSearchState extends State<ReaderSearch> {
     _scroll.dispose();
     super.dispose();
   }
+
+  void _refreshPageDetails() => setState(() {});
 
   String _normalize(String text) => ReaderVerseIndex.normalize(text);
 
@@ -174,7 +179,6 @@ class _ReaderSearchState extends State<ReaderSearch> {
   Future<void> _search(String query, int generation) async {
     final provider = MushafProvider.instance;
     try {
-      if (!provider.isReady) await provider.loadData();
       if (!mounted || generation != _generation) return;
       final chapters = <int>[];
       final results = <ReaderVerseResult>[];
@@ -202,8 +206,18 @@ class _ReaderSearchState extends State<ReaderSearch> {
         _chapters.addAll(chapters);
         _results.addAll(results);
       });
-      if (query.length < 2 || !_arabic.hasMatch(query)) return;
-      final ready = await (_index ??= _loadIndex(provider));
+      final searchesVerses = query.length >= 2 && _arabic.hasMatch(query);
+      if (!searchesVerses && chapters.isEmpty && results.isEmpty) return;
+      if (!provider.isReady) await provider.loadData();
+      if (!mounted || generation != _generation) return;
+      if (!provider.isReady) {
+        _unavailable = true;
+        return;
+      }
+      if (!searchesVerses) return;
+      final pending = _index ??= _loadIndex(provider);
+      final ready = await pending;
+      if (ready.incomplete && identical(_index, pending)) _index = null;
       if (!mounted || generation != _generation) return;
       _unavailable = ready.incomplete;
       setState(() => _results.addAll(ready.index.search(query, limit: 400)));
@@ -221,6 +235,7 @@ class _ReaderSearchState extends State<ReaderSearch> {
   }
 
   void _openVerse(int surah, int ayah, {bool fromVoice = false}) {
+    if (!fromVoice && !MushafProvider.instance.isReady) return;
     Navigator.pop(context);
     widget.onSelect(surah, ayah, fromVoice: fromVoice);
   }
@@ -305,11 +320,11 @@ class _ReaderSearchState extends State<ReaderSearch> {
     return (index: index, incomplete: incomplete);
   }
 
-  static const _surface = Color(0xfff7fcfa);
-  static const _ink = Color(0xff14251d);
-  static const _muted = Color(0xff53665d);
-  static const _accent = Color(0xff008857);
-  static const _control = Color(0xffedf3f1);
+  static const _surface = AppBrand.surface;
+  static const _ink = AppBrand.ink;
+  static const _muted = AppBrand.muted;
+  static const _accent = AppBrand.accent;
+  static const _control = AppBrand.control;
 
   @override
   Widget build(BuildContext context) => Directionality(
@@ -404,15 +419,13 @@ class _ReaderSearchState extends State<ReaderSearch> {
           borderRadius: BorderRadius.circular(16),
           color: Colors.white,
           border: Border.all(
-            color: _focus.hasFocus
-                ? const Color(0xff79c0a5)
-                : const Color(0xffdce8e1),
+            color: _focus.hasFocus ? AppBrand.accent : AppBrand.border,
           ),
           boxShadow: [
             BoxShadow(
               color: _focus.hasFocus
-                  ? const Color(0x1a008857)
-                  : const Color(0x0d14251d),
+                  ? AppBrand.accent.withValues(alpha: AppStateLayer.pressed)
+                  : AppBrand.ink.withValues(alpha: 0.05),
               spreadRadius: _focus.hasFocus ? 2 : 0,
               blurRadius: _focus.hasFocus ? 0 : 3,
             ),
@@ -483,7 +496,7 @@ class _ReaderSearchState extends State<ReaderSearch> {
                   : _toggleVoice,
               color: _accent,
               style: IconButton.styleFrom(
-                backgroundColor: listening ? const Color(0xffd8f2e4) : null,
+                backgroundColor: listening ? AppBrand.selection : null,
               ),
               icon: Icon(
                 listening || _voicePending
@@ -560,7 +573,7 @@ class _ReaderSearchState extends State<ReaderSearch> {
   Widget _card(
     String title,
     String subtitle,
-    VoidCallback open, {
+    VoidCallback? open, {
     Widget? preview,
   }) {
     final radius = BorderRadius.circular(16);
@@ -571,7 +584,6 @@ class _ReaderSearchState extends State<ReaderSearch> {
         borderRadius: radius,
         child: InkWell(
           onTap: open,
-          hoverColor: const Color(0xffe9f6ef),
           borderRadius: radius,
           child: Padding(
             padding: const EdgeInsets.all(16),
@@ -650,7 +662,7 @@ class _ReaderSearchState extends State<ReaderSearch> {
                 if (page != null) _page(page),
                 '${_number(count)} $verses',
               ].join(' · '),
-              () => _openChapter(surah),
+              page == null ? null : () => _openChapter(surah),
             );
           },
         ),
@@ -669,7 +681,9 @@ class _ReaderSearchState extends State<ReaderSearch> {
             return _card(
               _name(verse.surah),
               _ayah(verse.ayah),
-              () => _openVerse(verse.surah, verse.ayah),
+              MushafProvider.instance.isReady
+                  ? () => _openVerse(verse.surah, verse.ayah)
+                  : null,
               preview: verse.text.isEmpty
                   ? null
                   : Text(
@@ -689,9 +703,13 @@ class _ReaderSearchState extends State<ReaderSearch> {
       ],
       if (_working)
         _note(_label('جارٍ تجهيز البحث…', 'Preparing search…'), loading: true)
-      else if (_unavailable)
-        _note(_label('بعض الصفحات غير متاحة', 'Some pages were unavailable'))
-      else if (_pageResult == null && _chapters.isEmpty && _results.isEmpty)
+      else if (_unavailable) ...[
+        _note(_label('بعض الصفحات غير متاحة', 'Some pages were unavailable')),
+        TextButton(
+          onPressed: () => _queryChanged(_input.text),
+          child: Text(_label('إعادة المحاولة', 'Retry')),
+        ),
+      ] else if (_pageResult == null && _chapters.isEmpty && _results.isEmpty)
         _note(_label('لا توجد نتائج', 'No results')),
     ];
   }

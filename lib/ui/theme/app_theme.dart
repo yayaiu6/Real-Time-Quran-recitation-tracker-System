@@ -5,7 +5,7 @@
 ///
 ///  "Quiet Quran Reader": a calm Material 3 surface language inspired by
 ///  modern Google and Microsoft apps. White cards, warm neutral grounds,
-///  generous whitespace, soft elevation and one restrained gold accent.
+///  generous whitespace, soft elevation and one restrained green accent.
 ///  No ornamental frames, no surrounding borders, no decorative patterns.
 /// ──────────────────────────────────────────────────────────────────────────
 library;
@@ -101,7 +101,7 @@ class AppSectionLabel extends StatelessWidget {
 
 /// Primary filled action. Material 3 filled button: pill shape, solid accent,
 /// ripple feedback, no borders or bevels.
-class AppGoldButton extends StatelessWidget {
+class AppPrimaryButton extends StatelessWidget {
   final String label;
   final IconData? icon;
   final VoidCallback? onPressed;
@@ -110,7 +110,7 @@ class AppGoldButton extends StatelessWidget {
   final bool destructive;
   final bool loading;
 
-  const AppGoldButton({
+  const AppPrimaryButton({
     super.key,
     required this.label,
     this.icon,
@@ -165,6 +165,18 @@ class AppGoldButton extends StatelessWidget {
       shape: const StadiumBorder(),
       child: InkWell(
         onTap: enabled ? onPressed : null,
+        overlayColor: WidgetStateProperty.resolveWith((states) {
+          if (states.contains(WidgetState.pressed)) {
+            return foreground.withValues(alpha: AppStateLayer.pressed);
+          }
+          if (states.contains(WidgetState.focused)) {
+            return foreground.withValues(alpha: AppStateLayer.focus);
+          }
+          if (states.contains(WidgetState.hovered)) {
+            return foreground.withValues(alpha: AppStateLayer.hover);
+          }
+          return null;
+        }),
         customBorder: const StadiumBorder(),
         child: SizedBox(
           height: height,

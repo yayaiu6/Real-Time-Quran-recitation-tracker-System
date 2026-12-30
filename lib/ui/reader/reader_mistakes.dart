@@ -40,6 +40,7 @@ class _ReaderMistakesState extends State<ReaderMistakes> {
 
   Future<Map<int, String>> _loadVerse(int surah, int ayah) async {
     final provider = MushafProvider.instance;
+    if (!provider.isReady) await provider.loadData();
     final first = provider.getPageForAyah(surah, ayah);
     if (first == null) return {};
     final words = <int, String>{};
@@ -266,6 +267,19 @@ class _ReaderMistakesState extends State<ReaderMistakes> {
                   return Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
+                      if (words.isEmpty)
+                        Text(
+                          snapshot.connectionState != ConnectionState.done
+                              ? _label(
+                                  'جارٍ تحميل سياق الآية…',
+                                  'Loading verse context…',
+                                )
+                              : _label(
+                                  'سياق الآية غير متاح',
+                                  'Verse context unavailable',
+                                ),
+                          style: theme.bodySmall,
+                        ),
                       if (detail.mismatch)
                         _mismatch(first, detail.heard, detail.expected, target)
                       else if (target.isNotEmpty)
