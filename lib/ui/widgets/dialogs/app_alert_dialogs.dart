@@ -196,27 +196,130 @@ class _InnerCard extends StatelessWidget {
 // ══════════════════════════════════════════════════════════════════════════════
 
 /// Dialog asking the user before the one-time on-device model download.
-class ModelDownloadDialog extends StatelessWidget {
-  const ModelDownloadDialog({super.key});
+class ModelDownloadDialog extends StatefulWidget {
+  final Future<void> Function(void Function(int done, int total)) initialize;
+
+  const ModelDownloadDialog({super.key, required this.initialize});
 
   @override
-  Widget build(BuildContext context) {
-    final bool isAr = AppState.instance.isArabic;
+  State<ModelDownloadDialog> createState() => _ModelDownloadDialogState();
+}
+
+class _ModelDownloadDialogState extends State<ModelDownloadDialog> {
+  bool _running = false;
+  bool _failed = false;
+  ModelDownloadProgress? _progress;
+
+  Future<void> _start() async {
+    if (_running) return;
+    setState(() {
+      _running = true;
+      _failed = false;
+      _progress = null;
+    });
+    var finished = false;
+    final tracker = ModelDownloadProgressTracker(
+      onUpdate: (progress) {
+        if (mounted && _running) setState(() => _progress = progress);
+      },
+    );
+    try {
+      await widget.initialize((done, total) {
+        if (!mounted || finished) return;
+        if (total > 0 && done >= total && _progress == null) {
+          setState(() => _progress = const ModelDownloadProgress());
+        }
+        tracker.onProgress(done, total);
+      });
+      if (mounted) Navigator.of(context).pop(true);
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _running = false;
+        _failed = true;
+      });
+    } finally {
+      finished = true;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      PopScope(canPop: !_running, child: _buildDialog(context));
+
+  AppDialog _buildDialog(BuildContext context) {
+    final app = AppState.instance;
+    final isAr = app.isArabic;
+    if (_running) {
+      final progress = _progress;
+      final preparing = progress?.isDownloading == false;
+      final value = progress?.progress;
+      final percent = progress?.percent ?? 0;
+      final percentage = isAr
+          ? '${QuranTypography.toArabicDigits(percent)}٪'
+          : '$percent%';
+      return AppDialog(
+        maxWidth: 368,
+        showCloseButton: false,
+        title: preparing
+            ? (isAr ? 'جارٍ تجهيز نموذج التلاوة' : 'Preparing recitation model')
+            : (isAr ? 'جارٍ تحميل نموذج التلاوة' : 'Loading recitation model'),
+        subtitle: isAr
+            ? 'يتم التحميل لأول مرة فقط. يُرجى إبقاء هذه الصفحة مفتوحة.'
+            : 'First-time setup. Please keep this page open.',
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            LinearProgressIndicator(
+              value: value,
+              minHeight: 8,
+              borderRadius: BorderRadius.circular(4),
+              semanticsLabel: isAr
+                  ? 'تقدّم تحميل النموذج'
+                  : 'Model download progress',
+            ),
+            if (value != null) ...[
+              const SizedBox(height: 12),
+              ExcludeSemantics(
+                child: Text(
+                  percentage,
+                  textAlign: TextAlign.center,
+                  style: AppType.title.copyWith(color: app.colors.primary),
+                ),
+              ),
+            ],
+          ],
+        ),
+      );
+    }
 
     return AppDialog(
       maxWidth: 368,
-      title: isAr ? 'تحميل نموذج التلاوة' : 'One-time model download',
-      subtitle: isAr
+      title: _failed
+          ? (isAr
+                ? 'تعذّر تحميل نموذج التلاوة'
+                : 'Could not load recitation model')
+          : (isAr ? 'تحميل نموذج التلاوة' : 'One-time model download'),
+      subtitle: _failed
+          ? (isAr
+                ? 'تحقّق من اتصالك بالإنترنت، ثم حاول مرة أخرى.'
+                : 'Check your internet connection, then try again.')
+          : isAr
           ? 'سيتم تحميل نموذج التلاوة مرة واحدة فقط (نحو ٥٠ ميجابايت) ليعمل على جهازك. بعد ذلك يعمل التطبيق بالكامل دون إنترنت ولن يستخدم الشبكة.'
           : 'This downloads once (~50 MB) to run on your device. After that, the app works completely offline and won’t use the internet.',
       primaryAction: AppDialogActionItem(
-        label: isAr ? 'تحميل' : 'Download',
-        onPressed: () => Navigator.pop(context, true),
+        label: _failed
+            ? (isAr ? 'إعادة المحاولة' : 'Retry')
+            : (isAr ? 'تحميل' : 'Download'),
+        onPressed: _start,
       ),
-      secondaryAction: AppDialogActionItem(
-        label: isAr ? 'لاحقاً' : 'Not now',
-        onPressed: () => Navigator.pop(context, false),
-      ),
+      secondaryAction: _failed
+          ? null
+          : AppDialogActionItem(
+              label: isAr ? 'لاحقاً' : 'Not now',
+              onPressed: () => Navigator.pop(context, false),
+            ),
     );
   }
 }

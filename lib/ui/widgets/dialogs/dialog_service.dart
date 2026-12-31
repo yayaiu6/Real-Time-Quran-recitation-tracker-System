@@ -38,13 +38,17 @@ abstract final class DialogService {
     );
   }
 
-  /// Prompts the user before downloading the on-device recitation model.
-  static Future<bool> showModelDownload(BuildContext context) async {
+  /// Confirms and displays progress until the on-device model is ready.
+  static Future<bool> showModelDownload(
+    BuildContext context, {
+    required Future<void> Function(void Function(int done, int total))
+    initialize,
+  }) async {
     return await showDialog<bool>(
           context: context,
           barrierColor: barrierColor,
           barrierDismissible: true,
-          builder: (ctx) => const ModelDownloadDialog(),
+          builder: (ctx) => ModelDownloadDialog(initialize: initialize),
         ) ??
         false;
   }

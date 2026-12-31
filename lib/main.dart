@@ -1026,16 +1026,6 @@ class _OrchestratorState extends State<_Orchestrator>
     }
   }
 
-  Future<bool> _confirmPrimaryModelDownload() async {
-    if (mounted) setState(() => _isEngineLoading = false);
-    if (!mounted) return false;
-    final accepted = await DialogService.showModelDownload(context);
-    if (accepted && mounted) {
-      setState(() => _isEngineLoading = true);
-    }
-    return accepted;
-  }
-
   Future<void> _warmUpCachedEngine() async {
     if (!mounted || _engine.isInitialized) return;
     _isEngineWarmUpRunning = true;
@@ -1090,12 +1080,37 @@ class _OrchestratorState extends State<_Orchestrator>
           final bool cached = await _engine.isModelCached();
           if (isCancelled?.call() ?? false) return false;
           if (!cached) {
-            final accepted = await _confirmPrimaryModelDownload();
-            if (!accepted || (isCancelled?.call() ?? false)) return false;
+            if (!mounted) return false;
+            setState(() => _isEngineLoading = false);
+            final ready = await DialogService.showModelDownload(
+              context,
+              initialize: (onProgress) async {
+                if (!mounted || (isCancelled?.call() ?? false)) {
+                  throw const TajweedError(
+                    TajweedErrorCode.cancelled,
+                    'Model initialization was cancelled.',
+                  );
+                }
+                try {
+                  await _engine.initialize(onDownloadProgress: onProgress);
+                } on TajweedError catch (e, stack) {
+                  if (_isCorruptModelError(e)) {
+                    await _engine.removeCachedModels();
+                  }
+                  _log('SDK', 'Model initialization failed: $e\n$stack');
+                  rethrow;
+                } catch (e, stack) {
+                  _log('SDK', 'Model initialization failed: $e\n$stack');
+                  rethrow;
+                }
+              },
+            );
+            if (!ready) return false;
+          } else {
+            await _engine.initialize(
+              onDownloadProgress: progressTracker.onProgress,
+            );
           }
-          await _engine.initialize(
-            onDownloadProgress: progressTracker.onProgress,
-          );
         }
       } on TajweedError catch (e, stack) {
         if (e.code == TajweedErrorCode.cancelled) {
