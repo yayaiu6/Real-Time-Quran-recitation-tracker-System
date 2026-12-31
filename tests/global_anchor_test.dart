@@ -7,6 +7,49 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   test(
+    'short ambiguous evidence previews without accepting a location',
+    () async {
+      final repository = await QuranRepository.loadBundled();
+      final coordinator = PageAnchorCoordinator(repository: repository);
+      addTearDown(coordinator.dispose);
+      coordinator.arm(const PageAnchorScope.quranWide());
+      final text = repository
+          .getVerse(2, 255)
+          .phonemeWords
+          .join()
+          .substring(0, 13);
+      final transcript = TranscriptionResult(
+        text: text,
+        tokens: text.split(''),
+        timestamps: List.generate(text.length, (index) => index * .08),
+        speech: true,
+      );
+      expect(await coordinator.evaluateDiscovery(transcript), isNull);
+      expect(coordinator.preview.value?.surah, 2);
+      expect(coordinator.preview.value?.ayah, 255);
+      expect(coordinator.isArmed, isTrue);
+      final sharedOpening = repository.getVerse(3, 2).phonemeWords.join();
+      for (var end = 18; end <= sharedOpening.length; end++) {
+        final partial = sharedOpening.substring(0, end);
+        expect(
+          await coordinator.evaluateDiscovery(
+            TranscriptionResult(
+              text: partial,
+              tokens: partial.split(''),
+              timestamps: List.generate(end, (index) => index * .08),
+              speech: true,
+            ),
+          ),
+          isNull,
+          reason: 'The shared opening cannot distinguish 3:2 from 2:255.',
+        );
+      }
+      coordinator.disarm();
+      expect(coordinator.preview.value, isNull);
+    },
+  );
+
+  test(
     'unscoped discovery replays original evidence to the real scorer',
     () async {
       final repository = await QuranRepository.loadBundled();

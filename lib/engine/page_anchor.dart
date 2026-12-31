@@ -88,6 +88,8 @@ class PageAnchorCoordinator {
   static const int _maxPendingChars = 120;
   static const int _realtimeMinLength = 6;
   static const int _finalMinLength = 2;
+  static const int _globalPreviewMinLength = 12;
+  static const int _globalAnchorMinLength = 18;
 
   final QuranRepository repository;
   final List<String> ignorePrefixes;
@@ -277,18 +279,31 @@ class PageAnchorCoordinator {
       if (!await _ensureIndexReady() || generation != _generation) return null;
       final query = _pendingEpochs.last.phonemes;
       final epoch = _pendingEpochs.last.streamEpoch;
-      if (query.length < 18) return null;
-      final result = await _search.processRealtime(query, minLength: 18);
+      if (query.length < _globalPreviewMinLength) return null;
+      // The future carries only unique results. The same lookup publishes
+      // ranked, non-unique matches on its stream for the dock preview.
+      final previousResult = _search.currentResult;
+      final result = await _search.processRealtime(
+        query,
+        minLength: _globalPreviewMinLength,
+      );
       if (_disposed || generation != _generation) return null;
       if (_pendingEpochs.last.streamEpoch != epoch ||
           !_pendingEpochs.last.phonemes.startsWith(query)) {
         _globalCandidate = null;
         return null;
       }
-      final match = result?.topMatch;
-      final candidate = match ?? result?.candidates.firstOrNull;
+      final latest = _search.currentResult;
+      final candidate = identical(latest, previousResult)
+          ? null
+          : latest?.candidates.firstOrNull;
       if (candidate != null) _preview.value = candidate;
-      if (match == null || !result!.isUnique) {
+      // Do not let a shorter preview contribute to anchor confirmation.
+      if (query.length < _globalAnchorMinLength) return null;
+      final match = result?.topMatch;
+      if (match == null ||
+          !result!.isUnique ||
+          result.queryText.length < _globalAnchorMinLength) {
         _globalCandidate = null;
         return null;
       }
