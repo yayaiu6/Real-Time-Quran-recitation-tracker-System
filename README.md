@@ -6,9 +6,13 @@ A free, open-source app. You read the Quran, and it listens. It follows you word
 
 ---
 
+<br>
+
 ## The problem
 
 When you read alone, you may make a mistake and not hear it. Then you may memorize the mistake. A teacher can catch it, but your teacher is not always with you.
+
+<br>
 
 ## One example
 
@@ -29,12 +33,16 @@ Why sounds, not text? A normal voice-to-text tool may fix your mistake and write
 We follow three rules:
 
 - Finding your place is never counted as a mistake.
+
 - Stopping to breathe is not a mistake.
+
 - An old result cannot replace a new one.
 
 [Read more about how it works](docs/reader_architecture.md).
 
 ---
+
+<br>
 
 ## Our story
 
@@ -48,68 +56,101 @@ We did not build this in one step.
 
 As far as we know, our first version was one of the early open-source apps of this kind. Many people helped us get here.
 
+<br>
+
 ## More features
 
 - **Voice search:** say part of an ayah and go to its page.
+
 - **Hide verses:** words appear when you say them.
+
 - **Mistake list:** see each mistake and the right way to read it.
+
 - **Your choice of rules:** turn each Tajweed check on or off.
 
 ---
 
+<br>
+
 ## Run This App Locally
 
-### Prerequisites
--
--  **Flutter** `>= 3.44.0` (Dart `^3.11.0`)
-- **Node.js** on `PATH` if using the web build scripts; the Bash script also uses `npx` for optional JavaScript downleveling.
-- Network access to install dependencies and download the initial recognition model. The web reader also fetches uncached Mushaf pages from `cdn.quran.ws`.
-- A free API key from **[sdk.quranlab.ai](https://sdk.quranlab.ai)** (choose Apps for Android/iOS, Desktop for Windows, or Web for browser origins)
-- Platform tooling as needed: Android (`minSdk 26`), iOS (`15+` with Xcode), Windows (x64 + Visual Studio C++ tools), or Web
+### What you need
 
-### 1. Clone and install dependencies
+- **Flutter** 3.44.0 or newer (Dart 3.11)
+
+- A **free API key** from [sdk.quranlab.ai](https://sdk.quranlab.ai)
+
+- Internet for the first download
+
+<br>
+
+### Step 1: Get the code
+
 ```bash
 git clone https://github.com/yayaiu6/Real-Time-Quran-recitation-tracker-System
 cd Real-Time-Quran-recitation-tracker-System
 flutter pub get --enforce-lockfile
 ```
 
-Use `--enforce-lockfile` to install the versions recorded in `pubspec.lock`.
-Update the lockfile deliberately when changing dependencies.
+<br>
 
-### 2. Configure your QuranLab API key
-Create a `quranlab.json` file in the project root (do not commit personal keys to public repos):
+### Step 2: Add your key
+
+Create a file named `quranlab.json` in the main folder.
+
+Add the key for your platform:
+
 ```json
 {
-  "QURANLAB_KEY": "qlk_v1_your_mobile_apps_key",
-  "QURANLAB_KEY_DESKTOP": "qlk_v1_your_desktop_key",
-  "QURANLAB_KEY_WEB": "qlk_v1_your_web_key"
+  "QURANLAB_KEY": "your_mobile_key",
+  "QURANLAB_KEY_DESKTOP": "your_desktop_key",
+  "QURANLAB_KEY_WEB": "your_web_key"
 }
 ```
-> Note: On Android, the current `applicationId` in `android/app/build.gradle.kts` is `com.recitequran.app`. Match your QuranLab Apps key to your package ID / bundle ID if you change it. On unpackaged Windows builds, `lib/main.dart` passes `TajweedClientOptions(appId: 'com.recitequran.app')`.
 
-### 3. Run
+Do not upload this file to GitHub.
+
+<br>
+
+### Step 3: Run
+
 ```bash
 flutter run --no-pub --dart-define-from-file=quranlab.json
 ```
-Or pass a single key directly:
-```bash
-flutter run --no-pub --dart-define=QURANLAB_KEY=qlk_v1_your_key
-```
-For web builds, use `web/scripts/build.sh` (or `web/scripts/build.bat` on Windows).
 
-### Web build and tests
+That's it.
+
+<br>
+
+<details>
+<summary><b>Platform notes, web build and tests</b></summary>
+
+<br>
+
+**Platforms:** Android (minSdk 26), iOS 15+ with Xcode, Windows x64 with Visual Studio C++ tools, or Web.
+
+**App ID:** it is `com.recitequran.app`. If you change it, your key must match the new one. For Windows, also check `lib/main.dart`.
+
+**Web scripts:** they need Node.js. Use `web/scripts/build.sh` or `web/scripts/build.bat`.
+
+**Test and build:**
 
 ```bash
 flutter test tests --no-pub --concurrency=1
+
 flutter build web --no-pub --release --base-href / --pwa-strategy=none --no-web-resources-cdn --no-tree-shake-icons --dart-define-from-file=quranlab.json
 ```
-Keep your keys in the ignored `quranlab.json`, and serve `build/web/` over HTTP on loopback for local testing.
+
+Then serve `build/web/` on your own computer to test it.
+
+</details>
 
 ---
 
 <details>
 <summary><b>👩‍💻 For developers: add tracking to your own app, and the codebase map</b></summary>
+
+<br>
 
 ## Use `quran_tarteel` + TajweedFormer V4 in Your Own App
 
@@ -176,7 +217,10 @@ await binder.finishAndFlush(session);
 ```
 
 - **Desktop / Custom Audio Stream:** On Windows/Linux, `model.listen()` is unsupported by the C SDK; pair `model.session()` with [`quranlab_tajweedformer_record`](https://pub.dev/packages/quranlab_tajweedformer_record) or `record` (`session.pushInt16(...)`).
+
 - **Voice Search:** Use `VoiceSearchController(repository: repo)` to match spoken transcripts against all 6,236 ayahs.
+
+<br>
 
 ## Codebase Map
 
@@ -194,6 +238,8 @@ await binder.finishAndFlush(session);
 
 ---
 
+<br>
+
 ## FAQ
 
 **Is this like Tarteel?** It helps with the same need. It is a separate, free project and is not connected to Tarteel.
@@ -206,6 +252,8 @@ await binder.finishAndFlush(session);
 
 ---
 
+<br>
+
 ## Thanks and contributing
 
 Thanks to [obadx](https://github.com/obadx/quran-muaalem), [QuranLab](https://quranlab.ai), [Tarteel AI](https://tarteel.ai/blog) for its published research, [Iam-Muslim/Quran-tarteel](https://github.com/Iam-Muslim/Quran-tarteel), and everyone who helped.
@@ -213,6 +261,8 @@ Thanks to [obadx](https://github.com/obadx/quran-muaalem), [QuranLab](https://qu
 Found a bug or have an idea? Open an issue or a pull request. Email: yahyamahroof35@gmail.com
 
 ---
+
+<br>
 
 ## For the Sake of Allah Alone (في سبيل الله سبحانه وتعالى وحده)
 
@@ -233,6 +283,7 @@ This project and its source code are dedicated solely for the sake of Allah alon
 <div align="center">
 
 *Alhamdulillah (الحمد لله والشكر لله تعالى)*
+
 **هذا من فضل ربي — ربنا تقبل منا إنك أنت السميع العليم**
 
 </div>
