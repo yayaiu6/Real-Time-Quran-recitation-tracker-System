@@ -8,7 +8,7 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   test(
-    'fresh preferences default to Strict and saved modes take precedence',
+    'fresh preferences default to General and saved modes take precedence',
     () async {
       final app = AppState.instance;
       // Flutter tests in this repository live in tests/ rather than test/.
@@ -16,8 +16,8 @@ void main() {
       SharedPreferences.setMockInitialValues({});
       await app.load();
 
-      expect(app.trackerConfig.matchingStrictness, MatchingStrictness.strict);
-      expect(app.matchingStrictnessNotifier.value, MatchingStrictness.strict);
+      expect(app.trackerConfig.matchingStrictness, MatchingStrictness.general);
+      expect(app.matchingStrictnessNotifier.value, MatchingStrictness.general);
 
       final prefs = await SharedPreferences.getInstance();
       for (final mode in MatchingStrictness.values) {

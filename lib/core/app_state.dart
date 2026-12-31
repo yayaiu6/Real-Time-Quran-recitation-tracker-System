@@ -371,7 +371,7 @@ class AppState extends ChangeNotifier {
   // ── Tracker Configuration ──────────────────────────────────────────────────
   // Matching strictness is user-selectable and persisted. Confirmed lookback
   // spans up to 30 words and may revisit any verdict for repetition/correction.
-  static const _defaultMatchingStrictness = MatchingStrictness.strict;
+  static const _defaultMatchingStrictness = MatchingStrictness.general;
   MatchingStrictness _matchingStrictness = _defaultMatchingStrictness;
   MatchingStrictness get matchingStrictness => _matchingStrictness;
   final ValueNotifier<MatchingStrictness> matchingStrictnessNotifier =
