@@ -30,6 +30,8 @@ class TrackingScreen extends StatefulWidget {
   final VoidCallback onStartPagePractice;
   final ValueListenable<bool> waitingForTracking;
   final bool isLoadingEngine;
+  final bool isStartingMicrophone;
+  final ValueListenable<String>? searchTranscript;
   final ReaderSearchVoice? voiceSearch;
 
   const TrackingScreen({
@@ -44,6 +46,8 @@ class TrackingScreen extends StatefulWidget {
     required this.onStartPagePractice,
     required this.waitingForTracking,
     this.isLoadingEngine = false,
+    this.isStartingMicrophone = false,
+    this.searchTranscript,
   });
 
   @override
@@ -541,6 +545,16 @@ class _TrackingScreenState extends State<TrackingScreen>
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
+          if (widget.searchTranscript case final transcript?)
+            ValueListenableBuilder<String>(
+              valueListenable: transcript,
+              builder: (context, text, _) =>
+                  widget.isRecording && text.isNotEmpty
+                  ? RollingRecitationText(text)
+                  : _dockStatus(),
+            )
+          else
+            _dockStatus(),
           Row(
             children: [
               Expanded(
@@ -624,13 +638,22 @@ class _TrackingScreenState extends State<TrackingScreen>
                     ),
                     const SizedBox(height: 3),
                     ExcludeSemantics(
-                      child: Text(
-                        action,
-                        textAlign: TextAlign.center,
-                        style: const TextStyle(
-                          fontSize: 15,
-                          fontWeight: FontWeight.w600,
-                        ),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Text(
+                            action,
+                            textAlign: TextAlign.center,
+                            style: const TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          if (widget.isRecording) ...[
+                            const SizedBox(width: 6),
+                            const ReaderElapsedTime(),
+                          ],
+                        ],
                       ),
                     ),
                   ],
@@ -667,53 +690,55 @@ class _TrackingScreenState extends State<TrackingScreen>
               ),
             ],
           ),
-          ValueListenableBuilder<DockNotice?>(
-            valueListenable: widget.dockNoticeListenable,
-            builder: (context, notice, _) => SizedBox(
-              height: 20,
-              child: Semantics(
-                liveRegion: true,
-                child: DefaultTextStyle.merge(
-                  style: const TextStyle(color: AppBrand.muted, fontSize: 11),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Flexible(
-                        child: ValueListenableBuilder<bool>(
-                          valueListenable: widget.waitingForTracking,
-                          builder: (context, waiting, _) => Text(
-                            notice != null
-                                ? _label(notice.messageAr, notice.messageEn)
-                                : !widget.isRecording
-                                ? ''
-                                : waiting
-                                ? _label(
-                                    'بانتظار المتابعة',
-                                    'Waiting to follow',
-                                  )
-                                : _label(
-                                    'متابعة التلاوة',
-                                    'Following recitation',
-                                  ),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                      ),
-                      if (widget.isRecording) ...[
-                        const SizedBox(width: 6),
-                        const ExcludeSemantics(child: ReaderElapsedTime()),
-                      ],
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ),
         ],
       ),
     );
   }
+
+  Widget _dockStatus() => ValueListenableBuilder<DockNotice?>(
+    valueListenable: widget.dockNoticeListenable,
+    builder: (context, notice, _) => SizedBox(
+      height: 20,
+      child: Semantics(
+        liveRegion: true,
+        child: DefaultTextStyle.merge(
+          style: const TextStyle(
+            color: AppBrand.muted,
+            fontSize: 11,
+            fontFamily: AppType.family,
+          ),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Flexible(
+                child: ValueListenableBuilder<bool>(
+                  valueListenable: widget.waitingForTracking,
+                  builder: (context, waiting, _) => Text(
+                    widget.isStartingMicrophone
+                        ? _label(
+                            'جارٍ تشغيل الميكروفون…',
+                            'Starting microphone…',
+                          )
+                        : widget.isLoadingEngine
+                        ? _label('جارٍ تهيئة المحرك…', 'Preparing engine…')
+                        : notice != null
+                        ? _label(notice.messageAr, notice.messageEn)
+                        : !widget.isRecording
+                        ? ''
+                        : waiting
+                        ? _label('بانتظار المتابعة', 'Waiting to follow')
+                        : _label('متابعة التلاوة', 'Following recitation'),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -746,6 +771,62 @@ class _TrackingScreenState extends State<TrackingScreen>
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// Fits the newest complete words in reading order, independent of UI locale.
+class RollingRecitationText extends StatelessWidget {
+  const RollingRecitationText(this.text, {super.key});
+
+  // The bundled Cairo face lacks these Quranic annotations. Keep the
+  // letters and supported vowel marks from the matched display words.
+  static final _annotations = RegExp(
+    r'[\u0610-\u0613\u0616-\u061a\u0657\u0659-\u065f\u06d6-\u06ed]',
+  );
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    final style = TextStyle(
+      fontFamily: AppType.family,
+      fontSize: 16,
+      height: 1.2,
+      color: Theme.of(context).colorScheme.onSurfaceVariant,
+    );
+    return SizedBox(
+      height: 20,
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final words = text
+              .replaceAll(_annotations, '')
+              .trim()
+              .split(RegExp(r'\s+'));
+          final painter = TextPainter(
+            textDirection: TextDirection.rtl,
+            textScaler: MediaQuery.textScalerOf(context),
+            maxLines: 1,
+          );
+          var visible = words.last;
+          for (final word in words.reversed.skip(1)) {
+            final candidate = '$word $visible';
+            painter.text = TextSpan(text: candidate, style: style);
+            painter.layout();
+            if (painter.width > constraints.maxWidth) break;
+            visible = candidate;
+          }
+          painter.dispose();
+          return Text(
+            visible,
+            style: style,
+            maxLines: 1,
+            textDirection: TextDirection.rtl,
+            textAlign: TextAlign.center,
+            overflow: TextOverflow.clip,
+          );
+        },
       ),
     );
   }

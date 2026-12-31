@@ -12,6 +12,11 @@ void main() {
       final repository = await QuranRepository.loadBundled();
       final coordinator = PageAnchorCoordinator(repository: repository);
       addTearDown(coordinator.dispose);
+      final previews = <AyahSearchMatch>[];
+      coordinator.preview.addListener(() {
+        final match = coordinator.preview.value;
+        if (match != null) previews.add(match);
+      });
       coordinator.arm(const PageAnchorScope.quranWide());
       final words = repository.getVerse(67, 1).phonemeWords;
       TranscriptionResult snapshot(int wordCount) {
@@ -38,6 +43,10 @@ void main() {
       final acquired = resolution!;
       expect(acquired.target.surah, 67);
       expect(acquired.target.ayah, 1);
+      expect(previews, isNotEmpty);
+      expect(previews.last.surah, 67);
+      expect(previews.last.endWordIdx, greaterThanOrEqualTo(0));
+      expect(coordinator.preview.value, isNull);
       final scorer = QuranScorer(repository: repository, isTajweed: false);
       await scorer.initialize();
       addTearDown(scorer.dispose);

@@ -235,6 +235,9 @@ class TarteelRecitationEngine extends RecitationEngine {
   @override
   ValueListenable<bool> get pageAnchorArmedListenable =>
       _pageAnchor.armedListenable;
+  @override
+  ValueListenable<AyahSearchMatch?> get pageAnchorPreview =>
+      _pageAnchor.preview;
 
   @override
   void armPageAnchor(PageAnchorScope scope) {

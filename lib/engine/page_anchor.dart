@@ -99,6 +99,7 @@ class PageAnchorCoordinator {
   PageAnchorScope? _scope;
   bool _armed = false;
   final ValueNotifier<bool> _armedNotifier = ValueNotifier<bool>(false);
+  final ValueNotifier<AyahSearchMatch?> _preview = ValueNotifier(null);
   int _generation = 0;
   bool _disposed = false;
   String? _basmalahPhonemes;
@@ -127,6 +128,7 @@ class PageAnchorCoordinator {
   /// the reciter's place on the visible page. UI listens to this so it can
   /// prompt the reciter before the first anchor resolves.
   ValueListenable<bool> get armedListenable => _armedNotifier;
+  ValueListenable<AyahSearchMatch?> get preview => _preview;
 
   /// Arms one-shot hands-free discovery scoped strictly to [scope].
   void arm(PageAnchorScope scope) {
@@ -149,6 +151,7 @@ class PageAnchorCoordinator {
 
   void _clearBuffers() {
     _generation++;
+    _preview.value = null;
     _pendingEpochs.clear();
     _globalCandidate = null;
     _globalSearchInFlight = false;
@@ -250,6 +253,8 @@ class PageAnchorCoordinator {
     if (searchRes == null ||
         !searchRes.isUnique ||
         searchRes.topMatch == null) {
+      final candidate = searchRes?.candidates.firstOrNull;
+      if (candidate != null) _preview.value = candidate;
       return null;
     }
 
@@ -281,6 +286,8 @@ class PageAnchorCoordinator {
         return null;
       }
       final match = result?.topMatch;
+      final candidate = match ?? result?.candidates.firstOrNull;
+      if (candidate != null) _preview.value = candidate;
       if (match == null || !result!.isUnique) {
         _globalCandidate = null;
         return null;
@@ -321,8 +328,9 @@ class PageAnchorCoordinator {
     required bool isFinal,
   }) async {
     if (!await _ensureIndexReady() || _disposed) return null;
+    VoiceSearchResult? partial;
     if (query.length >= _realtimeMinLength) {
-      final partial = await _search.processRealtime(
+      partial = await _search.processRealtime(
         query,
         minLength: _realtimeMinLength,
         ayahFilter: scope.contains,
@@ -339,7 +347,7 @@ class PageAnchorCoordinator {
         ayahFilter: scope.contains,
       );
     }
-    return null;
+    return partial;
   }
 
   void _recordEpoch(TranscriptionResult res, String phonemes) {
@@ -407,6 +415,7 @@ class PageAnchorCoordinator {
     _setScope(null, armed: false);
     _search.dispose();
     _armedNotifier.dispose();
+    _preview.dispose();
   }
 }
 

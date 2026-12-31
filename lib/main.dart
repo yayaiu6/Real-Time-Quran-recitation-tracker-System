@@ -286,6 +286,8 @@ class _OrchestratorState extends State<_Orchestrator>
   bool _feedbackSoundApproved = false;
   bool _useVisiblePageOnStart = false;
   final ValueNotifier<bool> _waitingForTracking = ValueNotifier(false);
+  final ValueNotifier<String> _searchTranscript = ValueNotifier('');
+  bool _isStartingMicrophone = false;
   final QuranRepository _repo = QuranRepository();
   late final RecitationEngine _engine;
   final ValueNotifier<bool> _voiceSearchLoadingNotifier = ValueNotifier(false);
@@ -402,6 +404,7 @@ class _OrchestratorState extends State<_Orchestrator>
     _recitationSub = _engine.onRecitationEvent.listen(_onRecitationEvent);
     _pageAnchorSub = _engine.onPageAnchored.listen(_onPageAnchored);
     _engine.pageAnchorArmedListenable.addListener(_onPageAnchorArmedChanged);
+    _engine.pageAnchorPreview.addListener(_onSearchPreviewChanged);
     AppState.instance.tajweedConfigNotifier.addListener(
       _onTajweedConfigChanged,
     );
@@ -811,6 +814,7 @@ class _OrchestratorState extends State<_Orchestrator>
   }
 
   void _onPageAnchorArmedChanged() {
+    _searchTranscript.value = '';
     if (!_engine.pageAnchorArmedListenable.value) {
       _dockNotices.clearPersistent();
       return;
@@ -819,6 +823,52 @@ class _OrchestratorState extends State<_Orchestrator>
     // presses record, never after stop.
     if (!_recordingSessionActive) return;
     _dockNotices.showPersistent(_pageAnchorWaitingNotice);
+  }
+
+  void _onSearchPreviewChanged() {
+    final match = _engine.pageAnchorPreview.value;
+    if (match == null) {
+      _searchTranscript.value = '';
+    } else if (_recordingSessionActive) {
+      unawaited(_showSearchPreview(match));
+    }
+  }
+
+  Future<void> _showSearchPreview(AyahSearchMatch match) async {
+    final provider = MushafProvider.instance;
+    final words = <String>[];
+    try {
+      // Project the recognizer's matched span, never an entire guessed ayah.
+      for (var ayah = match.endAyah; ayah >= match.startAyah; ayah--) {
+        final number = provider.getPageForAyah(match.surah, ayah);
+        if (number == null) return;
+        final page = await provider.getPage(number);
+        if (!mounted ||
+            !_recordingSessionActive ||
+            !identical(_engine.pageAnchorPreview.value, match))
+          return;
+        if (page == null || page.isDisposed) return;
+        final matched =
+            page.words
+                .where(
+                  (word) =>
+                      word.surah == match.surah &&
+                      word.ayah == ayah &&
+                      word.word > 0 &&
+                      (ayah != match.startAyah ||
+                          word.word - 1 >= match.startWordIdx) &&
+                      (ayah != match.endAyah ||
+                          word.word - 1 <= match.endWordIdx),
+                )
+                .toList()
+              ..sort((a, b) => b.word.compareTo(a.word));
+        words.addAll(matched.take(7 - words.length).map((word) => word.text));
+        if (words.length == 7) break;
+      }
+      _searchTranscript.value = words.reversed.join(' ');
+    } catch (_) {
+      // A missing display page must not affect recognition or anchoring.
+    }
   }
 
   void _onPageAnchored(PageAnchorEvent e) {
@@ -953,6 +1003,7 @@ class _OrchestratorState extends State<_Orchestrator>
     );
     AppState.instance.modeNotifier.removeListener(_onAppModeChanged);
     _engine.pageAnchorArmedListenable.removeListener(_onPageAnchorArmedChanged);
+    _engine.pageAnchorPreview.removeListener(_onSearchPreviewChanged);
     _stopStallChecks();
     _voiceSearchLoadingSub?.cancel();
     _voiceSearchResultSub?.cancel();
@@ -963,6 +1014,7 @@ class _OrchestratorState extends State<_Orchestrator>
     _voiceSearchActive.dispose();
     _voiceSearchResultNotifier.dispose();
     _waitingForTracking.dispose();
+    _searchTranscript.dispose();
     _dockNotices.dispose();
     _transcriptionSub?.cancel();
     _cues.dispose();
@@ -1342,8 +1394,19 @@ class _OrchestratorState extends State<_Orchestrator>
             }
           }
 
-          if (mounted) setState(() => _isRecording = true);
+          if (mounted) {
+            setState(() {
+              _isStartingMicrophone = true;
+              _isRecording = true;
+            });
+          }
           await _startAudioRecordingStream();
+          if (mounted) {
+            setState(() {
+              _isStartingMicrophone = false;
+              _isRecording = _recordingSessionActive;
+            });
+          }
           if (_isRecording) {
             _audio.muteFor(AudioCues.startLength);
             _cues.start();
@@ -1596,8 +1659,10 @@ class _OrchestratorState extends State<_Orchestrator>
     return TrackingScreen(
       repository: _repo,
       controller: _ctrl!,
-      isRecording: _isRecording,
+      isRecording: _isRecording && !_isStartingMicrophone,
       isLoadingEngine: _isEngineLoading,
+      isStartingMicrophone: _isStartingMicrophone,
+      searchTranscript: _searchTranscript,
       isVoiceSearching: _isVoiceSearching,
       dockNoticeListenable: _dockNotices.listenable,
       onToggleRecord: _toggleRecord,
