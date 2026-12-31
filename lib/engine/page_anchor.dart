@@ -321,14 +321,12 @@ class PageAnchorCoordinator {
         return null;
       }
       final transcript = _pendingEpochs.last.result;
-      final cut = findGlobalReplayCut([
-        transcript,
-      ], words.skip(target.wordInAyah).take(2).toList());
-      if (cut == null) return null;
+      final replay = findGlobalReplayStart(repository, match, transcript);
+      if (replay == null) return null;
       _setScope(null, armed: false);
       return PageAnchorResolution(
-        target: target,
-        stripLeadingChars: cut,
+        target: replay.target,
+        stripLeadingChars: replay.cut,
         replayTranscripts: [transcript],
         global: true,
       );
@@ -432,6 +430,47 @@ class PageAnchorCoordinator {
     _armedNotifier.dispose();
     _preview.dispose();
   }
+}
+
+/// Keeps the fuzzy match's scope but hands the scorer only verified audio.
+/// If recording began mid-word, the match can start before the first
+/// complete token-aligned pair. Advance within that match to find a safe cut.
+({PageAnchorCoord target, int cut})? findGlobalReplayStart(
+  QuranRepository repository,
+  AyahSearchMatch match,
+  TranscriptionResult transcript,
+) {
+  final start = PageAnchorScope.extractAnchorCoord(match);
+  final verses = repository.getSurah(start.surah);
+  final originalCut = findGlobalReplayCut(
+    [transcript],
+    verses[start.ayah - 1].phonemeWords.skip(start.wordInAyah).take(2).toList(),
+  );
+  if (originalCut != null) return (target: start, cut: originalCut);
+
+  for (
+    var ayah = start.ayah;
+    ayah <= match.endAyah && ayah <= verses.length;
+    ayah++
+  ) {
+    final words = verses[ayah - 1].phonemeWords;
+    final first = ayah == start.ayah ? start.wordInAyah + 1 : 0;
+    final last = ayah == match.endAyah
+        ? min(match.endWordIdx, words.length - 1)
+        : words.length - 1;
+    for (var word = first; word < last; word++) {
+      final cut = findGlobalReplayCut([
+        transcript,
+      ], words.skip(word).take(2).toList());
+      if (cut != null) {
+        return (
+          target: (surah: start.surah, ayah: ayah, wordInAyah: word),
+          cut: cut,
+        );
+      }
+    }
+  }
+  return null;
 }
 
 /// Finds a unique whole-word occurrence with original token boundaries.

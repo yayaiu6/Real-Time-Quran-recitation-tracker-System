@@ -7,6 +7,32 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   test(
+    'replay recovers after a clipped opening, inside the matched span',
+    () async {
+      final repository = await QuranRepository.loadBundled();
+      final words = repository.getVerse(3, 2).phonemeWords;
+      final clipped = words.first.substring(1);
+      final text = clipped + words.skip(1).take(3).join();
+      final transcript = TranscriptionResult(
+        text: text,
+        tokens: text.split(''),
+      );
+      AyahSearchMatch match(int end) => AyahSearchMatch(
+        surah: 3,
+        ayah: 2,
+        score: .9,
+        distance: 1,
+        endWordIdx: end,
+      );
+      expect(findGlobalReplayStart(repository, match(1), transcript), isNull);
+      expect(findGlobalReplayStart(repository, match(3), transcript), (
+        target: (surah: 3, ayah: 2, wordInAyah: 1),
+        cut: clipped.length,
+      ));
+    },
+  );
+
+  test(
     'short ambiguous evidence previews without accepting a location',
     () async {
       final repository = await QuranRepository.loadBundled();
