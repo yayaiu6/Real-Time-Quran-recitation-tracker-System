@@ -8,7 +8,7 @@
     content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
   <meta content="IE=Edge" http-equiv="X-UA-Compatible">
   <meta name="description" content="استمع وتتبع تلاوة القرآن الكريم بالذكاء الاصطناعي على جهازك بدون إنترنت.">
-  <meta name="theme-color" content="#087c5c">
+  <meta name="theme-color" content="#006b85">
 
   <!-- Mobile / iOS meta & icons -->
   <meta name="apple-mobile-web-app-capable" content="yes">
@@ -80,10 +80,10 @@
       --reader-surface: #f7fcfa;
       --reader-ink: #14251d;
       --reader-muted: #53665d;
-      --reader-accent: #008857;
-      --reader-strong: #087c5c;
-      --reader-selection: #e9f6ef;
-      --reader-border: #dce8e1;
+      --reader-accent: #00744e;
+      --reader-strong: #006b85;
+      --reader-selection: #dcf7eb;
+      --reader-border: #cce8e2;
     }
     html,
     body {
@@ -111,7 +111,7 @@
       transition: opacity 180ms ease-out;
     }
     #reader-startup.leaving { opacity: 0; pointer-events: none; }
-    #reader-startup svg { width: 44px; color: var(--reader-accent); }
+    #reader-startup img { width: 76px; height: 76px; }
     #reader-startup p { margin: 0; }
     #reader-startup button { font: inherit; padding: .4rem .8rem; }
     @media (prefers-reduced-motion: reduce) {
@@ -144,7 +144,6 @@
     .pwa-icon {
       width: 42px;
       height: 42px;
-      border-radius: 0.5rem;
     }
 
     .pwa-text {
@@ -357,9 +356,7 @@
 
 <body>
   <div id="reader-startup">
-    <svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-      <path d="M24 13c-6-4-13-5-19-3v25c7-2 13-1 19 3 6-4 12-5 19-3V10c-6-2-13-1-19 3v25"/>
-    </svg>
+    <img src="icons/Icon-192.png" width="76" height="76" alt="">
     <strong id="reader-startup-title">Quran Tarteel</strong>
     <p id="reader-startup-status" role="status">Opening the reader…</p>
     <button id="reader-startup-retry" type="button" hidden>Retry</button>

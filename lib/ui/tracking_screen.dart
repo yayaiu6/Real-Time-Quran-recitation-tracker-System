@@ -514,152 +514,206 @@ class _TrackingScreenState extends State<TrackingScreen>
     ].join(' · ');
   }
 
-  Widget _footer(AppState app) => Padding(
-    padding: const EdgeInsets.fromLTRB(12, 4, 12, 12),
-    child: Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        ValueListenableBuilder<DockNotice?>(
-          valueListenable: widget.dockNoticeListenable,
-          builder: (context, notice, _) => SizedBox(
-            height: 24,
-            child: Semantics(
-              liveRegion: true,
-              child: Row(
-                children: [
-                  Expanded(
-                    child: ValueListenableBuilder<bool>(
-                      valueListenable: widget.waitingForTracking,
-                      builder: (context, waiting, _) => Text(
-                        notice != null
-                            ? _label(notice.messageAr, notice.messageEn)
-                            : !widget.isRecording
-                            ? ''
-                            : waiting
-                            ? _label('بانتظار المتابعة', 'Waiting to follow')
-                            : _label('متابعة التلاوة', 'Following recitation'),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                  ),
-                  if (widget.isRecording)
-                    const ExcludeSemantics(child: ReaderElapsedTime()),
-                ],
-              ),
-            ),
-          ),
-        ),
-        const SizedBox(height: 8),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Flexible(
-              child: Container(
-                constraints: const BoxConstraints(maxWidth: 240),
-                height: 56,
-                width: double.infinity,
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(16),
-                  gradient: const LinearGradient(
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                    colors: AppBrand.recordGradient,
-                  ),
-                  boxShadow: [
-                    BoxShadow(
-                      color: AppBrand.strong.withValues(alpha: 0.20),
-                      blurRadius: 8,
-                      offset: Offset(0, 4),
-                    ),
-                  ],
-                ),
-                child: FilledButton.icon(
-                  style: FilledButton.styleFrom(
-                    backgroundColor: Colors.transparent,
-                    foregroundColor: Colors.white,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(16),
-                    ),
-                  ),
-                  onPressed: () {
-                    app.dismissBanner();
-                    if (widget.isVoiceSearching) {
-                      widget.voiceSearch?.cancel();
-                    } else {
-                      widget.onToggleRecord();
-                    }
-                  },
-                  icon: Icon(
-                    widget.isRecording || widget.isVoiceSearching
-                        ? Icons.stop_rounded
-                        : Icons.mic_none,
-                  ),
-                  label: Text(
-                    widget.isLoadingEngine
-                        ? _label('جارٍ التجهيز', 'Preparing')
-                        : widget.isRecording || widget.isVoiceSearching
-                        ? _label('إيقاف', 'Stop')
-                        : _label('ابدأ التلاوة', 'Start reciting'),
-                  ),
-                ),
-              ),
-            ),
-            const SizedBox(width: 12),
-            DecoratedBox(
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(16),
-                color: AppBrand.dock,
-              ),
-              child: SizedBox(
-                height: 56,
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    ValueListenableBuilder<bool>(
-                      valueListenable: app.blurModeNotifier,
-                      builder: (context, hidden, _) => IconButton(
-                        tooltip: _label(
-                          'إخفاء أو إظهار النص',
-                          'Hide or reveal text',
-                        ),
-                        onPressed: app.toggleBlurMode,
-                        icon: Icon(
+  Widget _footer(AppState app) {
+    final canStop = widget.isRecording || widget.isVoiceSearching;
+    final action = widget.isLoadingEngine
+        ? _label('جارٍ التجهيز', 'Preparing')
+        : canStop
+        ? _label('إيقاف', 'Stop')
+        : _label('ابدأ التلاوة', 'Start reciting');
+    const iconColor = AppBrand.recitationInk;
+    final utilityStyle = TextButton.styleFrom(
+      foregroundColor: iconColor,
+      minimumSize: const Size(48, 48),
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      textStyle: const TextStyle(
+        fontFamily: AppType.family,
+        fontSize: 13,
+        fontWeight: FontWeight.w600,
+      ),
+    );
+    return Container(
+      decoration: const BoxDecoration(
+        color: Color(0xfffcfefd),
+        border: Border(top: BorderSide(color: AppBrand.divider)),
+      ),
+      padding: const EdgeInsets.fromLTRB(14, 7, 14, 8),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: ValueListenableBuilder<bool>(
+                  valueListenable: app.blurModeNotifier,
+                  builder: (context, hidden, _) => TextButton(
+                    style: utilityStyle,
+                    onPressed: app.toggleBlurMode,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
                           hidden
                               ? Icons.visibility_outlined
                               : Icons.visibility_off_outlined,
+                          size: 24,
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          hidden
+                              ? _label('إظهار النص', 'Show text')
+                              : _label('إخفاء النص', 'Hide text'),
+                          textAlign: TextAlign.center,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+              SizedBox(
+                width: 140,
+                child: Column(
+                  children: [
+                    Container(
+                      width: 62,
+                      height: 62,
+                      decoration: const BoxDecoration(
+                        shape: BoxShape.circle,
+                        gradient: RadialGradient(
+                          colors: AppBrand.recitationGradient,
+                          stops: [0, 0.62, 1],
+                        ),
+                        boxShadow: [
+                          BoxShadow(color: Color(0x3064dd99), blurRadius: 8),
+                        ],
+                      ),
+                      child: FilledButton(
+                        style:
+                            FilledButton.styleFrom(
+                              backgroundColor: Colors.transparent,
+                              foregroundColor: iconColor,
+                              padding: EdgeInsets.zero,
+                              shape: const CircleBorder(),
+                            ).copyWith(
+                              side: WidgetStateProperty.resolveWith(
+                                (states) => states.contains(WidgetState.focused)
+                                    ? const BorderSide(
+                                        color: iconColor,
+                                        width: 2,
+                                      )
+                                    : const BorderSide(
+                                        color: Color(0x45ffffff),
+                                        width: 1.5,
+                                      ),
+                              ),
+                            ),
+                        onPressed: () {
+                          app.dismissBanner();
+                          if (widget.isVoiceSearching) {
+                            widget.voiceSearch?.cancel();
+                          } else {
+                            widget.onToggleRecord();
+                          }
+                        },
+                        child: Icon(
+                          canStop ? Icons.stop_rounded : Icons.mic_rounded,
+                          size: canStop ? 25 : 29,
+                          semanticLabel: action,
                         ),
                       ),
                     ),
-                    ValueListenableBuilder<int>(
-                      valueListenable: widget.controller.mistakeRevision,
-                      builder: (context, _, _) {
-                        final count = widget.controller.takeMistakes.values
-                            .where((corrected) => !corrected)
-                            .length;
-                        return TextButton.icon(
-                          onPressed: _showMistakes,
-                          label: Text(_label('الأخطاء', 'Mistakes')),
-                          icon: Badge(
+                    const SizedBox(height: 3),
+                    ExcludeSemantics(
+                      child: Text(
+                        action,
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Expanded(
+                child: ValueListenableBuilder<int>(
+                  valueListenable: widget.controller.mistakeRevision,
+                  builder: (context, _, _) {
+                    final count = widget.controller.takeMistakes.values
+                        .where((corrected) => !corrected)
+                        .length;
+                    return TextButton(
+                      style: utilityStyle,
+                      onPressed: _showMistakes,
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Badge(
                             isLabelVisible: count > 0,
                             label: Text('$count'),
                             child: const Icon(
                               Icons.description_outlined,
-                              size: 20,
+                              size: 24,
                             ),
                           ),
-                        );
-                      },
-                    ),
-                  ],
+                          const SizedBox(height: 4),
+                          Text(_label('الأخطاء', 'Mistakes')),
+                        ],
+                      ),
+                    );
+                  },
+                ),
+              ),
+            ],
+          ),
+          ValueListenableBuilder<DockNotice?>(
+            valueListenable: widget.dockNoticeListenable,
+            builder: (context, notice, _) => SizedBox(
+              height: 20,
+              child: Semantics(
+                liveRegion: true,
+                child: DefaultTextStyle.merge(
+                  style: const TextStyle(color: AppBrand.muted, fontSize: 11),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Flexible(
+                        child: ValueListenableBuilder<bool>(
+                          valueListenable: widget.waitingForTracking,
+                          builder: (context, waiting, _) => Text(
+                            notice != null
+                                ? _label(notice.messageAr, notice.messageEn)
+                                : !widget.isRecording
+                                ? ''
+                                : waiting
+                                ? _label(
+                                    'بانتظار المتابعة',
+                                    'Waiting to follow',
+                                  )
+                                : _label(
+                                    'متابعة التلاوة',
+                                    'Following recitation',
+                                  ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                      ),
+                      if (widget.isRecording) ...[
+                        const SizedBox(width: 6),
+                        const ExcludeSemantics(child: ReaderElapsedTime()),
+                      ],
+                    ],
+                  ),
                 ),
               ),
             ),
-          ],
-        ),
-      ],
-    ),
-  );
+          ),
+        ],
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {

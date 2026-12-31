@@ -10,7 +10,8 @@ void main() {
     'Material branding uses the reader green without recoloring recitation',
     () {
       final colors = AppState.instance.colors;
-      expect(colors.primary, const Color(0xff008857));
+      expect(colors.primary, const Color(0xff00744e));
+      expect(colors.secondary, const Color(0xff006b85));
       expect(colors.currentWord, const Color(0xff8f6c12));
     },
   );

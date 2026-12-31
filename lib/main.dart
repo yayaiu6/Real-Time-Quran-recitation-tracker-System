@@ -1524,15 +1524,12 @@ class _OrchestratorState extends State<_Orchestrator>
             const Spacer(flex: 3),
 
             // ── Quiet app mark ──
-            Container(
+            Image.asset(
+              'assets/icon/app_icon.png',
               width: 76,
               height: 76,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: c.primary.withValues(alpha: 0.10),
-              ),
-              alignment: Alignment.center,
-              child: Icon(Icons.menu_book_rounded, size: 34, color: c.primary),
+              fit: BoxFit.contain,
+              excludeFromSemantics: true,
             ),
 
             const SizedBox(height: 26),

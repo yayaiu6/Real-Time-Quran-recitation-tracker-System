@@ -15,17 +15,21 @@ import 'package:flutter/material.dart';
 
 /// Shared reader chrome and interaction colors.
 abstract final class AppBrand {
-  static const accent = Color(0xff008857);
-  static const strong = Color(0xff087c5c);
+  static const accent = Color(0xff00744e);
+  static const strong = Color(0xff006b85);
   static const ink = Color(0xff14251d);
   static const muted = Color(0xff53665d);
   static const surface = Color(0xfff7fcfa);
   static const control = Color(0xffedf3f1);
-  static const selection = Color(0xffe9f6ef);
-  static const border = Color(0xffdce8e1);
+  static const selection = Color(0xffdcf7eb);
+  static const border = Color(0xffcce8e2);
   static const divider = Color(0xffe9efec);
-  static const dock = Color(0xffedf0f3);
-  static const recordGradient = [Color(0xff20bf91), strong, Color(0xff00634c)];
+  static const recitationInk = Color(0xff143c2c);
+  static const recitationGradient = [
+    Color(0xff91dd56),
+    Color(0xff79dd78),
+    Color(0xff64dd99),
+  ];
 }
 
 /// 4dp spacing scale. Prefer these over ad-hoc numbers inside `lib/ui/`.
