@@ -1,51 +1,59 @@
-<div align="center">
+# Real-Time Quran Recitation Tracker — ترتيل القرآن
+
+A free, open-source app. You read the Quran, and it listens. It follows you word by word and shows your mistakes, including Tajweed. It listens on your own device.
 
 **بفضل الله وبرحمته — وما أسألكم عليه من أجر إن أجري إلا على رب العالمين**
 
-<br />
+---
 
-<img src=".github/assets/banner.webp" alt="Quran Tarteel — Real-Time Recitation, Tajweed Diagnostics, Hifz Hide Verses, and Voice Search Showcase" width="100%" />
+## The problem
 
-# Quran Tarteel — ترتيل القرآن
+When you read alone, you may make a mistake and not hear it. Then you may memorize the mistake. A teacher can catch it, but your teacher is not always with you.
 
-**An open-source, offline-first Tarteel AI alternative built with Flutter, [`quran_tarteel`](https://pub.dev/packages/quran_tarteel), and QuranLab's TajweedFormer V4.**
+## One example
 
-*100% free • Runs on-device • No internet required after setup • No ads or subscriptions*
+You are reading Al-Fatiha. The word is **صِرَٰطَ**. But you say **س**, not **ص**. *(This is a simple example.)*
 
-</div>
+| Step | What happens |
+|---|---|
+| 1. You speak | The microphone hears **سِرَاطَ** |
+| 2. The model listens | It writes the *sounds* you made |
+| 3. The app finds your place | It matches your sounds with Al-Fatiha |
+| 4. It compares | It needs **ص**, but it heard **س** |
+| 5. You see it | The app marks the word and shows you the right way |
+
+The idea is simple: **find where you are, then compare your sounds with the right sounds.**
+
+Why sounds, not text? A normal voice-to-text tool may fix your mistake and write the correct word. Then no one sees the mistake.
+
+We follow three rules:
+
+- Finding your place is never counted as a mistake.
+- Stopping to breathe is not a mistake.
+- An old result cannot replace a new one.
+
+[Read more about how it works](docs/reader_architecture.md).
 
 ---
 
-## Local web development
+## Our story
 
-After installing the locked dependencies from the project root, run
-`flutter test tests --no-pub --concurrency=1` and build with
-`flutter build web --no-pub --release --base-href / --pwa-strategy=none --no-web-resources-cdn --no-tree-shake-icons --dart-define-from-file=quranlab.json`.
-Keep recognition configuration in the ignored project-root `quranlab.json`.
-Serve `build/web/` over HTTP on loopback for local testing.
+We did not build this in one step.
 
-See [Reader and recitation architecture](docs/reader_architecture.md) for
-session, navigation, and mistake-review behavior.
+**The first version (2025).** We asked: can a computer follow someone who is reading the Quran? The answer was yes. It changed speech into text. Then it compared that text with the Quran, even when the text had small errors. It used two well-known methods: Levenshtein distance and Needleman-Wunsch. [See the first version](https://github.com/yayaiu6/Real-Time-Quran-recitation-tracker-System/tree/main-old) or [watch the demo](https://youtu.be/QQmGZw-mYtY).
 
-## What It Does
+**The next step.** Text was not enough for Tajweed. We needed to hear sounds. Open work like [obadx's Muaalem model](https://huggingface.co/obadx/muaalem-model-v3_0) helped show the way.
 
-- **Word-by-Word Live Tracking:** Recite while looking at the Mushaf and see instant feedback directly on every word:
-  - **Green** — recited correctly
-  - **Yellow** — Tajweed or pronunciation warning
-  - **Red** — missed or skipped word
-- **Tajweed & Pronunciation Checking:** Powered by **TajweedFormer V4** (`quranlab_tajweedformer`) and `quran_tarteel`, with per-rule toggles for:
-  - **Tashkeel** (vowels / harakat)
-  - **Madd** (elongations)
-  - **Ghunnah** (nasalization)
-  - **Shaddah** (gemination)
-  - **Qalqalah** (echo)
-  - **Replaced Letters** (similar articulation letters such as `س` vs `ص`)
-  - **Plain-letter duration** (length of unelongated letter sounds)
-- **Mistake Review:** Open **Mistakes** for the expected recitation, its ayah context, and an explanation. A possible recited word is shown only when the evidence supports it.
-- **Hifz & Hide Verses (Memorization Mode):** Conceal unrecited words on the Mushaf page and reveal each word automatically as you recite from memory.
-- **Hands-Free Localization:** Start reciting from any Surah; the app searches Quran-wide for your place. Press and hold the Surah title for **Reading options**, then choose **Recite this page** for page-scoped practice or **Hide controls** for an uncluttered page.
-- **Voice Search:** Speak any part of an ayah to search all 6,236 ayahs and jump straight to its page.
-- **Offline & Private:** After a one-time ~56 MB model download, speech recognition and Tajweed evaluation run completely on your device without sending audio to the cloud.
+**Today.** It is a full app, built with [`quran_tarteel`](https://pub.dev/packages/quran_tarteel) and [TajweedFormer V4](https://huggingface.co/Quran-Lab/tajweedformer-v4). You download the model once (about 56 MB). After that, your voice is not sent to the cloud.
+
+As far as we know, our first version was one of the early open-source apps of this kind. Many people helped us get here.
+
+## More features
+
+- **Voice search:** say part of an ayah and go to its page.
+- **Hide verses:** words appear when you say them.
+- **Mistake list:** see each mistake and the right way to read it.
+- **Your choice of rules:** turn each Tajweed check on or off.
 
 ---
 
@@ -60,8 +68,8 @@ session, navigation, and mistake-review behavior.
 
 ### 1. Clone and install dependencies
 ```bash
-git clone <repo-url>
-cd <checkout-directory>
+git clone https://github.com/yayaiu6/Real-Time-Quran-recitation-tracker-System
+cd Real-Time-Quran-recitation-tracker-System
 flutter pub get --enforce-lockfile
 ```
 
@@ -89,7 +97,18 @@ flutter run --no-pub --dart-define=QURANLAB_KEY=qlk_v1_your_key
 ```
 For web builds, use `web/scripts/build.sh` (or `web/scripts/build.bat` on Windows).
 
+### Web build and tests
+
+```bash
+flutter test tests --no-pub --concurrency=1
+flutter build web --no-pub --release --base-href / --pwa-strategy=none --no-web-resources-cdn --no-tree-shake-icons --dart-define-from-file=quranlab.json
+```
+Keep your keys in the ignored `quranlab.json`, and serve `build/web/` over HTTP on loopback for local testing.
+
 ---
+
+<details>
+<summary><b>👩‍💻 For developers: add tracking to your own app, and the codebase map</b></summary>
 
 ## Use `quran_tarteel` + TajweedFormer V4 in Your Own App
 
@@ -158,8 +177,6 @@ await binder.finishAndFlush(session);
 - **Desktop / Custom Audio Stream:** On Windows/Linux, `model.listen()` is unsupported by the C SDK; pair `model.session()` with [`quranlab_tajweedformer_record`](https://pub.dev/packages/quranlab_tajweedformer_record) or `record` (`session.pushInt16(...)`).
 - **Voice Search:** Use `VoiceSearchController(repository: repo)` to match spoken transcripts against all 6,236 ayahs.
 
----
-
 ## Codebase Map
 
 | File | Responsibility |
@@ -171,6 +188,28 @@ await binder.finishAndFlush(session);
 | `lib/core/highlighting_controller.dart` | Maps `WordMatchedEvent` verdicts to Green / Yellow / Red word state |
 | `lib/mushaf/mushaf_overlays.dart` | Vector Mushaf highlighting and active-ayah rendering on `qvp_flutter` |
 | `lib/ui/widgets/dialogs/tajweed_rules_dialog.dart` | Per-rule toggles (`checkTashkeel`, `checkMadd`, `checkGhunnah`, `checkShaddah`, `checkLetterSwap`, `checkQalqalah`) |
+
+</details>
+
+---
+
+## FAQ
+
+**Is this like Tarteel?** It helps with the same need. It is a separate, free project and is not connected to Tarteel.
+
+**Does it work without internet?** It can listen without internet after the first download. You need an API key. The web version may need internet to load pages.
+
+**Can it replace a teacher?** No. It can make mistakes. Practice with it, then read to a good teacher.
+
+**Can I use it in my app?** Yes. See the developer section, and read the Quran-Lab No-Profit License 1.3 first.
+
+---
+
+## Thanks and contributing
+
+Thanks to [obadx](https://github.com/obadx/quran-muaalem), [QuranLab](https://quranlab.ai), [Tarteel AI](https://tarteel.ai/blog) for its published research, [Iam-Muslim/Quran-tarteel](https://github.com/Iam-Muslim/Quran-tarteel), and everyone who helped.
+
+Found a bug or have an idea? Open an issue or a pull request. Email: yahyamahroof35@gmail.com
 
 ---
 
@@ -193,7 +232,6 @@ This project and its source code are dedicated solely for the sake of Allah alon
 <div align="center">
 
 *Alhamdulillah (الحمد لله والشكر لله تعالى)*
-
 **هذا من فضل ربي — ربنا تقبل منا إنك أنت السميع العليم**
 
 </div>
