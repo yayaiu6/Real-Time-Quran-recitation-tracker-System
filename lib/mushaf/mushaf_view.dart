@@ -9,6 +9,8 @@ import 'package:qvp_flutter/qvp_flutter.dart';
 import '../core/app_state.dart';
 import '../core/highlighting_controller.dart';
 import '../core/platform_utils.dart';
+import '../core/reader_startup.dart'
+    if (dart.library.js_interop) '../core/reader_startup_web.dart';
 import '../ui/theme/app_theme.dart';
 import 'mushaf_overlays.dart';
 import 'mushaf_page_loading.dart';
@@ -757,7 +759,15 @@ class _MushafPageItemState extends State<_MushafPageItem>
     }
 
     final c = AppState.instance.colors;
+    final startupPage = widget.isCurrent && isReaderStartupPending;
     if (page == null || page.isDisposed) {
+      if (startupPage && _loadFailed) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted && widget.isCurrent && _loadFailed) {
+            reportReaderStartup(painted: false);
+          }
+        });
+      }
       _showedPlaceholder = true;
       return MushafPageLoading(
         onRetry: _loadFailed
@@ -821,6 +831,21 @@ class _MushafPageItemState extends State<_MushafPageItem>
         ),
       ],
     );
+    if (startupPage) {
+      final paintedPage = page;
+      // The HTML splash already covers this first frame; paint the page at
+      // full opacity before handing off instead of starting another reveal.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted &&
+            widget.isCurrent &&
+            identical(_page, paintedPage) &&
+            !paintedPage.isDisposed) {
+          reportReaderStartup(painted: true);
+        }
+      });
+      _showedPlaceholder = false;
+      return content;
+    }
     return _showedPlaceholder
         ? MushafPageReveal(key: ObjectKey(page), child: content)
         : content;

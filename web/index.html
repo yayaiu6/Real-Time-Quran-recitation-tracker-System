@@ -47,6 +47,23 @@
   <title>Quran Tarteel - ترتيل القران</title>
   <link rel="manifest" href="manifest.json">
 
+  <link rel="preload" href="startup/startup-logo.webp" as="image" fetchpriority="high">
+  <link rel="preload" href="startup/verse.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="startup/status.woff2" as="font" type="font/woff2" crossorigin>
+  <script>
+    let readerLanguage;
+    try { readerLanguage = JSON.parse(localStorage.getItem('flutter.readerLanguage')); } catch (_) {}
+    const readerStartupArabic = readerLanguage !== 'en';
+    if (readerStartupArabic) {
+      const titleFont = document.createElement('link');
+      titleFont.rel = 'preload';
+      titleFont.as = 'font';
+      titleFont.type = 'font/woff2';
+      titleFont.crossOrigin = 'anonymous';
+      titleFont.href = 'startup/title.woff2';
+      document.head.append(titleFont);
+    }
+  </script>
   <link rel="preload" href="flutter_bootstrap.js" as="script">
   <link rel="preload" href="main.dart.js" as="script">
   <link rel="preconnect" href="https://cdn.quran.ws" crossorigin>
@@ -76,6 +93,21 @@
   </script>
 
   <style>
+    @font-face {
+      font-family: StartupAmiri;
+      src: url(startup/title.woff2) format("woff2");
+      font-display: block;
+    }
+    @font-face {
+      font-family: StartupAmiriQuran;
+      src: url(startup/verse.woff2) format("woff2");
+      font-display: block;
+    }
+    @font-face {
+      font-family: StartupCairo;
+      src: url(startup/status.woff2) format("woff2");
+      font-display: block;
+    }
     :root {
       --reader-surface: #f7fcfa;
       --reader-ink: #14251d;
@@ -100,22 +132,50 @@
       inset: 0;
       z-index: 10000;
       display: grid;
-      place-content: center;
-      justify-items: center;
-      gap: .7rem;
-      padding: 1.5rem;
+      place-items: center;
+      padding: 28px 22px;
       background: var(--reader-surface);
       color: var(--reader-ink);
-      font: 1rem system-ui, sans-serif;
+      font: 1rem StartupCairo, sans-serif;
       text-align: center;
-      transition: opacity 180ms ease-out;
     }
-    #reader-startup.leaving { opacity: 0; pointer-events: none; }
-    #reader-startup img { width: 76px; height: 76px; }
-    #reader-startup p { margin: 0; }
-    #reader-startup button { font: inherit; padding: .4rem .8rem; }
+    #reader-startup .startup-composition { width: min(100%, 600px); }
+    #reader-startup img { display: block; margin: auto; width: 72px; height: 72px; }
+    #reader-startup h1 { margin: 12px 0 0; font: 36px/1.25 StartupCairo, sans-serif; }
+    #reader-startup[lang="ar"] h1 { font: 46px/1.18 StartupAmiri, serif; }
+    #reader-startup figure { margin: 27px 0 0; }
+    #reader-startup blockquote {
+      margin: 0;
+      color: #154437;
+      font: clamp(19px, 6.2vw, 35px)/1.9 StartupAmiriQuran, serif;
+      text-wrap: balance;
+    }
+    #reader-startup figcaption { margin-top: 4px; font: 13px/1.6 StartupCairo, sans-serif; }
+    #reader-startup figcaption, #reader-startup-status { color: var(--reader-muted); }
+    #reader-startup .startup-loading { margin-top: 32px; }
+    #reader-startup-status { margin: 7px 0 0; font: 13px/1.65 StartupCairo, sans-serif; }
+    #reader-startup button { margin-top: 8px; font: inherit; padding: .4rem .8rem; }
+    #reader-startup:not(.startup-fonts-ready) .startup-copy { visibility: hidden; }
+    #reader-startup.startup-error #reader-startup-status,
+    #reader-startup.startup-error button { visibility: visible; }
+    #reader-startup.startup-error .startup-wave { visibility: hidden; }
+    .startup-wave { height: 24px; display: flex; align-items: center; justify-content: center; gap: 4px; }
+    .startup-wave span {
+      width: 3px;
+      height: var(--bar-height);
+      background: var(--reader-accent);
+      border-radius: 4px;
+      animation: startup-breathe 1.65s ease-in-out infinite both;
+      animation-delay: var(--bar-delay);
+    }
+    .startup-wave span:nth-child(1), .startup-wave span:nth-child(7) { background: var(--reader-strong); }
+    .startup-wave span:nth-child(2), .startup-wave span:nth-child(6) { background: #208d73; }
+    @keyframes startup-breathe {
+      0%, 100% { transform: scaleY(.58); }
+      45% { transform: scaleY(1); }
+    }
     @media (prefers-reduced-motion: reduce) {
-      #reader-startup { transition: none; }
+      .startup-wave span { animation: none; }
     }
 
     /* PWA Banner */
@@ -356,24 +416,40 @@
 
 <body>
   <div id="reader-startup">
-    <img src="icons/Icon-192.png" width="76" height="76" alt="">
-    <strong id="reader-startup-title">Quran Tarteel</strong>
-    <p id="reader-startup-status" role="status">Opening the reader…</p>
-    <button id="reader-startup-retry" type="button" hidden>Retry</button>
-    <noscript>Enable JavaScript to open Quran Tarteel.</noscript>
+    <div class="startup-composition">
+      <img src="startup/startup-logo.webp" width="72" height="72" fetchpriority="high" alt="">
+      <h1 id="reader-startup-title" class="startup-copy">Quran Tarteel</h1>
+      <figure class="startup-copy">
+        <blockquote lang="ar" dir="rtl">﴿ وَلَقَدْ يَسَّرْنَا الْقُرْآنَ لِلذِّكْرِ فَهَلْ مِنْ مُدَّكِرٍ ﴾</blockquote>
+        <figcaption id="reader-startup-verse-source">Surah Al-Qamar · 54:17</figcaption>
+      </figure>
+      <div class="startup-loading">
+        <div class="startup-wave" dir="ltr" aria-hidden="true">
+          <span style="--bar-height:8px;--bar-delay:-.6s"></span>
+          <span style="--bar-height:13px;--bar-delay:-.5s"></span>
+          <span style="--bar-height:19px;--bar-delay:-.4s"></span>
+          <span style="--bar-height:24px;--bar-delay:-.3s"></span>
+          <span style="--bar-height:19px;--bar-delay:-.4s"></span>
+          <span style="--bar-height:13px;--bar-delay:-.5s"></span>
+          <span style="--bar-height:8px;--bar-delay:-.6s"></span>
+        </div>
+        <p id="reader-startup-status" class="startup-copy" role="status">Opening the reader…</p>
+        <button id="reader-startup-retry" type="button" hidden>Retry</button>
+      </div>
+      <noscript>Enable JavaScript to open Quran Tarteel.</noscript>
+    </div>
   </div>
   <script>
     (() => {
       const splash = document.getElementById('reader-startup');
       const status = document.getElementById('reader-startup-status');
       const retry = document.getElementById('reader-startup-retry');
-      let language;
-      try { language = JSON.parse(localStorage.getItem('flutter.readerLanguage')); } catch (_) {}
-      const arabic = language === 'ar' || (!language && navigator.language.startsWith('ar'));
+      const arabic = readerStartupArabic;
       const label = (ar, en) => arabic ? ar : en;
       splash.lang = arabic ? 'ar' : 'en';
       splash.dir = arabic ? 'rtl' : 'ltr';
       document.getElementById('reader-startup-title').textContent = label('ترتيل القرآن', 'Quran Tarteel');
+      document.getElementById('reader-startup-verse-source').textContent = label('سورة القمر · ٥٤:١٧', 'Surah Al-Qamar · 54:17');
       status.textContent = label('جارٍ فتح المصحف…', 'Opening the reader…');
       retry.textContent = label('إعادة المحاولة', 'Retry');
       retry.onclick = () => location.reload();
@@ -387,26 +463,33 @@
         clearTimeout(timeout);
       }
       window.showReaderStartupError = (error) => {
-        if (!splash.isConnected || splash.classList.contains('leaving')) return;
+        if (!splash.isConnected) return;
         clearTimers();
         if (error) console.error('Reader startup failed', error);
+        splash.classList.add('startup-error');
         status.textContent = label('تعذّر فتح المصحف. تحقّق من الاتصال ثم أعد المحاولة.', 'Could not open the reader. Check your connection and try again.');
         retry.hidden = false;
       };
       window.readerFontsReady.catch(window.showReaderStartupError);
-      window.addEventListener('flutter-first-frame', () => {
+      Promise.all([
+        document.fonts.load('35px StartupAmiriQuran'),
+        document.fonts.load('13px StartupCairo'),
+        ...(arabic ? [document.fonts.load('46px StartupAmiri')] : []),
+      ]).then(() => splash.classList.add('startup-fonts-ready'), window.showReaderStartupError);
+      window.reportMushafStartup = (painted) => {
+        if (!painted) {
+          window.showReaderStartupError();
+          return;
+        }
         clearTimers();
-        splash.inert = true;
-        splash.setAttribute('aria-hidden', 'true');
-        splash.classList.add('leaving');
-        setTimeout(() => splash.remove(), 200);
-      }, { once: true });
+        requestAnimationFrame(() => splash.remove());
+      };
     })();
   </script>
   <!-- Chromium / Android PWA Install Banner -->
   <div id="pwa-install-banner" class="pwa-banner" style="display: none;">
     <div class="pwa-banner-content">
-      <img src="icons/Icon-192.png" alt="App Icon" class="pwa-icon" />
+      <img src="icons/Icon-192.png" alt="App Icon" class="pwa-icon" loading="lazy" />
       <div class="pwa-text">
         <div class="pwa-title-ar">أضف التطبيق للشاشة الرئيسية</div>
         <div class="pwa-subtitle">للاستخدام السريع وبدون إنترنت في أي وقت</div>
@@ -422,7 +505,7 @@
   <!-- iOS Safari PWA Guided Banner -->
   <div id="pwa-ios-banner" class="pwa-banner" style="display: none;">
     <div class="pwa-banner-content">
-      <img src="icons/Icon-192.png" alt="App Icon" class="pwa-icon" />
+      <img src="icons/Icon-192.png" alt="App Icon" class="pwa-icon" loading="lazy" />
       <div class="pwa-text">
         <div class="pwa-title-ar">أضف التطبيق للشاشة الرئيسية</div>
         <div class="pwa-subtitle">

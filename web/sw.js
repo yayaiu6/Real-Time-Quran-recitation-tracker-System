@@ -2,13 +2,17 @@
 // Provides complete offline caching, dynamic caching, and Cross-Origin Isolation (COOP/COEP) for WebAssembly.
 
 // TODO: Update PWA cache name prefixes alongside web/scripts/update_cache_version.js when migrating branding keys.
-const CACHE_NAME = 'recite-quran-pwa-v25-1796602054';
+const CACHE_NAME = 'recite-quran-pwa-v26-1796602054';
 const PERMANENT_CACHE_NAME = 'recite-quran-permanent-assets';
 
 const STATIC_PRECACHE = [
   './',
   'index.html',
   'manifest.json',
+  'startup/startup-logo.webp',
+  'startup/title.woff2',
+  'startup/verse.woff2',
+  'startup/status.woff2',
   'icons/favicon.png',
   'icons/apple-touch-icon.png',
   'icons/Icon-192.png',
