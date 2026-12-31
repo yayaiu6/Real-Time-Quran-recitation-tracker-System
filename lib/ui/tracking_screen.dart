@@ -105,6 +105,7 @@ class _TrackingScreenState extends State<TrackingScreen>
       isRecording: widget.isRecording,
       isRecordingListenable: _isRecordingNotifier,
       embedded: true,
+      onMistakeTap: (word) => _showMistakes(focusedWord: word),
     );
   }
 
@@ -291,7 +292,9 @@ class _TrackingScreenState extends State<TrackingScreen>
     }
   }
 
-  Future<void> _showMistakes() async {
+  Future<void> _showMistakes({
+    ({int surah, int ayah, int word})? focusedWord,
+  }) async {
     final target = await showModalBottomSheet<(int, int)>(
       context: context,
       backgroundColor: AppBrand.surface,
@@ -307,6 +310,7 @@ class _TrackingScreenState extends State<TrackingScreen>
           isArabic: AppState.instance.isArabic,
           repository: widget.repository,
           isReciting: () => mounted && widget.isRecording,
+          focusedWord: focusedWord,
         ),
       ),
     );

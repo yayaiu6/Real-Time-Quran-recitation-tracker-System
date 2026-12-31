@@ -15,12 +15,14 @@ class ReaderMistakes extends StatefulWidget {
     required this.isArabic,
     required this.isReciting,
     this.repository,
+    this.focusedWord,
   });
 
   final HighlightingController controller;
   final bool isArabic;
   final bool Function() isReciting;
   final QuranRepository? repository;
+  final _Entry? focusedWord;
 
   @override
   State<ReaderMistakes> createState() => _ReaderMistakesState();
@@ -113,6 +115,11 @@ class _ReaderMistakesState extends State<ReaderMistakes> {
             }
           }
           groups.add([entry]);
+        }
+        final focused = widget.focusedWord;
+        if (focused != null) {
+          final index = groups.indexWhere((group) => group.contains(focused));
+          if (index > 0) groups.insert(0, groups.removeAt(index));
         }
         final range = controller.mistakeRange;
         final started = range != null || widget.isReciting();

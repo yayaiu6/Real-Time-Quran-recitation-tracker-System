@@ -267,11 +267,11 @@ class _OrchestratorState extends State<_Orchestrator>
     tone: DockNoticeTone.error,
   );
 
-  /// Yellow words carry tap-to-inspect diagnostics, so point at them.
+  /// Explain both ways to open mistake details.
   static const DockNotice _tajweedWarningNotice = DockNotice(
     id: 'tajweed_warning',
-    messageAr: 'اضغط على الكلمة الصفراء لمعرفة الخطأ',
-    messageEn: 'Tap the yellow word to see the mistake',
+    messageAr: 'للتفاصيل، اضغط على زر الأخطاء أو الكلمة المميزة.',
+    messageEn: 'For details, tap Mistakes or the highlighted word.',
     icon: Icons.touch_app_rounded,
     tone: DockNoticeTone.warning,
     visibleFor: Duration(milliseconds: 3200),

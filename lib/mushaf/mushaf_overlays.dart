@@ -7,6 +7,7 @@ import '../core/highlighting_controller.dart';
 /// Ultra-lightweight, zero-allocation single-pass overlay/underlay painters
 /// for Surah headers and Tajweed tutorial tooltips.
 class MushafOverlays {
+  static const mistakeMarkerRadius = 1.2;
   static final Paint _surahFrameInk = Paint()
     ..color = const Color(0xff1b1b1b)
     ..style = PaintingStyle.stroke
@@ -335,7 +336,7 @@ class MushafOverlays {
         if (ls > 0 &&
             (verdict?.name == 'skipped' || verdict?.name == 'tajweedWarning')) {
           final box = page.wordBoxFast(w.index, layout: l);
-          final radius = 1.2 * ls;
+          final radius = mistakeMarkerRadius * ls;
           final y = box.y1 - radius;
           for (var x = box.x0 + radius; x <= box.x1 - radius; x += radius * 4) {
             canvas.drawCircle(Offset(x, y), radius, _wordFillPaint);

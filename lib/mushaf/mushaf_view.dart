@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:qvp_flutter/qvp_flutter.dart';
+import 'package:quran_tarteel/quran_tarteel.dart' show WordEvaluationVerdict;
 import '../core/app_state.dart';
 import '../core/highlighting_controller.dart';
 import '../core/platform_utils.dart';
@@ -28,6 +29,7 @@ class MushafView extends StatefulWidget {
   final bool isRecording;
   final ValueListenable<bool>? isRecordingListenable;
   final bool embedded;
+  final ValueChanged<({int surah, int ayah, int word})>? onMistakeTap;
 
   const MushafView({
     super.key,
@@ -35,6 +37,7 @@ class MushafView extends StatefulWidget {
     required this.isRecording,
     this.isRecordingListenable,
     this.embedded = false,
+    this.onMistakeTap,
   });
 
   @override
@@ -475,8 +478,24 @@ class _MushafViewState extends State<MushafView> {
 
   void _onWordTap(BuildContext context, QvpPage page, int wordIndex) {
     if (wordIndex < 0 || wordIndex >= page.words.length) return;
-    if (_isRecording) return;
     final word = page.words[wordIndex];
+    final mistake = (surah: word.surah, ayah: word.ayah, word: word.word - 1);
+    final controller = widget.controller;
+    final verdict = controller.wordVerdict(
+      mistake.surah,
+      mistake.ayah,
+      mistake.word,
+    );
+    final openMistake = widget.onMistakeTap;
+    if (openMistake != null &&
+        (verdict == WordEvaluationVerdict.skipped ||
+            verdict == WordEvaluationVerdict.tajweedWarning) &&
+        controller.mistakeDetails(mistake.surah, mistake.ayah, mistake.word) !=
+            null) {
+      openMistake(mistake);
+      return;
+    }
+    if (_isRecording) return;
     if (widget.controller.activeAyahCoordinate == (word.surah, word.ayah))
       return;
     widget.controller.selectCoordinate(word.surah, word.ayah);
@@ -776,6 +795,12 @@ class _MushafPageItemState extends State<_MushafPageItem>
       );
     }
 
+    final overlay = _MushafOverlayPainter(
+      page: page,
+      viewCtrl: _pageViewCtrl,
+      controller: widget.controller,
+      repaint: _overlayListenable,
+    );
     final content = Stack(
       clipBehavior: Clip.hardEdge,
       children: [
@@ -816,17 +841,13 @@ class _MushafPageItemState extends State<_MushafPageItem>
           onDecorationTap: (dec, _) => widget.onDecorationTap(dec),
         ),
         Positioned.fill(
-          child: IgnorePointer(
-            child: RepaintBoundary(
-              child: CustomPaint(
-                painter: _MushafOverlayPainter(
-                  page: page,
-                  viewCtrl: _pageViewCtrl,
-                  controller: widget.controller,
-                  repaint: _overlayListenable,
-                ),
-              ),
-            ),
+          child: GestureDetector(
+            excludeFromSemantics: true,
+            onTapUp: (tap) {
+              final index = overlay.mistakeMarkerAt(tap.localPosition);
+              if (index != null) widget.onWordTap(context, page!, index);
+            },
+            child: RepaintBoundary(child: CustomPaint(painter: overlay)),
           ),
         ),
       ],
@@ -927,6 +948,46 @@ class _MushafOverlayPainter extends CustomPainter {
     required this.controller,
     required Listenable repaint,
   }) : super(repaint: repaint);
+
+  @override
+  bool hitTest(Offset position) => mistakeMarkerAt(position) != null;
+
+  // Only the app-drawn marker strip participates in this overlay's hit test.
+  // All other taps still go through QVP's normal word and decoration routing.
+  int? mistakeMarkerAt(Offset local) {
+    if (page.isDisposed) return null;
+    final layout = page.currentLayout;
+    if (layout == null || layout.scale <= 0) return null;
+    final transform = _resolveMushafTransform(page, viewCtrl);
+    final point = Offset(
+      (local.dx - transform.offsetX) / transform.scale,
+      (local.dy - transform.offsetY) / transform.scale,
+    );
+    final radius = MushafOverlays.mistakeMarkerRadius * layout.scale;
+    int? nearest;
+    var distance = radius + 2;
+    for (final word in page.words) {
+      if (word.word < 1 || word.nPaths <= 0) continue;
+      final verdict = controller.wordVerdict(
+        word.surah,
+        word.ayah,
+        word.word - 1,
+      );
+      if (verdict != WordEvaluationVerdict.skipped &&
+          verdict != WordEvaluationVerdict.tajweedWarning)
+        continue;
+      if (controller.mistakeDetails(word.surah, word.ayah, word.word - 1) ==
+          null)
+        continue;
+      final box = page.wordBoxFast(word.index, layout: layout);
+      if (point.dx < box.x0 || point.dx > box.x1) continue;
+      final offset = (point.dy - (box.y1 - radius)).abs();
+      if (offset >= distance) continue;
+      nearest = word.index;
+      distance = offset;
+    }
+    return nearest;
+  }
 
   @override
   void paint(Canvas canvas, Size size) {
