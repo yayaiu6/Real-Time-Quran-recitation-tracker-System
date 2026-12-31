@@ -51,11 +51,3 @@ flutter:
           weight: 600
         - asset: assets/fonts/Cairo-Bold.ttf
           weight: 700
-
-flutter_launcher_icons:
-  android: true
-  ios: true
-  # The 2048x2048 source is RGBA, and App Store icons must be opaque -- an alpha
-  # channel is an automatic upload rejection. Flatten it for iOS only.
-  remove_alpha_ios: true
-  image_path: "assets/icon/app_icon.png"

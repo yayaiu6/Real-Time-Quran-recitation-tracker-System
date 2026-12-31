@@ -2,7 +2,7 @@
 // Provides complete offline caching, dynamic caching, and Cross-Origin Isolation (COOP/COEP) for WebAssembly.
 
 // TODO: Update PWA cache name prefixes alongside web/scripts/update_cache_version.js when migrating branding keys.
-const CACHE_NAME = 'recite-quran-pwa-v26-1796602054';
+const CACHE_NAME = 'recite-quran-pwa-v27-1796602054';
 const PERMANENT_CACHE_NAME = 'recite-quran-permanent-assets';
 
 const STATIC_PRECACHE = [
@@ -13,12 +13,16 @@ const STATIC_PRECACHE = [
   'startup/title.woff2',
   'startup/verse.woff2',
   'startup/status.woff2',
-  'icons/favicon.png',
-  'icons/apple-touch-icon.png',
+  'icons/launcher-v2-favicon-16.png',
+  'icons/launcher-v2-favicon-32.png',
+  'icons/launcher-v2-favicon-64.png',
+  'icons/launcher-v2-apple-touch.png',
   'icons/Icon-192.png',
   'icons/Icon-512.png',
-  'icons/Icon-maskable-192.png',
-  'icons/Icon-maskable-512.png',
+  'icons/launcher-v2-192.png',
+  'icons/launcher-v2-512.png',
+  'icons/launcher-v2-maskable-192.png',
+  'icons/launcher-v2-maskable-512.png',
   'js/pwa_install.js',
   'js/qvp.js',
   'flutter_bootstrap.js',
