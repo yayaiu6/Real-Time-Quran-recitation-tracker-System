@@ -60,10 +60,11 @@ As far as we know, our first version was one of the early open-source apps of th
 ## Run This App Locally
 
 ### Prerequisites
-- **Flutter** `>= 3.44.0` (Dart `^3.11.0`)
+-
+-  **Flutter** `>= 3.44.0` (Dart `^3.11.0`)
 - **Node.js** on `PATH` if using the web build scripts; the Bash script also uses `npx` for optional JavaScript downleveling.
 - Network access to install dependencies and download the initial recognition model. The web reader also fetches uncached Mushaf pages from `cdn.quran.ws`.
-- A free API key (`qlk_v1_...`) from **[sdk.quranlab.ai](https://sdk.quranlab.ai)** (choose Apps for Android/iOS, Desktop for Windows, or Web for browser origins)
+- A free API key from **[sdk.quranlab.ai](https://sdk.quranlab.ai)** (choose Apps for Android/iOS, Desktop for Windows, or Web for browser origins)
 - Platform tooling as needed: Android (`minSdk 26`), iOS (`15+` with Xcode), Windows (x64 + Visual Studio C++ tools), or Web
 
 ### 1. Clone and install dependencies
