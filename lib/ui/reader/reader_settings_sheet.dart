@@ -12,76 +12,92 @@ const readerSettingsAccent = AppBrand.accent;
 const readerSettingsControl = AppBrand.control;
 const readerSettingsBorder = AppBrand.divider;
 
-Future<bool?> showReaderSettings(BuildContext context) =>
-    showReaderSettingsSheet<bool>(
-      context,
-      title: (arabic) => arabic ? 'الإعدادات' : 'Settings',
-      body: (context, language) {
-        final arabic = language == AppLanguage.ar;
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Container(
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                border: Border.all(color: readerSettingsBorder),
-                borderRadius: BorderRadius.circular(16),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Semantics(
-                    header: true,
-                    child: Text(
-                      arabic ? 'اللغة' : 'Language',
-                      style: const TextStyle(
-                        color: readerSettingsInk,
-                        fontSize: 14,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  ReaderSettingsChoices<AppLanguage>(
-                    options: const {
-                      AppLanguage.ar: 'العربية',
-                      AppLanguage.en: 'English',
-                    },
-                    selected: language,
-                    onSelect: AppState.instance.setLanguage,
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 8),
-            Material(
-              color: Colors.white,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(16),
-                side: const BorderSide(color: readerSettingsBorder),
-              ),
-              child: ListTile(
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(16),
-                ),
-                textColor: readerSettingsInk,
-                iconColor: readerSettingsMuted,
-                title: Text(
-                  arabic ? 'أحكام التجويد' : 'Tajweed Rules',
+enum ReaderSettingsAction { tajweed, install }
+
+Future<ReaderSettingsAction?> showReaderSettings(
+  BuildContext context, {
+  String Function(bool arabic)? installLabel,
+}) => showReaderSettingsSheet<ReaderSettingsAction>(
+  context,
+  title: (arabic) => arabic ? 'الإعدادات' : 'Settings',
+  body: (context, language) {
+    final arabic = language == AppLanguage.ar;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Container(
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            border: Border.all(color: readerSettingsBorder),
+            borderRadius: BorderRadius.circular(16),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Semantics(
+                header: true,
+                child: Text(
+                  arabic ? 'اللغة' : 'Language',
                   style: const TextStyle(
+                    color: readerSettingsInk,
                     fontSize: 14,
                     fontWeight: FontWeight.w600,
                   ),
                 ),
-                trailing: const Icon(Icons.chevron_right, size: 18),
-                onTap: () => Navigator.pop(context, true),
               ),
+              const SizedBox(height: 8),
+              ReaderSettingsChoices<AppLanguage>(
+                options: const {
+                  AppLanguage.ar: 'العربية',
+                  AppLanguage.en: 'English',
+                },
+                selected: language,
+                onSelect: AppState.instance.setLanguage,
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 8),
+        Material(
+          color: Colors.white,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+            side: const BorderSide(color: readerSettingsBorder),
+          ),
+          child: ListTile(
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(16),
             ),
-          ],
-        );
-      },
+            textColor: readerSettingsInk,
+            iconColor: readerSettingsMuted,
+            title: Text(
+              arabic ? 'أحكام التجويد' : 'Tajweed Rules',
+              style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+            ),
+            trailing: const Icon(Icons.chevron_right, size: 18),
+            onTap: () => Navigator.pop(context, ReaderSettingsAction.tajweed),
+          ),
+        ),
+        if (installLabel != null) ...[
+          const SizedBox(height: 8),
+          Material(
+            color: Colors.white,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(16),
+              side: const BorderSide(color: readerSettingsBorder),
+            ),
+            child: ListTile(
+              leading: const Icon(Icons.install_mobile),
+              title: Text(installLabel(arabic), style: AppType.subtitle),
+              onTap: () => Navigator.pop(context, ReaderSettingsAction.install),
+            ),
+          ),
+        ],
+      ],
     );
+  },
+);
 
 Future<T?> showReaderSettingsSheet<T>(
   BuildContext context, {

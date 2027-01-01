@@ -316,7 +316,14 @@ class _OrchestratorState extends State<_Orchestrator>
   /// prompt is scoped to this window so it can never leak into idle reading.
   bool _recordingSessionActive = false;
   String _initStatus = 'Starting…';
-  bool _isToggling = false; // Prevents double-tap hardware crashes
+  // The install invitation must also yield before permission or model setup
+  // can push a route, so it observes the existing synchronous interaction lock.
+  final _readerInteractionBusy = ValueNotifier(false);
+  bool get _isToggling => _readerInteractionBusy.value;
+  set _isToggling(bool value) {
+    if (mounted) _readerInteractionBusy.value = value;
+  }
+
   bool _isEngineLoading =
       false; // Tracks if ASR is downloading/opening when user presses record
   Future<void>? _engineWarmUp;
@@ -1011,6 +1018,7 @@ class _OrchestratorState extends State<_Orchestrator>
     _pageAnchorSub?.cancel();
     _engineErrorSub?.cancel();
     _voiceSearchLoadingNotifier.dispose();
+    _readerInteractionBusy.dispose();
     _voiceSearchActive.dispose();
     _voiceSearchResultNotifier.dispose();
     _waitingForTracking.dispose();
@@ -1657,6 +1665,7 @@ class _OrchestratorState extends State<_Orchestrator>
   Widget build(BuildContext context) {
     if (_isInit) return _loadingScreen();
     return TrackingScreen(
+      readerInteractionBusy: _readerInteractionBusy,
       repository: _repo,
       controller: _ctrl!,
       isRecording: _isRecording && !_isStartingMicrophone,

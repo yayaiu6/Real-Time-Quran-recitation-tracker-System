@@ -1,107 +1,109 @@
-// PWA Installation & Service Worker Manager for Quran Tarteel (ترتيل القران)
-(function() {
-  const isStandalone = window.matchMedia('(display-mode: standalone)').matches ||
-                       window.navigator.standalone === true ||
-                       window.location.search.includes('source=pwa');
-
+// Browser capabilities and service worker ownership. Flutter owns presentation.
+(function () {
   const isLoopback = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
-
-  // 1. Clean up legacy / conflicting service workers and register primary sw.js
   if (!isLoopback && 'serviceWorker' in navigator) {
     navigator.serviceWorker.getRegistrations().then((registrations) => {
       for (const reg of registrations) {
-        const script = (reg.active && reg.active.scriptURL) ||
-                       (reg.installing && reg.installing.scriptURL) ||
-                       (reg.waiting && reg.waiting.scriptURL) || '';
+        const script = (reg.active || reg.installing || reg.waiting)?.scriptURL || '';
         if (script.includes('flutter_service_worker.js') || script.includes('coi-serviceworker')) {
           reg.unregister().then(() => console.log('[PWA] Cleaned up legacy service worker:', script));
         }
       }
     }).catch(() => {});
 
-    // Register primary sw.js without forced page reloads
-    window.registerAppServiceWorker = function() {
-      if ('serviceWorker' in navigator) {
-        navigator.serviceWorker.register('sw.js')
-          .then((reg) => { if (navigator.onLine) reg.update().catch(() => {}); })
-          .catch((err) => console.warn('[PWA] ServiceWorker error:', err));
-      }
+    window.registerAppServiceWorker = function () {
+      navigator.serviceWorker.register('sw.js')
+        .then((reg) => { if (navigator.onLine) reg.update().catch(() => {}); })
+        .catch((err) => console.warn('[PWA] ServiceWorker error:', err));
     };
-
     window.registerAppServiceWorker();
   }
 
-  if (isStandalone) return;
-
-  function isDismissed() {
-    return sessionStorage.getItem('pwa_banner_dismissed') === 'true';
-  }
-
-  function dismissBanner(id) {
-    const el = document.getElementById(id);
-    if (el) el.style.display = 'none';
-    sessionStorage.setItem('pwa_banner_dismissed', 'true');
-  }
-
-  // 2. Chromium / Android / Desktop Install Prompt
-  let deferredPrompt = null;
-  function tryShowInstallBanner() {
-    if (isDismissed() || !deferredPrompt) return;
-    const splash = document.getElementById('splash-overlay');
-    if (splash && document.body.contains(splash) && splash.style.display !== 'none' && splash.style.opacity !== '0') {
-      setTimeout(tryShowInstallBanner, 2000);
-      return;
-    }
-
-    const banner = document.getElementById('pwa-install-banner');
-    const btn = document.getElementById('pwa-install-btn');
-    const close = document.getElementById('pwa-close-btn');
-
-    if (banner && !isDismissed()) {
-      banner.style.display = 'block';
-      if (btn) {
-        btn.onclick = async () => {
-          if (deferredPrompt) {
-            deferredPrompt.prompt();
-            await deferredPrompt.userChoice;
-            deferredPrompt = null;
-            banner.style.display = 'none';
-          }
-        };
-      }
-      if (close) close.onclick = () => dismissBanner('pwa-install-banner');
-    }
-  }
-
-  window.addEventListener('beforeinstallprompt', (e) => {
-    e.preventDefault();
-    deferredPrompt = e;
-    setTimeout(tryShowInstallBanner, 2500);
-  });
-
-  window.addEventListener('appinstalled', () => {
-    deferredPrompt = null;
-    ['pwa-install-banner', 'pwa-ios-banner'].forEach((id) => {
-      const el = document.getElementById(id);
-      if (el) el.style.display = 'none';
-    });
-  });
-
-  // 3. iOS Safari Guided Install Prompt
   const ua = navigator.userAgent.toLowerCase();
-  const isIos = /iphone|ipad|ipod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-  const isSafari = /safari/.test(ua) && !/crios|fxios|opios|edgios|chrome/.test(ua);
-  const isInApp = /(fban|fbav|instagram|twitter|line|whatsapp|snapchat|telegram)/i.test(ua);
+  const ipad = /ipad/.test(ua) ||
+    (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const apple = ipad || /iphone|ipod/.test(ua);
+  const embedded = /fban|fbav|instagram|twitter|line\/|whatsapp|snapchat|telegram|; wv\)/.test(ua);
+  const appleBrowser = /crios|fxios|opios|edgios|chrome/.test(ua);
+  const platform = apple
+    ? (embedded ? 'appleEmbedded' : appleBrowser ? 'appleBrowser'
+      : /safari/.test(ua) ? (ipad ? 'ipad' : 'iphone') : 'appleEmbedded')
+    : embedded ? 'embedded'
+      : /android/.test(ua) ? 'android'
+        : /chrome|chromium|edg\//.test(ua) ? 'desktop' : 'unknown';
+  const modes = ['standalone', 'window-controls-overlay'].map(
+    (mode) => window.matchMedia(`(display-mode: ${mode})`)
+  );
+  let installed = false;
+  const isStandalone = () => navigator.standalone === true ||
+    modes.some((mode) => mode.matches);
+  let deferredPrompt = null;
+  let ready = window.quranReaderPainted === true;
+  let presented = false;
+  const sessionKey = 'quran_install_presented';
+  try { presented = sessionStorage.getItem(sessionKey) === 'true'; } catch (_) {}
+  const listeners = new Set();
+  const notify = () => listeners.forEach((listener) => listener());
+  modes.forEach((mode) => mode.addEventListener?.('change', notify));
+  window.document?.addEventListener('visibilitychange', notify);
 
-  if (isIos && isSafari && !isInApp && !isDismissed()) {
-    setTimeout(() => {
-      if (isDismissed()) return;
-      const banner = document.getElementById('pwa-ios-banner');
-      const close = document.getElementById('pwa-ios-close-btn');
-      if (banner) {
-        banner.style.display = 'block';
-        if (close) close.onclick = () => dismissBanner('pwa-ios-banner');
+  window.quranInstall = {
+    get platform() { return isStandalone() ? 'standalone' : platform; },
+    get helpAvailable() { return !installed && !isStandalone(); },
+    get ready() { return ready; },
+    get canPrompt() { return !installed && !isStandalone() && deferredPrompt !== null; },
+    get autoEligible() {
+      return !installed && !isStandalone() && !presented &&
+        !window.document?.hidden && (apple || embedded || deferredPrompt !== null);
+    },
+    safeInset(side) {
+      return parseFloat(getComputedStyle(document.documentElement)
+        .getPropertyValue(`--install-safe-${side}`)) || 0;
+    },
+    subscribe(listener) {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+    readerDidPaint() {
+      ready = true;
+      notify();
+    },
+    // Session storage survives refreshes in this tab. A restored or duplicated
+    // tab may carry it too; this is deliberately not a persistent opt-out.
+    markPresented() {
+      presented = true;
+      try { sessionStorage.setItem(sessionKey, 'true'); } catch (_) {}
+      notify();
+    },
+    async promptNative() {
+      if (!this.canPrompt) return 'unavailable';
+      const event = deferredPrompt;
+      deferredPrompt = null;
+      try {
+        // Call before any await, while the click still has user activation.
+        const prompt = event.prompt();
+        notify();
+        const [, choice] = await Promise.all([prompt, event.userChoice]);
+        if (choice.outcome === 'accepted') installed = true;
+        notify();
+        return choice.outcome;
+      } catch (_) {
+        notify();
+        return 'unavailable';
       }
-    }, 2500);
-  }
+    },
+  };
+
+  window.addEventListener('beforeinstallprompt', (event) => {
+    if (installed || isStandalone()) return;
+    event.preventDefault();
+    deferredPrompt = event;
+    notify();
+  });
+  window.addEventListener('appinstalled', () => {
+    installed = true;
+    deferredPrompt = null;
+    notify();
+  });
+  if (window.document) window.dispatchEvent(new Event('quran-install-bridge-ready'));
 })();

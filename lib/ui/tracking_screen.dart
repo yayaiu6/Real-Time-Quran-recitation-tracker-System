@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../core/highlighting_controller.dart';
 import '../core/platform_utils.dart';
+import '../core/pwa_install.dart';
 import 'notifications/dock_notice.dart';
 import 'widgets/dialogs/dialog_service.dart';
 import '../core/app_state.dart';
@@ -15,6 +16,7 @@ import 'reader/reader_shell.dart';
 import 'reader/reader_settings_sheet.dart';
 import 'reader/reader_search.dart';
 import 'reader/reader_mistakes.dart';
+import 'reader/reader_install_dialog.dart';
 import 'theme/tokens.dart';
 import '../mushaf/mushaf_view.dart';
 
@@ -33,6 +35,7 @@ class TrackingScreen extends StatefulWidget {
   final bool isStartingMicrophone;
   final ValueListenable<String>? searchTranscript;
   final ReaderSearchVoice? voiceSearch;
+  final ValueListenable<bool>? readerInteractionBusy;
 
   const TrackingScreen({
     super.key,
@@ -48,6 +51,7 @@ class TrackingScreen extends StatefulWidget {
     this.isLoadingEngine = false,
     this.isStartingMicrophone = false,
     this.searchTranscript,
+    this.readerInteractionBusy,
   });
 
   @override
@@ -64,10 +68,62 @@ class _TrackingScreenState extends State<TrackingScreen>
   final Set<int> _bookmarks = {};
   final _indexSelection = ReaderIndexSelection();
   SharedPreferences? _readerPreferences;
+  VoidCallback? _stopInstallListener;
+  bool _installCheckScheduled = false;
+  bool _installRouteOpen = false;
+  bool _manualInstallRequested = false;
+  final Set<int> _readerPointers = {};
+
+  void _scheduleInstallCheck() {
+    if (!mounted || _installCheckScheduled || _installRouteOpen) return;
+    _installCheckScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _installCheckScheduled = false;
+      if (!mounted ||
+          !installReaderReady ||
+          !installHelpAvailable ||
+          _readerPointers.isNotEmpty ||
+          MushafProvider.instance.isPageScrolling.value ||
+          widget.readerInteractionBusy?.value == true ||
+          widget.isRecording ||
+          widget.isVoiceSearching ||
+          widget.isStartingMicrophone ||
+          widget.isLoadingEngine ||
+          AppModalRouteObserver.instance.isModalOpen ||
+          ModalRoute.of(context)?.isCurrent != true) {
+        return;
+      }
+      final manual = _manualInstallRequested;
+      if (!manual && !installAutoEligible) return;
+      _manualInstallRequested = false;
+      _installRouteOpen = true;
+      markInstallPresented();
+      showReaderInstallDialog(context, manual: manual).whenComplete(() {
+        _installRouteOpen = false;
+      });
+    });
+    WidgetsBinding.instance.ensureVisualUpdate();
+  }
+
+  void _releaseReaderPointer(PointerEvent event) {
+    _readerPointers.remove(event.pointer);
+    _scheduleInstallCheck();
+  }
 
   @override
   void initState() {
     super.initState();
+    if (kIsWeb) {
+      _stopInstallListener = listenForInstallChanges(_scheduleInstallCheck);
+      widget.readerInteractionBusy?.addListener(_scheduleInstallCheck);
+      MushafProvider.instance.isPageScrolling.addListener(
+        _scheduleInstallCheck,
+      );
+      AppModalRouteObserver.instance.activeModalsNotifier.addListener(
+        _scheduleInstallCheck,
+      );
+      _scheduleInstallCheck();
+    }
     _surahNotifier = ValueNotifier<int>(_effectiveSurah);
     _isRecordingNotifier = ValueNotifier<bool>(widget.isRecording);
     MushafProvider.instance.readiness.addListener(_refreshReaderLocation);
@@ -150,6 +206,16 @@ class _TrackingScreenState extends State<TrackingScreen>
 
   @override
   void dispose() {
+    if (kIsWeb) {
+      _stopInstallListener?.call();
+      widget.readerInteractionBusy?.removeListener(_scheduleInstallCheck);
+      MushafProvider.instance.isPageScrolling.removeListener(
+        _scheduleInstallCheck,
+      );
+      AppModalRouteObserver.instance.activeModalsNotifier.removeListener(
+        _scheduleInstallCheck,
+      );
+    }
     MushafProvider.instance.readiness.removeListener(_refreshReaderLocation);
     if (!PlatformCapabilities.isWeb) {
       WidgetsBinding.instance.removeObserver(this);
@@ -165,6 +231,13 @@ class _TrackingScreenState extends State<TrackingScreen>
   @override
   void didUpdateWidget(TrackingScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (kIsWeb) {
+      if (oldWidget.readerInteractionBusy != widget.readerInteractionBusy) {
+        oldWidget.readerInteractionBusy?.removeListener(_scheduleInstallCheck);
+        widget.readerInteractionBusy?.addListener(_scheduleInstallCheck);
+      }
+      _scheduleInstallCheck();
+    }
     if (widget.controller != oldWidget.controller) {
       oldWidget.controller.removeListener(_onControllerUpdate);
       oldWidget.controller.activeAyah.removeListener(_onActiveAyahChanged);
@@ -325,9 +398,20 @@ class _TrackingScreenState extends State<TrackingScreen>
   }
 
   Future<void> _showSettings() async {
-    final openRules = await showReaderSettings(context);
-    if (mounted && openRules == true)
+    final platform = installPlatform;
+    final action = await showReaderSettings(
+      context,
+      installLabel: !installHelpAvailable
+          ? null
+          : (arabic) => readerInstallLabel(platform, arabic),
+    );
+    if (!mounted) return;
+    if (action == ReaderSettingsAction.tajweed) {
       DialogService.showTajweedSettings(context);
+    } else if (action == ReaderSettingsAction.install) {
+      _manualInstallRequested = true;
+      _scheduleInstallCheck();
+    }
   }
 
   Future<void> _showReadingActions(VoidCallback onHideControls) =>
@@ -747,7 +831,7 @@ class _TrackingScreenState extends State<TrackingScreen>
   @override
   Widget build(BuildContext context) {
     final app = AppState.instance;
-    return ValueListenableBuilder<AppLanguage>(
+    final reader = ValueListenableBuilder<AppLanguage>(
       valueListenable: app.languageNotifier,
       builder: (context, _, _) => Directionality(
         textDirection: app.isArabic ? TextDirection.rtl : TextDirection.ltr,
@@ -776,6 +860,13 @@ class _TrackingScreenState extends State<TrackingScreen>
           ],
         ),
       ),
+    );
+    if (!kIsWeb) return reader;
+    return Listener(
+      onPointerDown: (event) => _readerPointers.add(event.pointer),
+      onPointerUp: _releaseReaderPointer,
+      onPointerCancel: _releaseReaderPointer,
+      child: reader,
     );
   }
 }

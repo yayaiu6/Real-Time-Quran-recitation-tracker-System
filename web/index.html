@@ -180,81 +180,6 @@
     }
 
     /* PWA Banner */
-    .pwa-banner {
-      position: fixed;
-      bottom: 1.5rem;
-      left: 50%;
-      transform: translateX(-50%);
-      width: 90%;
-      max-width: 420px;
-      background: var(--reader-surface);
-      border: 1px solid var(--reader-border);
-      box-shadow: 0 14px 34px -12px rgba(20, 37, 29, 0.28);
-      border-radius: 1rem;
-      padding: 0.85rem 1rem;
-      z-index: 10000;
-      direction: rtl;
-    }
-
-    .pwa-banner-content {
-      display: flex;
-      align-items: center;
-      gap: 0.75rem;
-    }
-
-    .pwa-icon {
-      width: 42px;
-      height: 42px;
-    }
-
-    .pwa-text {
-      flex: 1;
-    }
-
-    .pwa-title-ar {
-      font-size: 0.9rem;
-      font-weight: 700;
-      color: var(--reader-ink);
-    }
-
-    .pwa-subtitle {
-      font-size: 0.75rem;
-      color: var(--reader-muted);
-      margin-top: 0.1rem;
-    }
-
-    .pwa-subtitle-en {
-      font-size: 0.68rem;
-      color: var(--reader-muted);
-      direction: ltr;
-      text-align: right;
-    }
-
-    .pwa-actions {
-      display: flex;
-      align-items: center;
-      gap: 0.5rem;
-    }
-
-    .pwa-btn {
-      background: var(--reader-strong);
-      color: white;
-      border: 1px solid rgba(255, 255, 255, 0.32);
-      padding: 0.4rem 0.85rem;
-      border-radius: 0.6rem;
-      font-weight: 800;
-      font-size: 0.78rem;
-      cursor: pointer;
-    }
-
-    .pwa-close-btn {
-      background: transparent;
-      border: none;
-      color: var(--reader-muted);
-      font-size: 1rem;
-      cursor: pointer;
-      padding: 0.25rem;
-    }
     #reader-startup button {
       background: var(--reader-selection);
       color: var(--reader-strong);
@@ -262,10 +187,9 @@
       border-radius: .6rem;
       cursor: pointer;
     }
-    .pwa-btn:hover { background: var(--reader-accent); }
-    .pwa-close-btn:hover, #reader-startup button:hover { background: var(--reader-border); }
-    .pwa-banner button:active, #reader-startup button:active { filter: brightness(.9); }
-    .pwa-banner button:focus-visible, #reader-startup button:focus-visible {
+    #reader-startup button:hover { background: var(--reader-border); }
+    #reader-startup button:active { filter: brightness(.9); }
+    #reader-startup button:focus-visible {
       outline: 2px solid var(--reader-accent);
       outline-offset: 2px;
     }
@@ -483,52 +407,23 @@
           return;
         }
         clearTimers();
-        requestAnimationFrame(() => splash.remove());
+        requestAnimationFrame(() => {
+          splash.remove();
+          window.quranReaderPainted = true;
+          window.quranInstall?.readerDidPaint();
+        });
       };
     })();
   </script>
   <!-- Chromium / Android PWA Install Banner -->
-  <div id="pwa-install-banner" class="pwa-banner" style="display: none;">
-    <div class="pwa-banner-content">
-      <img src="icons/Icon-192.png" alt="App Icon" class="pwa-icon" loading="lazy" />
-      <div class="pwa-text">
-        <div class="pwa-title-ar">أضف التطبيق للشاشة الرئيسية</div>
-        <div class="pwa-subtitle">للاستخدام السريع وبدون إنترنت في أي وقت</div>
-        <div class="pwa-subtitle-en">Add to Home Screen for quick offline access</div>
-      </div>
-      <div class="pwa-actions">
-        <button id="pwa-install-btn" class="pwa-btn">إضافة • Add</button>
-        <button id="pwa-close-btn" class="pwa-close-btn" aria-label="Close">✕</button>
-      </div>
-    </div>
-  </div>
-
-  <!-- iOS Safari PWA Guided Banner -->
-  <div id="pwa-ios-banner" class="pwa-banner" style="display: none;">
-    <div class="pwa-banner-content">
-      <img src="icons/Icon-192.png" alt="App Icon" class="pwa-icon" loading="lazy" />
-      <div class="pwa-text">
-        <div class="pwa-title-ar">أضف التطبيق للشاشة الرئيسية</div>
-        <div class="pwa-subtitle">
-          اضغط على زر المشاركة
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"
-            stroke-linejoin="round" style="width: 1.1em; height: 1.1em; vertical-align: -0.2em; display: inline-block;">
-            <path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"></path>
-            <polyline points="16 6 12 2 8 6"></polyline>
-            <line x1="12" y1="2" x2="12" y2="15"></line>
-          </svg>
-          ثم اختر <strong>"إضافة إلى الصفحة الرئيسية"</strong>
-        </div>
-        <div class="pwa-subtitle-en">
-          Tap Share below, then select <strong>"Add to Home Screen"</strong>
-        </div>
-      </div>
-      <div class="pwa-actions">
-        <button id="pwa-ios-close-btn" class="pwa-close-btn" aria-label="Close">✕</button>
-      </div>
-    </div>
-  </div>
-
+  <style>
+    :root {
+      --install-safe-top: env(safe-area-inset-top, 0px);
+      --install-safe-right: env(safe-area-inset-right, 0px);
+      --install-safe-bottom: env(safe-area-inset-bottom, 0px);
+      --install-safe-left: env(safe-area-inset-left, 0px);
+    }
+  </style>
   <script src="js/pwa_install.js" defer></script>
   <script src="js/qvp.js" defer></script>
   <script src="flutter_bootstrap.js" async onerror="showReaderStartupError()"></script>
