@@ -46,7 +46,7 @@ void main() {
       });
       expect(config.reanchorStallThreshold, 30);
       expect(config.reanchor.maxDistRatio, 0.15);
-      expect(config.enableAutoReanchor, isTrue);
+      expect(config.enableAutoReanchor, isFalse);
       expect(config.reanchor.allowBackward, isFalse);
     }
   });

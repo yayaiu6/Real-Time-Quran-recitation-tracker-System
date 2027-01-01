@@ -261,8 +261,8 @@ class _OrchestratorState extends State<_Orchestrator>
   /// Confidently recognized Quranic recitation far from the expected context.
   static const DockNotice _outsideContextNotice = DockNotice(
     id: 'outside_context',
-    messageAr: 'أخطأت في التلاوة',
-    messageEn: 'Incorrect recitation',
+    messageAr: 'انتقلت إلى آية أخرى',
+    messageEn: 'You skipped to another verse',
     icon: Icons.error_rounded,
     tone: DockNoticeTone.error,
   );
@@ -346,10 +346,7 @@ class _OrchestratorState extends State<_Orchestrator>
   int _outsideContextSession = 0;
   static const Duration _outsideContextCooldown = Duration(seconds: 10);
 
-  /// Automatic outside-context checking is currently disabled in the live
-  /// tracking path (wrong-word detection has priority). The guarded check
-  /// implementation below is preserved for possible re-enablement.
-  static const bool _outsideContextAutoCheckEnabled = false;
+  bool _wrongVerseReported = false;
 
   /// Stall tracking: last confirmed word placement and the transcript
   /// snapshot at that moment, so continued recognition without progression
@@ -591,6 +588,7 @@ class _OrchestratorState extends State<_Orchestrator>
       nextAyah: nextAyah,
     );
     _lastPlacementAt = DateTime.now();
+    _wrongVerseReported = false;
     _transcriptAtLastPlacement = _latestTrackingTranscript;
     _resetLookaheadEscalation();
 
@@ -651,10 +649,6 @@ class _OrchestratorState extends State<_Orchestrator>
     if (notice != null && _recordingSessionActive) {
       _dockNotices.showTransient(notice);
     }
-    if (e.verdict == WordEvaluationVerdict.skipped &&
-        e.skipReason == SkipReason.mismatch) {
-      unawaited(_checkOutsideContext(key.surah, key.ayah));
-    }
     final boundary = _pendingSurahBoundary;
     if (_isRecording &&
         _recordingSessionActive &&
@@ -669,16 +663,9 @@ class _OrchestratorState extends State<_Orchestrator>
     }
   }
 
-  /// Guarded outside-context check: only on a mismatch verdict during live
-  /// tracking, at most once per cooldown, and only on a unique confident
-  /// Quran-wide match far from the expected ayah. Feedback only — the
-  /// tracker position is never relocated by this check.
-  Future<void> _checkOutsideContext(
-    int expectedSurah,
-    int expectedAyah, {
-    bool segmentOnly = false,
-  }) async {
-    if (!_outsideContextAutoCheckEnabled) return;
+  /// Checks stalled live tracking for a confident match elsewhere in the Quran.
+  Future<void> _checkOutsideContext(int expectedSurah, int expectedAyah) async {
+    if (_wrongVerseReported) return;
     if (!_recordingSessionActive || _isVoiceSearching) return;
     if (_engine.pageAnchorArmedListenable.value) return;
     final now = DateTime.now();
@@ -689,16 +676,15 @@ class _OrchestratorState extends State<_Orchestrator>
     }
     // Stall-triggered checks use only recognition produced after the last
     // confirmed placement, never stale text from earlier correct recitation.
-    final text = segmentOnly
-        ? StallDetector.segmentSince(
-            _transcriptAtLastPlacement,
-            _latestTrackingTranscript,
-          )
-        : _latestTrackingTranscript;
-    if (text.length < 18) return;
+    final text = StallDetector.segmentSince(
+      _transcriptAtLastPlacement,
+      _latestTrackingTranscript,
+    );
+    if (text.length < 36) return;
     _outsideContextCheckInFlight = true;
     _lastOutsideContextCheckAt = now;
     final session = _outsideContextSession;
+    final placement = _lastPlacementAt;
     try {
       final outside = await _engine.isOutsideContextPassage(
         text.length > 100 ? text.substring(text.length - 100) : text,
@@ -708,9 +694,12 @@ class _OrchestratorState extends State<_Orchestrator>
       if (!outside ||
           !mounted ||
           !_recordingSessionActive ||
-          session != _outsideContextSession) {
+          session != _outsideContextSession ||
+          placement != _lastPlacementAt) {
         return;
       }
+      _wrongVerseReported = true;
+      _ctrl?.recordWrongVerseAtExpectedWord();
       _dockNotices.showTransient(_outsideContextNotice);
     } catch (_) {
       // Insufficient or failed evidence abstains silently.
@@ -765,7 +754,7 @@ class _OrchestratorState extends State<_Orchestrator>
   /// forward lookahead (3 → 6 → 9 words) so correctly recited following
   /// words can anchor past incorrect ones. Silence/pauses produce no fresh
   /// recognition, so they never escalate. Any placement resets to base.
-  /// The (currently disabled) outside-context check then also runs.
+  /// The outside-context check uses the same fresh recognition evidence.
   Future<void> _checkStalledTracking() async {
     if (!_recordingSessionActive || _isVoiceSearching || _ctrl == null) return;
     if (_engine.pageAnchorArmedListenable.value) return;
@@ -790,7 +779,7 @@ class _OrchestratorState extends State<_Orchestrator>
     }
     final (surah, ayah) = _ctrl!.recitationCoordinate;
     if (ayah == null) return;
-    await _checkOutsideContext(surah, ayah, segmentOnly: true);
+    await _checkOutsideContext(surah, ayah);
   }
 
   void _onAsrAutoReanchored(AutoReanchorEvent e) {
@@ -1333,6 +1322,7 @@ class _OrchestratorState extends State<_Orchestrator>
         _outsideContextSession++;
         _latestTrackingTranscript = '';
         _lastOutsideContextCheckAt = null;
+        _wrongVerseReported = false;
         _feedbackPolicy.reset();
         _ctrl?.resetMistakeHistory();
         _feedbackSoundApproved = false;

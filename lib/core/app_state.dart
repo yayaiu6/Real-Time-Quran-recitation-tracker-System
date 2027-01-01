@@ -298,6 +298,34 @@ class AppState extends ChangeNotifier {
 
   // ── Mushaf Layout ──────────────────────────────────────────────────────────
   final ValueNotifier<int> currentMushafPage = ValueNotifier<int>(1);
+  final continuousReading = ValueNotifier<bool>(false);
+  final readingTextSize = ValueNotifier<int>(1);
+  (int page, int word)? continuousPosition;
+
+  Future<void> setContinuousReading(bool enabled) async {
+    continuousReading.value = enabled;
+    try {
+      final prefs = await _getPrefs();
+      await prefs.setBool('continuous_reading', enabled);
+    } catch (_) {}
+  }
+
+  Future<void> setReadingTextSize(int size) async {
+    readingTextSize.value = size.clamp(1, 3);
+    try {
+      final prefs = await _getPrefs();
+      await prefs.setInt('reading_text_size', readingTextSize.value);
+    } catch (_) {}
+  }
+
+  Future<void> saveContinuousPosition(int page, int word) async {
+    if (continuousPosition == (page, word)) return;
+    continuousPosition = (page, word);
+    try {
+      final prefs = await _getPrefs();
+      await prefs.setString('continuous_position', '$page:$word');
+    } catch (_) {}
+  }
 
   Future<void> saveMushafPage(int page) async {
     if (!QuranMetadata.isValidPage(page)) return;
@@ -402,7 +430,9 @@ class AppState extends ChangeNotifier {
         WordEvaluationVerdict.correct,
       },
     ),
-    enableAutoReanchor: true,
+    // The package reanchors over the entire Surah track. Keep sequential
+    // alignment and nearby word correction without that relocation path.
+    enableAutoReanchor: false,
     // Backstop recovery: fuzzy reanchor may run after ~30 unconsumed ASR
     // chars (instead of the package default 100) when the reader continues
     // past an unmatched word, with conservative acceptance (dist ratio
@@ -578,6 +608,23 @@ class AppState extends ChangeNotifier {
       _lang = prefs.getString('readerLanguage') == AppLanguage.en.name
           ? AppLanguage.en
           : AppLanguage.ar;
+      continuousReading.value = prefs.getBool('continuous_reading') ?? false;
+      readingTextSize.value = (prefs.getInt('reading_text_size') ?? 1).clamp(
+        1,
+        3,
+      );
+      final position = prefs.getString('continuous_position')?.split(':');
+      continuousPosition = null;
+      if (position != null && position.length == 2) {
+        final page = int.tryParse(position.first);
+        final word = int.tryParse(position.last);
+        if (page != null &&
+            QuranMetadata.isValidPage(page) &&
+            word != null &&
+            word >= 0) {
+          continuousPosition = (page, word);
+        }
+      }
 
       isBlurMode = prefs.getBool('blurMode') ?? false;
       blurModeNotifier.value = isBlurMode;

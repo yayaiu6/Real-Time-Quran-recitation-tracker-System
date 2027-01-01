@@ -59,6 +59,56 @@ Future<ReaderSettingsAction?> showReaderSettings(
           ),
         ),
         const SizedBox(height: 8),
+        ValueListenableBuilder<bool>(
+          valueListenable: AppState.instance.continuousReading,
+          builder: (context, continuous, _) => Container(
+            decoration: BoxDecoration(
+              color: Colors.white,
+              border: Border.all(color: readerSettingsBorder),
+              borderRadius: BorderRadius.circular(16),
+            ),
+            padding: const EdgeInsets.all(12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  arabic ? 'وضع القراءة' : 'Reading mode',
+                  style: AppType.subtitle,
+                ),
+                const SizedBox(height: 8),
+                ReaderSettingsChoices<bool>(
+                  options: {
+                    false: arabic ? 'المصحف' : 'Mushaf',
+                    true: arabic ? 'قراءة متواصلة' : 'Continuous',
+                  },
+                  selected: continuous,
+                  onSelect: AppState.instance.setContinuousReading,
+                ),
+                if (continuous) ...[
+                  const SizedBox(height: 12),
+                  Text(
+                    arabic ? 'حجم النص' : 'Text size',
+                    style: AppType.subtitle,
+                  ),
+                  const SizedBox(height: 8),
+                  ValueListenableBuilder<int>(
+                    valueListenable: AppState.instance.readingTextSize,
+                    builder: (context, size, _) => ReaderSettingsChoices<int>(
+                      options: {
+                        1: arabic ? 'عادي' : 'Standard',
+                        2: arabic ? 'كبير' : 'Large',
+                        3: arabic ? 'أكبر' : 'Largest',
+                      },
+                      selected: size,
+                      onSelect: AppState.instance.setReadingTextSize,
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 8),
         Material(
           color: Colors.white,
           shape: RoundedRectangleBorder(

@@ -25,6 +25,7 @@ Future<void> showReaderInstallDialog(
     prompt: promptNativeInstall,
     observeCapabilities: listenForInstallChanges,
     helpAvailable: () => installHelpAvailable,
+    onNotNow: manual ? null : recordInstallDismissal,
   ),
 );
 
@@ -37,6 +38,7 @@ class ReaderInstallDialog extends StatefulWidget {
     required this.prompt,
     this.observeCapabilities,
     this.helpAvailable,
+    this.onNotNow,
   });
 
   final InstallPlatform platform;
@@ -45,6 +47,7 @@ class ReaderInstallDialog extends StatefulWidget {
   final Future<String> Function() prompt;
   final VoidCallback Function(VoidCallback)? observeCapabilities;
   final bool Function()? helpAvailable;
+  final VoidCallback? onNotNow;
 
   @override
   State<ReaderInstallDialog> createState() => _ReaderInstallDialogState();
@@ -399,7 +402,12 @@ class _ReaderInstallDialogState extends State<ReaderInstallDialog> {
                       minimumSize: const Size(0, 48),
                       visualDensity: VisualDensity.standard,
                     ),
-                    onPressed: _prompting ? null : () => Navigator.pop(context),
+                    onPressed: _prompting
+                        ? null
+                        : () {
+                            if (!_guide) widget.onNotNow?.call();
+                            Navigator.pop(context);
+                          },
                     child: Text(
                       _guide
                           ? _label('إغلاق', 'Close')

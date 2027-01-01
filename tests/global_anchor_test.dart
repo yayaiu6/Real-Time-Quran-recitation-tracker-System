@@ -7,6 +7,108 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   test(
+    'vowel-rewritten clipped Isti’adha supplies no search evidence',
+    () async {
+      final repository = await QuranRepository.loadBundled();
+      final coordinator = PageAnchorCoordinator(
+        repository: repository,
+        ignorePrefixes: const ['ءaعuuذuبiلaaهiمiنaشaيطaaنiرaجiiم'],
+      );
+      addTearDown(coordinator.dispose);
+      const scope = PageAnchorScope.quranWide();
+      final verse = repository.getVerse(67, 1).phonemeWords.join();
+      for (final phonemes in [
+        'ءaشaيطaنiرaجiiم',
+        'شaيطaaنiرaجم',
+        'شaيدaنiرaجم',
+        'ءaعuuذuبiلaaهiمiنaشaيطaaنiرaجiiم',
+      ]) {
+        expect(
+          coordinator.computePrefixStripLength(phonemes + verse, scope),
+          phonemes.length,
+        );
+        coordinator.arm(scope);
+        TranscriptionResult snapshot(String text) => TranscriptionResult(
+          text: text,
+          tokens: text.split(''),
+          timestamps: List.generate(text.length, (i) => i * .08),
+          durations: List.filled(text.length, .08),
+          speech: true,
+        );
+        expect(await coordinator.evaluateDiscovery(snapshot(phonemes)), isNull);
+        expect(coordinator.preview.value, isNull);
+        PageAnchorResolution? anchor;
+        for (var end = 18; end <= verse.length && anchor == null; end++) {
+          anchor = await coordinator.evaluateDiscovery(
+            snapshot(phonemes + verse.substring(0, end)),
+          );
+        }
+        expect(anchor?.target, (surah: 67, ayah: 1, wordInAyah: 0));
+        final replayed = <TranscriptionResult>[];
+        TarteelRecitationEngine.replayResolvedTranscripts(
+          anchor!.replayTranscripts,
+          stripLeadingChars: anchor.stripLeadingChars,
+          feed: replayed.add,
+          onFinalFlushed: () {},
+        );
+        expect(replayed.single.timestamps.first, phonemes.length * .08);
+        expect(replayed.single.text, startsWith(verse.substring(0, 18)));
+      }
+    },
+  );
+
+  test('clipped Basmala leaves subsequent Quran evidence intact', () async {
+    final repository = await QuranRepository.loadBundled();
+    final coordinator = PageAnchorCoordinator(repository: repository);
+    addTearDown(coordinator.dispose);
+    const scope = PageAnchorScope(
+      pageNumber: 562,
+      ayahs: {(67, 1)},
+      stripBasmalahPrefix: true,
+    );
+    final words = repository.getVerse(1, 1).phonemeWords;
+    final passage = repository.getVerse(67, 1).phonemeWords.join();
+    for (final fragment in [
+      words.take(2).join(),
+      words.take(3).join(),
+      words.skip(2).join(),
+    ]) {
+      expect(
+        coordinator.computePrefixStripLength(fragment + passage, scope),
+        fragment.length,
+        reason: fragment,
+      );
+    }
+  });
+
+  test('global discovery acquires after an introductory Basmala', () async {
+    final repository = await QuranRepository.loadBundled();
+    final coordinator = PageAnchorCoordinator(repository: repository);
+    addTearDown(coordinator.dispose);
+    coordinator.arm(const PageAnchorScope.quranWide());
+    final opening = repository.getVerse(1, 1).phonemeWords.join();
+    TranscriptionResult transcript(String text) =>
+        TranscriptionResult(text: text, tokens: text.split(''), speech: true);
+    for (var end = 1; end <= opening.length; end++) {
+      expect(
+        await coordinator.evaluateDiscovery(
+          transcript(opening.substring(0, end)),
+        ),
+        isNull,
+      );
+    }
+    final verse = repository.getVerse(67, 1).phonemeWords.join();
+    PageAnchorResolution? anchor;
+    for (var end = 1; end <= verse.length && anchor == null; end++) {
+      anchor = await coordinator.evaluateDiscovery(
+        transcript(opening + verse.substring(0, end)),
+      );
+    }
+    expect(anchor?.target, (surah: 67, ayah: 1, wordInAyah: 0));
+    expect(anchor?.stripLeadingChars, opening.length);
+  });
+
+  test(
     'replay recovers after a clipped opening, inside the matched span',
     () async {
       final repository = await QuranRepository.loadBundled();

@@ -876,8 +876,10 @@ const ZOOM_MODE_NAME = ['stepped', 'continuous', 'magnify'];
       const p = this.e.buf(n * 4); this.e.ex.qvp_layout_row_words(this.h, row, p, n);
       return Array.from(new Uint32Array(this.e.mem.buffer, p, n));
     }
+    layoutRowWords(row) { return new Uint32Array(this.rowWords(row)); }
     /** the row a word landed on in a reflowed layout, or null */
     wordRow(word) { const r = this.e.ex.qvp_layout_word_row(this.h, word); return r === 0xffffffff ? null : r; }
+    layoutWordRow(word) { return this.wordRow(word); }
     /** the view that puts a point inside a word (nx, ny from 0 to 1) at a place on the screen,
      * then clamps: how a pinch holds its place when the layout reflows under it */
     viewAnchor(view, word, nx, ny, toX, toY, viewportW, viewportH) {

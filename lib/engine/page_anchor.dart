@@ -90,6 +90,11 @@ class PageAnchorCoordinator {
   static const int _finalMinLength = 2;
   static const int _globalPreviewMinLength = 12;
   static const int _globalAnchorMinLength = 18;
+  static const _globalOpeningScope = PageAnchorScope(
+    pageNumber: 0,
+    ayahs: {},
+    stripBasmalahPrefix: true,
+  );
 
   final QuranRepository repository;
   final List<String> ignorePrefixes;
@@ -200,7 +205,7 @@ class PageAnchorCoordinator {
     if (query.isEmpty) return 0;
     int offset = 0;
     for (final p in ignorePrefixes) {
-      final next = _matchPrefixEnd(query, offset, p);
+      final next = _matchOpeningEnd(query, offset, p);
       if (next > offset) {
         offset = next;
         break;
@@ -211,9 +216,78 @@ class PageAnchorCoordinator {
           .getVerse(1, 1)
           .phonemeWords
           .join();
-      offset = _matchPrefixEnd(query, offset, basmalah);
+      final full = _matchOpeningEnd(query, offset, basmalah);
+      if (full > offset) return full;
+      // A speaker may stop the opening early. Try canonical word boundaries,
+      // longest first, so the next verse remains in the search evidence.
+      final words = repository.getVerse(1, 1).phonemeWords;
+      for (var count = words.length - 1; count >= 2; count--) {
+        final end = _matchOpeningEnd(query, offset, words.take(count).join());
+        if (end > offset) return end;
+      }
     }
     return offset;
+  }
+
+  static int _matchOpeningEnd(String text, int start, String phrase) {
+    if (text.startsWith(phrase, start)) return start + phrase.length;
+    // Align the opening's consonants without changing the original stream:
+    // the ASR can omit vowels, stretch them, or emit a restart hamza.
+    final reference = String.fromCharCodes(
+      phrase.codeUnits.where((code) => !PhoneticSymbols.isVowelChar(code)),
+    );
+    final consonants = <int>[];
+    final offsets = <int>[];
+    for (
+      var i = start;
+      i < text.length && consonants.length < reference.length + 2;
+      i++
+    ) {
+      final code = text.codeUnitAt(i);
+      if (PhoneticSymbols.isVowelChar(code)) continue;
+      consonants.add(code);
+      offsets.add(i);
+    }
+    final heard = String.fromCharCodes(consonants);
+    for (final onset in [0, if (heard.startsWith('ء')) 1]) {
+      for (var i = 0; i <= reference.length - 5; i++) {
+        final suffix = reference.substring(i);
+        if (!heard.startsWith(suffix, onset)) continue;
+        final next = onset + suffix.length;
+        return next < offsets.length ? offsets[next] : text.length;
+      }
+    }
+    // A short fragment with a single interior consonant error can exceed the
+    // raw character edit budget once its vowels are also misrecognized.
+    for (var i = 0; i <= reference.length - 7; i++) {
+      final length = reference.length - i;
+      if (length > heard.length) continue;
+      final suffix = reference.substring(i);
+      if (!heard.startsWith(suffix.substring(0, 2)) ||
+          !heard.startsWith(suffix.substring(length - 2), length - 2)) {
+        continue;
+      }
+      var differences = 0;
+      for (var j = 2; j < length - 2; j++) {
+        if (heard.codeUnitAt(j) != suffix.codeUnitAt(j)) differences++;
+      }
+      if (differences == 1) {
+        return length < offsets.length ? offsets[length] : text.length;
+      }
+    }
+    final full = _matchPrefixEnd(text, start, phrase);
+    if (full > start) return full;
+    // Missing audio at capture startup removes a prefix of the phrase.
+    // Require longer evidence for fuzzy suffixes; short ones must be exact.
+    for (var i = 1; i <= phrase.length - 8; i++) {
+      final suffix = phrase.substring(i);
+      if (text.startsWith(suffix, start)) return start + suffix.length;
+    }
+    for (var i = 1; i <= phrase.length - 12; i++) {
+      final end = _matchPrefixEnd(text, start, phrase.substring(i));
+      if (end > start) return end;
+    }
+    return start;
   }
 
   /// Evaluates a transcript chunk for armed hands-free page discovery.
@@ -277,7 +351,12 @@ class PageAnchorCoordinator {
     _globalSearchInFlight = true;
     try {
       if (!await _ensureIndexReady() || generation != _generation) return null;
-      final query = _pendingEpochs.last.phonemes;
+      final evidence = _pendingEpochs.last.phonemes;
+      final openingEnd = computePrefixStripLength(
+        evidence,
+        _globalOpeningScope,
+      );
+      final query = evidence.substring(openingEnd);
       final epoch = _pendingEpochs.last.streamEpoch;
       if (query.length < _globalPreviewMinLength) return null;
       // The future carries only unique results. The same lookup publishes
@@ -289,7 +368,7 @@ class PageAnchorCoordinator {
       );
       if (_disposed || generation != _generation) return null;
       if (_pendingEpochs.last.streamEpoch != epoch ||
-          !_pendingEpochs.last.phonemes.startsWith(query)) {
+          !_pendingEpochs.last.phonemes.startsWith(evidence)) {
         _globalCandidate = null;
         return null;
       }
@@ -321,12 +400,27 @@ class PageAnchorCoordinator {
         return null;
       }
       final transcript = _pendingEpochs.last.result;
-      final replay = findGlobalReplayStart(repository, match, transcript);
+      final replay = findGlobalReplayStart(
+        repository,
+        match,
+        transcript,
+        minimumCut: openingEnd,
+      );
       if (replay == null) return null;
+      final istiAdhaEnd = computePrefixStripLength(
+        evidence,
+        const PageAnchorScope.quranWide(),
+      );
+      final includesFatihahOpening =
+          replay.target == (surah: 1, ayah: 2, wordInAyah: 0) &&
+          openingEnd - istiAdhaEnd >= _basmalahPhonemes!.length - 2 &&
+          openingEnd == replay.cut;
       _setScope(null, armed: false);
       return PageAnchorResolution(
-        target: replay.target,
-        stripLeadingChars: replay.cut,
+        target: includesFatihahOpening
+            ? (surah: 1, ayah: 1, wordInAyah: 0)
+            : replay.target,
+        stripLeadingChars: includesFatihahOpening ? istiAdhaEnd : replay.cut,
         replayTranscripts: [transcript],
         global: true,
       );
@@ -438,13 +532,15 @@ class PageAnchorCoordinator {
 ({PageAnchorCoord target, int cut})? findGlobalReplayStart(
   QuranRepository repository,
   AyahSearchMatch match,
-  TranscriptionResult transcript,
-) {
+  TranscriptionResult transcript, {
+  int minimumCut = 0,
+}) {
   final start = PageAnchorScope.extractAnchorCoord(match);
   final verses = repository.getSurah(start.surah);
   final originalCut = findGlobalReplayCut(
     [transcript],
     verses[start.ayah - 1].phonemeWords.skip(start.wordInAyah).take(2).toList(),
+    minimumCut: minimumCut,
   );
   if (originalCut != null) return (target: start, cut: originalCut);
 
@@ -459,9 +555,11 @@ class PageAnchorCoordinator {
         ? min(match.endWordIdx, words.length - 1)
         : words.length - 1;
     for (var word = first; word < last; word++) {
-      final cut = findGlobalReplayCut([
-        transcript,
-      ], words.skip(word).take(2).toList());
+      final cut = findGlobalReplayCut(
+        [transcript],
+        words.skip(word).take(2).toList(),
+        minimumCut: minimumCut,
+      );
       if (cut != null) {
         return (
           target: (surah: start.surah, ayah: ayah, wordInAyah: word),
@@ -476,8 +574,9 @@ class PageAnchorCoordinator {
 /// Finds a unique whole-word occurrence with original token boundaries.
 int? findGlobalReplayCut(
   List<TranscriptionResult> transcripts,
-  List<String> words,
-) {
+  List<String> words, {
+  int minimumCut = 0,
+}) {
   String normalize(String text) {
     final out = StringBuffer();
     int? previous;
@@ -512,6 +611,7 @@ int? findGlobalReplayCut(
     }
 
     for (var start = 0; start < tokens.length; start++) {
+      if (offset + boundaries[start] < minimumCut) continue;
       var heads = {start};
       for (final word in expected) {
         heads = {for (final head in heads) ...wordEnds(head, word)};

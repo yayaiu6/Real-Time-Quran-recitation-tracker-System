@@ -41,6 +41,24 @@
   let ready = window.quranReaderPainted === true;
   let presented = false;
   const sessionKey = 'quran_install_presented';
+  const reminderKey = 'quran_install_reminders';
+  const reminderLimit = 3;
+  let automaticInvitation = false;
+  function readReminders() {
+    try {
+      const saved = JSON.parse(localStorage.getItem(reminderKey));
+      if (Number.isInteger(saved?.shown) && Number.isInteger(saved?.dismissed)) {
+        return saved;
+      }
+      return { shown: 0, dismissed: 0 };
+    } catch (_) { return null; }
+  }
+  function saveReminders(value) {
+    try {
+      localStorage.setItem(reminderKey, JSON.stringify(value));
+      return true;
+    } catch (_) { return false; }
+  }
   try { presented = sessionStorage.getItem(sessionKey) === 'true'; } catch (_) {}
   const listeners = new Set();
   const notify = () => listeners.forEach((listener) => listener());
@@ -54,6 +72,7 @@
     get canPrompt() { return !installed && !isStandalone() && deferredPrompt !== null; },
     get autoEligible() {
       return !installed && !isStandalone() && !presented &&
+        !!navigator.locks && (readReminders()?.shown ?? reminderLimit) < reminderLimit &&
         !window.document?.hidden && (apple || embedded || deferredPrompt !== null);
     },
     safeInset(side) {
@@ -69,11 +88,36 @@
       notify();
     },
     // Session storage survives refreshes in this tab. A restored or duplicated
-    // tab may carry it too; this is deliberately not a persistent opt-out.
-    markPresented() {
-      presented = true;
-      try { sessionStorage.setItem(sessionKey, 'true'); } catch (_) {}
-      notify();
+    // tab may carry it too. Only automatic presentations spend the budget.
+    async markPresented(manual, canPresent = () => true) {
+      const claim = () => {
+        if (!canPresent()) return false;
+        if (!manual) {
+          if (!this.autoEligible) return false;
+          const current = readReminders();
+          if (!current || !saveReminders({ ...current, shown: current.shown + 1 })) return false;
+        }
+        automaticInvitation = !manual;
+        presented = true;
+        try { sessionStorage.setItem(sessionKey, 'true'); } catch (_) {}
+        notify();
+        return true;
+      };
+      if (manual) return claim();
+      // Serialize reservations and dismissals across tabs. If a durable
+      // reservation is unavailable, leave the manual Settings path available.
+      try { return await navigator.locks?.request(reminderKey, claim) ?? false; }
+      catch (_) { return false; }
+    },
+    async recordDismissal() {
+      if (!automaticInvitation) return;
+      automaticInvitation = false;
+      try {
+        await navigator.locks.request(reminderKey, () => {
+          const current = readReminders();
+          if (current) saveReminders({ ...current, dismissed: current.dismissed + 1 });
+        });
+      } catch (_) {}
     },
     async promptNative() {
       if (!this.canPrompt) return 'unavailable';

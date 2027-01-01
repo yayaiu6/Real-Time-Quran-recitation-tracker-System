@@ -81,6 +81,9 @@ class HighlightingController extends ChangeNotifier {
   final ValueNotifier<int?> activeAyah = ValueNotifier(null);
   final ValueNotifier<int> revision = ValueNotifier(0);
 
+  /// Visual discontinuities must snap even if the new word is adjacent.
+  final ValueNotifier<int> cursorDiscontinuity = ValueNotifier(0);
+
   /// Incremented only when word verdicts or Tajweed errors change, so visual
   /// layers can skip rescans on cursor-only progress updates.
   final ValueNotifier<int> verdictRevision = ValueNotifier(0);
@@ -99,6 +102,7 @@ class HighlightingController extends ChangeNotifier {
 
   @override
   void dispose() {
+    cursorDiscontinuity.dispose();
     activeAyah.dispose();
     revision.dispose();
     verdictRevision.dispose();
@@ -138,6 +142,23 @@ class HighlightingController extends ChangeNotifier {
       leadWord: nextLead,
     );
     if (boundaryMoved || cursorMoved) _commit();
+  }
+
+  /// Records a confirmed verse jump without changing scorer verdict versions.
+  void recordWrongVerseAtExpectedWord() {
+    final key = nextUnrecitedWord;
+    if (key.$1 < 1 || key.$2 < 1 || key.$3 < 0) return;
+    if (_takeMistakes[key]?.corrected == false) return;
+    _takeMistakes[key] = (
+      corrected: false,
+      verdict: WordEvaluationVerdict.skipped,
+      mismatch: true,
+      errors: const <ReciterError>[],
+      heard: null,
+      expected: null,
+    );
+    _includeInMistakeRange(key);
+    mistakeRevision.value++;
   }
 
   /// Applies a word verdict and optional Tajweed errors without moving the
@@ -200,14 +221,7 @@ class HighlightingController extends ChangeNotifier {
       );
     }
     final range = mistakeRange;
-    mistakeRange = (
-      first: range == null || compareWords(key, range.first) < 0
-          ? key
-          : range.first,
-      last: range == null || compareWords(key, range.last) > 0
-          ? key
-          : range.last,
-    );
+    _includeInMistakeRange(key);
     if (range != mistakeRange || previousMistake != _takeMistakes[key]) {
       mistakeRevision.value++;
     }
@@ -222,6 +236,18 @@ class HighlightingController extends ChangeNotifier {
     }
   }
 
+  void _includeInMistakeRange(_WordKey key) {
+    final range = mistakeRange;
+    mistakeRange = (
+      first: range == null || compareWords(key, range.first) < 0
+          ? key
+          : range.first,
+      last: range == null || compareWords(key, range.last) > 0
+          ? key
+          : range.last,
+    );
+  }
+
   /// Clears highlights from the re-anchored word forward and moves the cursor
   /// onto it. [wordInAyah] is 0-based within the ayah.
   void applyAutoReanchored({
@@ -230,6 +256,7 @@ class HighlightingController extends ChangeNotifier {
     required int wordInAyah,
   }) {
     if (surah <= 0 || ayah <= 0) return;
+    cursorDiscontinuity.value++;
     final int targetWord = wordInAyah >= 0 ? wordInAyah : 0;
     bool changed = _clearFromWord(surah, ayah, targetWord);
     changed =
@@ -245,6 +272,7 @@ class HighlightingController extends ChangeNotifier {
     bool clearForward = false,
   }) {
     if (surah <= 0 || ayah <= 0) return;
+    cursorDiscontinuity.value++;
     final targetWord = wordInAyah >= 0 ? wordInAyah : 0;
     bool changed = false;
     if (clearForward) {
@@ -262,6 +290,7 @@ class HighlightingController extends ChangeNotifier {
   /// cursor at word 0 of that ayah.
   void startRecordingAt(int surah, int ayah) {
     if (surah <= 0 || ayah <= 0) return;
+    cursorDiscontinuity.value++;
     final cleared = _clearForwardFrom(surah, ayah);
     final moved = _setCursor(surah: surah, ayah: ayah, leadWord: 0);
     final boundaryMoved = _setNextUnrecitedWord(surah, ayah, 0);
@@ -277,6 +306,7 @@ class HighlightingController extends ChangeNotifier {
   }) {
     if (surah <= 0 || (ayah != null && ayah <= 0)) return;
     final moved = _setCursor(surah: surah, ayah: ayah, leadWord: leadWord);
+    if (moved) cursorDiscontinuity.value++;
     if (notifyCoordinator) {
       onCoordinateSelected?.call(surah, ayah);
     }

@@ -29,26 +29,48 @@ void main() {
     // ignore: invalid_use_of_visible_for_testing_member
     SharedPreferences.setMockInitialValues({});
     await AppState.instance.setLanguage(AppLanguage.en);
+    await AppState.instance.setContinuousReading(false);
     AppState.instance.setTajweedConfig(AppState.defaultTajweedConfig);
   });
 
-  testWidgets('language switches in place and Settings has only two sections', (
+  testWidgets(
+    'language switches in place and reading controls stay in Settings',
+    (tester) async {
+      await _open(tester, showReaderSettings);
+      expect(find.text('Language'), findsOneWidget);
+      expect(find.text('Reading mode'), findsOneWidget);
+      expect(find.text('Tajweed Rules'), findsOneWidget);
+      expect(find.text('Voice search'), findsNothing);
+      expect(find.text('Recite this page'), findsNothing);
+      expect(find.text('Hide controls'), findsNothing);
+      await tester.tap(find.text('العربية'));
+      await tester.pumpAndSettle();
+      expect(find.text('الإعدادات'), findsOneWidget);
+      expect(
+        tester.getCenter(find.text('العربية')).dx,
+        greaterThan(tester.getCenter(find.text('English')).dx),
+      );
+      expect(AppState.instance.languageNotifier.value, AppLanguage.ar);
+    },
+  );
+
+  testWidgets('continuous reading and its size persist independently', (
     tester,
   ) async {
+    final app = AppState.instance;
     await _open(tester, showReaderSettings);
-    expect(find.text('Language'), findsOneWidget);
-    expect(find.text('Tajweed Rules'), findsOneWidget);
-    expect(find.text('Voice search'), findsNothing);
-    expect(find.text('Recite this page'), findsNothing);
-    expect(find.text('Hide controls'), findsNothing);
-    await tester.tap(find.text('العربية'));
+    expect(app.continuousReading.value, isFalse);
+    expect(find.text('Text size'), findsNothing);
+    await tester.tap(find.text('Continuous'));
     await tester.pumpAndSettle();
-    expect(find.text('الإعدادات'), findsOneWidget);
-    expect(
-      tester.getCenter(find.text('العربية')).dx,
-      greaterThan(tester.getCenter(find.text('English')).dx),
-    );
-    expect(AppState.instance.languageNotifier.value, AppLanguage.ar);
+    await tester.ensureVisible(find.text('Largest'));
+    await tester.tap(find.text('Largest'));
+    await tester.pumpAndSettle();
+    await app.load();
+    expect(app.continuousReading.value, isTrue);
+    expect(app.readingTextSize.value, 3);
+    await app.setContinuousReading(false);
+    expect(app.readingTextSize.value, 3);
   });
 
   testWidgets('seven rule switches keep their defaults and apply on Start', (

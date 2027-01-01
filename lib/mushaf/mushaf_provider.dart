@@ -79,7 +79,8 @@ class MushafProvider {
     Color inkColor,
     double dpr,
   ) async {
-    if (!QuranMetadata.isValidPage(neighborPage)) return;
+    if (AppState.instance.continuousReading.value ||
+        !QuranMetadata.isValidPage(neighborPage)) return;
     if (_preloadingTargetPage != requestedForPage) return;
 
     QvpPage? page = getCachedPage(neighborPage);
@@ -88,6 +89,7 @@ class MushafProvider {
     }
     if (page == null ||
         page.isDisposed ||
+        AppState.instance.continuousReading.value ||
         _preloadingTargetPage != requestedForPage) {
       return;
     }
@@ -108,6 +110,7 @@ class MushafProvider {
   }
 
   void preloadAdjacentPages(int pageNumber, [Size? viewportSize]) {
+    if (AppState.instance.continuousReading.value) return;
     if (viewportSize != null &&
         viewportSize.width > 0 &&
         viewportSize.height > 0) {

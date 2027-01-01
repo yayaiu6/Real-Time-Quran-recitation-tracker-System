@@ -77,33 +77,40 @@ class _TrackingScreenState extends State<TrackingScreen>
   void _scheduleInstallCheck() {
     if (!mounted || _installCheckScheduled || _installRouteOpen) return;
     _installCheckScheduled = true;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      _installCheckScheduled = false;
-      if (!mounted ||
-          !installReaderReady ||
-          !installHelpAvailable ||
-          _readerPointers.isNotEmpty ||
-          MushafProvider.instance.isPageScrolling.value ||
-          widget.readerInteractionBusy?.value == true ||
-          widget.isRecording ||
-          widget.isVoiceSearching ||
-          widget.isStartingMicrophone ||
-          widget.isLoadingEngine ||
-          AppModalRouteObserver.instance.isModalOpen ||
-          ModalRoute.of(context)?.isCurrent != true) {
-        return;
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      try {
+        final manual = _manualInstallRequested;
+        if (!_canPresentInstall() || (!manual && !installAutoEligible)) return;
+        final claimed = await markInstallPresented(
+          manual: manual,
+          canPresent: _canPresentInstall,
+        );
+        if (!claimed || !_canPresentInstall()) return;
+        _manualInstallRequested = false;
+        _installRouteOpen = true;
+        showReaderInstallDialog(context, manual: manual).whenComplete(() {
+          _installRouteOpen = false;
+        });
+      } finally {
+        _installCheckScheduled = false;
       }
-      final manual = _manualInstallRequested;
-      if (!manual && !installAutoEligible) return;
-      _manualInstallRequested = false;
-      _installRouteOpen = true;
-      markInstallPresented();
-      showReaderInstallDialog(context, manual: manual).whenComplete(() {
-        _installRouteOpen = false;
-      });
     });
     WidgetsBinding.instance.ensureVisualUpdate();
   }
+
+  bool _canPresentInstall() =>
+      mounted &&
+      installReaderReady &&
+      installHelpAvailable &&
+      _readerPointers.isEmpty &&
+      !MushafProvider.instance.isPageScrolling.value &&
+      widget.readerInteractionBusy?.value != true &&
+      !widget.isRecording &&
+      !widget.isVoiceSearching &&
+      !widget.isStartingMicrophone &&
+      !widget.isLoadingEngine &&
+      !AppModalRouteObserver.instance.isModalOpen &&
+      ModalRoute.of(context)?.isCurrent == true;
 
   void _releaseReaderPointer(PointerEvent event) {
     _readerPointers.remove(event.pointer);

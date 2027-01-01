@@ -19,7 +19,11 @@ extension type _InstallBridge(JSObject _) implements JSObject {
   external bool get canPrompt;
   external double safeInset(String side);
   external JSFunction subscribe(JSFunction listener);
-  external void markPresented();
+  external JSPromise<JSBoolean> markPresented(
+    bool manual,
+    JSFunction canPresent,
+  );
+  external void recordDismissal();
   external JSPromise<JSString> promptNative();
 }
 
@@ -58,7 +62,15 @@ void Function() listenForInstallChanges(void Function() listener) {
   };
 }
 
-void markInstallPresented() => _bridge?.markPresented();
+Future<bool> markInstallPresented({
+  required bool manual,
+  required bool Function() canPresent,
+}) async {
+  final promise = _bridge?.markPresented(manual, canPresent.toJS);
+  return promise != null && (await promise.toDart).toDart;
+}
+
+void recordInstallDismissal() => _bridge?.recordDismissal();
 
 Future<String> promptNativeInstall() async {
   final result = _bridge?.promptNative();

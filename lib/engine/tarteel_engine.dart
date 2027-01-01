@@ -569,6 +569,7 @@ class TarteelRecitationEngine extends RecitationEngine {
     required int expectedAyah,
   }) async {
     if (_disposed || _pageAnchor.isArmed) return false;
+    if (text.length < 36) return false;
     // Realtime search only returns a result when it is unique; weakly
     // supported or ambiguous evidence abstains here. Require the tail half
     // of the same segment to independently agree on the same outside
@@ -581,7 +582,7 @@ class TarteelRecitationEngine extends RecitationEngine {
     )) {
       return false;
     }
-    final tail = text.length > 36 ? text.substring(text.length ~/ 2) : text;
+    final tail = text.substring(text.length ~/ 2);
     final tailResult = await _search.processRealtime(tail, minLength: 18);
     return StallDetector.agreesOutside(
       result,

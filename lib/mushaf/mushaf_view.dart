@@ -16,6 +16,8 @@ import '../ui/theme/app_theme.dart';
 import 'mushaf_overlays.dart';
 import 'mushaf_page_loading.dart';
 import 'mushaf_provider.dart';
+import 'tracking_band_motion.dart';
+import 'continuous_page_strip.dart';
 
 export 'mushaf_provider.dart';
 
@@ -56,6 +58,12 @@ class _MushafViewState extends State<MushafView> {
 
   // Interactive PageController driving train-style horizontal page transitions
   late PageController _pageController;
+  final _continuousStrip = GlobalKey<ContinuousPageStripState>();
+  int? _restoreWord;
+  bool _followScheduled = false;
+  double? _continuousWidth;
+  AppState get _app => AppState.instance;
+  bool get _continuous => _app.continuousReading.value;
   bool _isProgrammaticScroll = false;
   int _programmaticNavEpoch = 0;
 
@@ -122,6 +130,7 @@ class _MushafViewState extends State<MushafView> {
     _lastHandledSurah = coord.$1;
     _lastHandledAyah = coord.$2;
     _pageController = PageController(initialPage: _currentPage - 1);
+    _restoreReadingWord();
 
     final app = AppState.instance;
     _underlayRepaintListenable = Listenable.merge([
@@ -139,6 +148,8 @@ class _MushafViewState extends State<MushafView> {
     app.currentMushafPage.addListener(_onExternalPageChanged);
     app.blurModeNotifier.addListener(_onVisualSettingsChanged);
     app.modeNotifier.addListener(_onVisualSettingsChanged);
+    app.continuousReading.addListener(_onReadingModeChanged);
+    app.readingTextSize.addListener(_onReadingSizeChanged);
     AppModalRouteObserver.instance.activeModalsNotifier.addListener(
       _onModalStateChanged,
     );
@@ -174,6 +185,114 @@ class _MushafViewState extends State<MushafView> {
     _notifyUnderlayIfRelevant();
   }
 
+  void _restoreReadingWord() {
+    final saved = _app.continuousPosition;
+    _restoreWord = saved?.$1 == _currentPage ? saved?.$2 : null;
+  }
+
+  void _onReadingModeChanged() {
+    ++_programmaticNavEpoch;
+    _isProgrammaticScroll = false;
+    MushafProvider.instance.isPageScrolling.value = false;
+    _clearPageVisuals(_currentPageObject);
+    _restoreReadingWord();
+    setState(() {});
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      if (!_continuous && _pageController.hasClients) {
+        _pageController.jumpToPage(_currentPage - 1);
+        _syncVisuals();
+      }
+      _scheduleContinuousFollow();
+    });
+  }
+
+  void _onReadingSizeChanged() {
+    if (!_continuous) return;
+    _continuousStrip.currentState?.reportPosition();
+    _restoreReadingWord();
+    setState(() {});
+  }
+
+  void _onContinuousPosition(int page, double pageY) {
+    final pageChanged = _currentPage != page;
+    _onPageChangedFromScroll(page - 1);
+    if (pageChanged) {
+      _settleOnPage(page);
+      setState(() {});
+    }
+    final qvp = MushafProvider.instance.getCachedPage(page);
+    if (qvp == null || qvp.isDisposed || qvp.currentLayout?.reflowed != true)
+      return;
+    final slots = qvp.currentLayout!.slots;
+    int? lastWord;
+    for (var row = 0; row < slots.length; row++) {
+      final words = qvp.layoutRowWords(row);
+      if (words.isEmpty) continue;
+      lastWord = words.first;
+      if (slots[row].$2 >= pageY) break;
+    }
+    if (lastWord != null)
+      unawaited(_app.saveContinuousPosition(page, lastWord));
+  }
+
+  void _scheduleContinuousFollow() {
+    if (!_continuous || _followScheduled) return;
+    _followScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _followScheduled = false;
+      if (!mounted ||
+          !_continuous ||
+          MushafProvider.instance.isPageScrolling.value ||
+          AppModalRouteObserver.instance.isModalOpen)
+        return;
+      final provider = MushafProvider.instance;
+      final restore = _restoreWord;
+      final coord = widget.controller.activeAyahCoordinate;
+      final lead = coord == null
+          ? null
+          : widget.controller.activeLeadWord(
+              coord.$1,
+              coord.$2,
+              isRecording: _isRecording,
+            );
+      if (restore == null && lead == null) return;
+      for (final pageNumber in [
+        _currentPage,
+        if (restore == null) ...[_currentPage + 1, _currentPage - 1],
+      ]) {
+        final page = provider.getCachedPage(pageNumber);
+        final layout = page?.currentLayout;
+        if (page == null || layout == null || !layout.reflowed) continue;
+        final target =
+            restore ??
+            page.words
+                .where(
+                  (word) =>
+                      word.surah == coord!.$1 &&
+                      word.ayah == coord.$2 &&
+                      word.word == lead! + 1,
+                )
+                .firstOrNull
+                ?.index;
+        if (target == null || target >= page.words.length) continue;
+        final row = page.layoutWordRow(target);
+        if (row == null || row >= layout.slots.length) continue;
+        final (top, bottom) = layout.slots[row];
+        if (_continuousStrip.currentState?.reveal(
+              pageNumber,
+              restore == null ? (top + bottom) / 2 : top,
+              align: restore != null,
+            ) ==
+            true) {
+          _restoreWord = null;
+          return;
+        }
+      }
+    });
+    WidgetsBinding.instance.ensureVisualUpdate();
+  }
+
   void _onModalStateChanged() {
     if (!mounted) return;
     if (!AppModalRouteObserver.instance.isModalOpen) {
@@ -191,6 +310,7 @@ class _MushafViewState extends State<MushafView> {
         _syncVisuals();
         _notifyUnderlayIfRelevant();
       }
+      _scheduleContinuousFollow();
     }
   }
 
@@ -211,6 +331,8 @@ class _MushafViewState extends State<MushafView> {
     app.currentMushafPage.removeListener(_onExternalPageChanged);
     app.blurModeNotifier.removeListener(_onVisualSettingsChanged);
     app.modeNotifier.removeListener(_onVisualSettingsChanged);
+    app.continuousReading.removeListener(_onReadingModeChanged);
+    app.readingTextSize.removeListener(_onReadingSizeChanged);
     _focusNode.dispose();
     super.dispose();
   }
@@ -237,6 +359,7 @@ class _MushafViewState extends State<MushafView> {
 
     _syncVisuals();
     _notifyUnderlayIfRelevant(surah: activeSurah, ayah: activeAyah, rev: rev);
+    _scheduleContinuousFollow();
   }
 
   void _onExternalPageChanged() {
@@ -262,6 +385,10 @@ class _MushafViewState extends State<MushafView> {
     }
     final targetPage = provider.getPageForAyah(surah, ayah);
     if (targetPage == null || targetPage == _currentPage) return;
+    if (_continuous && (_currentPage - targetPage).abs() == 1) {
+      _scheduleContinuousFollow();
+      return;
+    }
     _goToPage(targetPage);
   }
 
@@ -322,6 +449,14 @@ class _MushafViewState extends State<MushafView> {
     _currentPage = clamped;
     if (AppState.instance.currentMushafPage.value != clamped) {
       AppState.instance.currentMushafPage.value = clamped;
+    }
+    if (_continuous) {
+      _restoreWord = null;
+      _continuousStrip.currentState?.goToPage(clamped);
+      _settleOnPage(clamped);
+      setState(() {});
+      _scheduleContinuousFollow();
+      return;
     }
     MushafProvider.instance.preloadAdjacentPages(
       clamped,
@@ -431,11 +566,14 @@ class _MushafViewState extends State<MushafView> {
     _overlayRepaintTrigger.value++;
     if (mounted) {
       setState(() {});
-      MushafProvider.instance.preloadAdjacentPages(_currentPage);
+      if (!_continuous) {
+        MushafProvider.instance.preloadAdjacentPages(_currentPage);
+      }
     }
   }
 
   void _syncVisuals() {
+    if (_continuous) return;
     final page = _currentPageObject;
     if (page == null || page.isDisposed || !mounted) return;
 
@@ -448,19 +586,7 @@ class _MushafViewState extends State<MushafView> {
 
     if (hiddenFrom == null && !_hasMasks) return;
 
-    final int wordCount = page.words.length;
-    final List<int> hiddenWords = [];
-
-    for (int i = 0; i < wordCount; i++) {
-      final w = page.words[i];
-      if (hiddenFrom case (final surah, final ayah, final word)) {
-        if (w.surah > surah ||
-            (w.surah == surah &&
-                (w.ayah > ayah || (w.ayah == ayah && w.word > word)))) {
-          hiddenWords.add(i);
-        }
-      }
-    }
+    final hiddenWords = _hiddenWordsOnPage(page, hiddenFrom);
 
     // Hifz Concealing masks (Native vector invisible ink)
     if (hiddenWords.isNotEmpty) {
@@ -522,6 +648,39 @@ class _MushafViewState extends State<MushafView> {
         : (safeTop > 0 ? safeTop + 4.0 : 8.0);
     final double bottomPadding =
         safeBottom + (widget.embedded ? 0 : ReaderChrome.mushafBottomInset);
+
+    if (_continuous) {
+      return Padding(
+        padding: EdgeInsets.only(top: topPadding, bottom: bottomPadding),
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 720),
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final width = constraints.maxWidth;
+                if (_continuousWidth != null &&
+                    width != _continuousWidth &&
+                    !_isRecording) {
+                  _restoreReadingWord();
+                }
+                _continuousWidth = width;
+                return ContinuousPageStrip(
+                  key: _continuousStrip,
+                  initialPage: _currentPage,
+                  pageCount: QuranMetadata.maxPage,
+                  buildPage: (page) => _buildPageItem(context, page),
+                  onPosition: _onContinuousPosition,
+                  onScrolling: (scrolling) {
+                    MushafProvider.instance.isPageScrolling.value = scrolling;
+                    if (!scrolling) _scheduleContinuousFollow();
+                  },
+                );
+              },
+            ),
+          ),
+        ),
+      );
+    }
 
     return Directionality(
       textDirection: TextDirection.rtl,
@@ -624,6 +783,8 @@ class _MushafViewState extends State<MushafView> {
     return _MushafPageItem(
       key: ValueKey<int>(pageNum),
       pageNum: pageNum,
+      readingSize: _continuous ? _app.readingTextSize.value : null,
+      onReflowReady: _scheduleContinuousFollow,
       isCurrent: pageNum == _currentPage,
       controller: widget.controller,
       isRecording: widget.isRecording,
@@ -646,6 +807,8 @@ class _MushafViewState extends State<MushafView> {
 /// eliminating race conditions, dropped rebuilds, and stuck blank white pages.
 class _MushafPageItem extends StatefulWidget {
   final int pageNum;
+  final int? readingSize;
+  final VoidCallback onReflowReady;
   final bool isCurrent;
   final HighlightingController controller;
   final bool isRecording;
@@ -660,6 +823,8 @@ class _MushafPageItem extends StatefulWidget {
   const _MushafPageItem({
     super.key,
     required this.pageNum,
+    this.readingSize,
+    required this.onReflowReady,
     required this.isCurrent,
     required this.controller,
     required this.isRecording,
@@ -676,7 +841,7 @@ class _MushafPageItem extends StatefulWidget {
 }
 
 class _MushafPageItemState extends State<_MushafPageItem>
-    with AutomaticKeepAliveClientMixin {
+    with AutomaticKeepAliveClientMixin, SingleTickerProviderStateMixin {
   QvpPage? _page;
   bool _showedPlaceholder = false;
   int _loadGen = 0;
@@ -684,9 +849,16 @@ class _MushafPageItemState extends State<_MushafPageItem>
   late final QvpViewController _pageViewCtrl = QvpViewController();
   late Listenable _underlayListenable;
   late Listenable _overlayListenable;
+  late final _bandMotion = TrackingBandMotion(this);
+  final _readerViewKey = GlobalKey<QvpPageViewState>();
+  (QvpPage, double, int)? _reflowRequest;
+  (QvpPage, double, int)? _readyReflow;
+  double _reflowHeight = 0;
+  (QvpPage, (int, int, int)?)? _readingMask;
 
   @override
   bool get wantKeepAlive {
+    if (widget.readingSize != null) return false;
     final cur = AppState.instance.currentMushafPage.value;
     return (widget.pageNum - cur).abs() <= 2;
   }
@@ -696,6 +868,7 @@ class _MushafPageItemState extends State<_MushafPageItem>
     super.initState();
     _rebuildMergedListenables();
     AppState.instance.currentMushafPage.addListener(_onPageWindowChanged);
+    widget.underlayRepaintListenable.addListener(_syncReadingMask);
     _resolvePage();
   }
 
@@ -703,6 +876,8 @@ class _MushafPageItemState extends State<_MushafPageItem>
     _underlayListenable = Listenable.merge([
       widget.underlayRepaintListenable,
       _pageViewCtrl,
+      widget.controller.cursorDiscontinuity,
+      _bandMotion,
     ]);
     _overlayListenable = Listenable.merge([
       widget.overlayRepaintListenable,
@@ -718,8 +893,11 @@ class _MushafPageItemState extends State<_MushafPageItem>
 
   @override
   void dispose() {
+    widget.underlayRepaintListenable.removeListener(_syncReadingMask);
+    _clearReadingMask();
     AppState.instance.currentMushafPage.removeListener(_onPageWindowChanged);
     _pageViewCtrl.dispose();
+    _bandMotion.dispose();
     super.dispose();
   }
 
@@ -731,6 +909,11 @@ class _MushafPageItemState extends State<_MushafPageItem>
         oldWidget.overlayRepaintListenable != widget.overlayRepaintListenable ||
         oldWidget.controller != widget.controller) {
       _rebuildMergedListenables();
+    }
+    if (oldWidget.underlayRepaintListenable !=
+        widget.underlayRepaintListenable) {
+      oldWidget.underlayRepaintListenable.removeListener(_syncReadingMask);
+      widget.underlayRepaintListenable.addListener(_syncReadingMask);
     }
     if (oldWidget.pageNum != widget.pageNum) {
       _showedPlaceholder = false;
@@ -744,6 +927,7 @@ class _MushafPageItemState extends State<_MushafPageItem>
   }
 
   void _resolvePage({bool retry = false}) {
+    _clearReadingMask();
     _loadFailed = false;
     final int requested = widget.pageNum;
     final cached = MushafProvider.instance.getCachedPage(requested);
@@ -771,6 +955,99 @@ class _MushafPageItemState extends State<_MushafPageItem>
   @override
   Widget build(BuildContext context) {
     super.build(context);
+    final size = widget.readingSize;
+    if (size != null) {
+      return LayoutBuilder(
+        builder: (context, constraints) {
+          final width = constraints.maxWidth;
+          final page = _page;
+          if (page == null || page.isDisposed) {
+            return SizedBox(height: width * 1.4, child: _buildPage(context));
+          }
+          final layout = _ContinuousViewLayout(width * 1.5);
+          _prepareReflow(page, layout, width, size);
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              SizedBox(
+                height: _reflowHeight,
+                child: _buildPage(context, readingLayout: layout),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: AppState.instance.colors.surfaceHigh,
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 4),
+                    child: Text(
+                      AppState.instance.isArabic
+                          ? 'صفحة ${widget.pageNum}'
+                          : 'Page ${widget.pageNum}',
+                      textAlign: TextAlign.center,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          );
+        },
+      );
+    }
+    return _buildPage(context);
+  }
+
+  void _prepareReflow(
+    QvpPage page,
+    _ContinuousViewLayout layout,
+    double width,
+    int step,
+  ) {
+    final request = (page, width, step);
+    if (request == _reflowRequest) return;
+    _reflowRequest = request;
+    final spec = page.zoomSpec(layout.toSpec(width, 0), QvpZoom(step: step));
+    _reflowHeight = page.layout(spec).contentH.ceilToDouble();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || page.isDisposed || request != _reflowRequest) return;
+      _readerViewKey.currentState?.zoomToStep(step);
+      // The strip owns vertical positioning. Do not retain the QVP zoom
+      // control's pan, which anchors a word inside a fixed viewport.
+      _pageViewCtrl.set(scale: 1, offsetX: 0, offsetY: 0);
+      final height = page.currentLayout?.contentH.ceilToDouble();
+      _syncReadingMask();
+      setState(() {
+        _readyReflow = request;
+        if (height != null && height > 0) _reflowHeight = height;
+      });
+      widget.onReflowReady();
+    });
+  }
+
+  void _clearReadingMask() {
+    final mask = _readingMask;
+    if (mask != null && mask.$2 != null && !mask.$1.isDisposed)
+      mask.$1.unmask();
+    _readingMask = null;
+  }
+
+  void _syncReadingMask() {
+    final page = _page;
+    if (widget.readingSize == null || page == null || page.isDisposed) return;
+    final hiddenFrom = AppState.instance.isBlurMode
+        ? widget.controller.nextUnrecitedWord
+        : null;
+    if (_readingMask == (page, hiddenFrom)) return;
+    _clearReadingMask();
+    _readingMask = (page, hiddenFrom);
+    if (hiddenFrom == null) return;
+    final hidden = _hiddenWordsOnPage(page, hiddenFrom);
+    if (hidden.isNotEmpty) page.mask(T.words(hidden), 'hide');
+  }
+
+  Widget _buildPage(BuildContext context, {QvpViewLayout? readingLayout}) {
     var page = _page;
     if (page == null || page.isDisposed) {
       final cached = MushafProvider.instance.getCachedPage(widget.pageNum);
@@ -814,12 +1091,29 @@ class _MushafPageItemState extends State<_MushafPageItem>
           child: IgnorePointer(
             child: RepaintBoundary(
               child: CustomPaint(
+                painter: _MushafSurahFramesPainter(
+                  page,
+                  _pageViewCtrl,
+                  continuous: readingLayout != null,
+                ),
+              ),
+            ),
+          ),
+        ),
+        Positioned.fill(
+          child: IgnorePointer(
+            child: RepaintBoundary(
+              child: CustomPaint(
                 painter: _MushafUnderlayPainter(
                   page: page,
                   viewCtrl: _pageViewCtrl,
                   controller: widget.controller,
                   isRecording: widget.isRecording,
                   isRecordingListenable: widget.isRecordingListenable,
+                  motion: _bandMotion,
+                  animate:
+                      widget.isCurrent &&
+                      !MediaQuery.disableAnimationsOf(context),
                   repaint: _underlayListenable,
                 ),
               ),
@@ -827,11 +1121,12 @@ class _MushafPageItemState extends State<_MushafPageItem>
           ),
         ),
         QvpPageView(
+          key: readingLayout == null ? null : _readerViewKey,
           page: page,
           controller: _pageViewCtrl,
           panZoomEnabled: false,
           selectionEnabled: false,
-          layout: MushafProvider.layoutFor(page),
+          layout: readingLayout ?? MushafProvider.layoutFor(page),
           hitMaxDistance: 28.0,
           paper: null,
           paperShadow: false,
@@ -852,6 +1147,9 @@ class _MushafPageItemState extends State<_MushafPageItem>
         ),
       ],
     );
+    if (readingLayout != null && _readyReflow != _reflowRequest) {
+      return Opacity(opacity: 0, child: content);
+    }
     if (startupPage) {
       final paintedPage = page;
       // The HTML splash already covers this first frame; paint the page at
@@ -871,6 +1169,38 @@ class _MushafPageItemState extends State<_MushafPageItem>
         ? MushafPageReveal(key: ObjectKey(page), child: content)
         : content;
   }
+}
+
+List<int> _hiddenWordsOnPage(QvpPage page, (int, int, int)? boundary) {
+  if (boundary == null) return const [];
+  return [
+    for (final word in page.words)
+      if (HighlightingController.compareWords((
+            word.surah,
+            word.ayah,
+            word.word - 1,
+          ), boundary) >=
+          0)
+        word.index,
+  ];
+}
+
+class _ContinuousViewLayout extends QvpViewLayout {
+  const _ContinuousViewLayout(this.referenceHeight)
+    : super(
+        padTop: 12,
+        padBottom: 8,
+        padSide: 16,
+        lineSpacing: 1.2,
+        surahFrames: false,
+      );
+
+  final double referenceHeight;
+
+  @override
+  QvpLayoutSpec toSpec(double viewportW, double viewportH) => super
+      .toSpec(viewportW, referenceHeight)
+      .copyWith(reflow: const QvpReflowSpec(fill: 'justified'));
 }
 
 ({double scale, double offsetX, double offsetY}) _resolveMushafTransform(
@@ -896,6 +1226,8 @@ class _MushafUnderlayPainter extends CustomPainter {
   final HighlightingController controller;
   final bool isRecording;
   final ValueListenable<bool>? isRecordingListenable;
+  final TrackingBandMotion motion;
+  final bool animate;
 
   _MushafUnderlayPainter({
     required this.page,
@@ -903,12 +1235,17 @@ class _MushafUnderlayPainter extends CustomPainter {
     required this.controller,
     required this.isRecording,
     this.isRecordingListenable,
+    required this.motion,
+    required this.animate,
     required Listenable repaint,
   }) : super(repaint: repaint);
 
   @override
   void paint(Canvas canvas, Size size) {
-    if (page.isDisposed) return;
+    if (page.isDisposed) {
+      motion.setTarget(null, epoch: page, animate: false);
+      return;
+    }
     final transform = _resolveMushafTransform(page, viewCtrl);
 
     canvas.save();
@@ -916,7 +1253,6 @@ class _MushafUnderlayPainter extends CustomPainter {
     canvas.scale(transform.scale);
     try {
       final app = AppState.instance;
-      MushafOverlays.paintReaderSurahFrames(canvas, page);
       MushafOverlays.paintAyahHighlights(
         canvas,
         page,
@@ -924,6 +1260,8 @@ class _MushafUnderlayPainter extends CustomPainter {
         controller: controller,
         app: app,
         isRecording: isRecordingListenable?.value ?? isRecording,
+        motion: motion,
+        animate: animate,
       );
     } finally {
       canvas.restore();
@@ -933,8 +1271,64 @@ class _MushafUnderlayPainter extends CustomPainter {
   @override
   bool shouldRepaint(_MushafUnderlayPainter oldDelegate) =>
       oldDelegate.page != page ||
+      oldDelegate.controller != controller ||
+      oldDelegate.animate != animate ||
       oldDelegate.isRecording != isRecording ||
       oldDelegate.isRecordingListenable != isRecordingListenable;
+}
+
+class _MushafSurahFramesPainter extends CustomPainter {
+  _MushafSurahFramesPainter(
+    this.page,
+    this.viewCtrl, {
+    required this.continuous,
+  }) : super(repaint: viewCtrl);
+
+  final QvpPage page;
+  final QvpViewController viewCtrl;
+  final bool continuous;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (page.isDisposed) return;
+    final transform = _resolveMushafTransform(page, viewCtrl);
+    canvas.save();
+    canvas.translate(transform.offsetX, transform.offsetY);
+    canvas.scale(transform.scale);
+    try {
+      if (continuous) {
+        final fill = Paint()..color = AppState.instance.colors.surfaceHigh;
+        for (final header in page.surahHeadersView()) {
+          final title = Rect.fromLTRB(
+            header.titleX0,
+            header.titleY0,
+            header.titleX1,
+            header.titleY1,
+          );
+          if (!title.isEmpty) {
+            final capsule = title.inflate(7);
+            canvas.drawRRect(
+              RRect.fromRectAndRadius(
+                capsule,
+                Radius.circular(capsule.height / 2),
+              ),
+              fill,
+            );
+          }
+        }
+      } else {
+        MushafOverlays.paintReaderSurahFrames(canvas, page);
+      }
+    } finally {
+      canvas.restore();
+    }
+  }
+
+  @override
+  bool shouldRepaint(_MushafSurahFramesPainter oldDelegate) =>
+      oldDelegate.page != page ||
+      oldDelegate.viewCtrl != viewCtrl ||
+      oldDelegate.continuous != continuous;
 }
 
 class _MushafOverlayPainter extends CustomPainter {

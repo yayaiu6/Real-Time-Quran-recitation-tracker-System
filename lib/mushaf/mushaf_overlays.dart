@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'tracking_band_motion.dart';
 import 'package:flutter/material.dart';
 import 'package:qvp_flutter/qvp_flutter.dart';
 import '../core/app_state.dart';
@@ -114,6 +115,8 @@ class MushafOverlays {
     required HighlightingController controller,
     required AppState app,
     required bool isRecording,
+    required TrackingBandMotion motion,
+    required bool animate,
   }) {
     if (page.isDisposed) return;
 
@@ -122,138 +125,69 @@ class MushafOverlays {
     final int activeSurah = coord?.$1 ?? 0;
     final int activeAyah = coord?.$2 ?? 0;
 
-    if (activeSurah == 0 || activeAyah == 0) return;
+    final epoch = (
+      page,
+      layout,
+      controller,
+      controller.cursorDiscontinuity.value,
+    );
+    if (activeSurah == 0 || activeAyah == 0) {
+      motion.setTarget(null, epoch: epoch, animate: false);
+      return;
+    }
 
     final cache = _getLayoutCache(page, layout);
-    final wordsByAyah = cache.wordsByAyah;
-    final activeWords = wordsByAyah[(activeSurah, activeAyah)];
-    if (activeWords == null || activeWords.isEmpty) return;
-
     final palette = QuranHighlightPalette.fromTheme(colors: app.colors);
-
-    // 2. Resolve Active / Waited Lead Word on this page with zero FFI calls.
-    int? activeWordPageIdx;
     final leadW0 = controller.activeLeadWord(
       activeSurah,
       activeAyah,
       isRecording: isRecording,
     );
-    if (leadW0 != null) {
-      final targetWord1Based = leadW0 + 1;
-      for (final w in activeWords) {
-        if (w.word == targetWord1Based) {
-          activeWordPageIdx = w.index;
-          break;
-        }
-      }
-    }
-
-    // 3. Render continuous line boxes for the active ayah:
-    // - Waited word has leadWordBand.
-    // - All other words of the active ayah have activeAyahBand.
-    // - Evaluated words do NOT have green/yellow/red background bands.
     final lines = cache.lineGeometriesFor(page, activeSurah, activeAyah);
-    if (lines.isEmpty) return;
-
+    TrackingBandTarget? target;
+    _highlightFillPaint.color = palette.activeAyahBand;
     for (final line in lines) {
-      final rects = line.wordRects;
-      final k = rects.length;
-      if (k == 0) continue;
-
-      // Fast path: if the awaited word is not on this line, draw the entire ayah line in 1 call.
-      int activeWordIdx = -1;
-      if (activeWordPageIdx != null) {
-        for (var j = 0; j < k; j++) {
-          if (rects[j].word.index == activeWordPageIdx) {
-            activeWordIdx = j;
-            break;
-          }
-        }
-      }
-
-      if (activeWordIdx == -1) {
-        _highlightFillPaint.color = palette.activeAyahBand;
-        canvas.drawRRect(line.outerRRect, _highlightFillPaint);
-        continue;
-      }
-
-      // The awaited word is on this line: render split runs with zero overlap and zero gap.
-      final top = line.outerRRect.top;
-      final bottom = line.outerRRect.bottom;
-      final left = line.outerRRect.left;
-      final right = line.outerRRect.right;
-
-      if (k == 1) {
-        _highlightFillPaint.color = palette.leadWordBand;
-        canvas.drawRRect(line.outerRRect, _highlightFillPaint);
-      } else if (activeWordIdx == 0) {
-        final splitX = rects[0].rect.left;
-        _highlightFillPaint.color = palette.leadWordBand;
-        canvas.drawRRect(
-          RRect.fromRectAndCorners(
-            Rect.fromLTRB(splitX, top, right, bottom),
-            topRight: _highlightCornerRadius,
-            bottomRight: _highlightCornerRadius,
+      canvas.drawRRect(line.outerRRect, _highlightFillPaint);
+      if (leadW0 == null || target != null) continue;
+      for (var i = 0; i < line.wordRects.length; i++) {
+        final entry = line.wordRects[i];
+        if (entry.word.word != leadW0 + 1) continue;
+        final left = i == line.wordRects.length - 1
+            ? _highlightCornerRadius
+            : Radius.zero;
+        final right = i == 0 ? _highlightCornerRadius : Radius.zero;
+        target = (
+          wordIndex: entry.word.index,
+          line: line.row,
+          ayah: (activeSurah, activeAyah),
+          box: RRect.fromRectAndCorners(
+            entry.rect,
+            topLeft: left,
+            bottomLeft: left,
+            topRight: right,
+            bottomRight: right,
           ),
-          _highlightFillPaint,
         );
-        _highlightFillPaint.color = palette.activeAyahBand;
-        canvas.drawRRect(
-          RRect.fromRectAndCorners(
-            Rect.fromLTRB(left, top, splitX, bottom),
-            topLeft: _highlightCornerRadius,
-            bottomLeft: _highlightCornerRadius,
-          ),
-          _highlightFillPaint,
-        );
-      } else if (activeWordIdx == k - 1) {
-        final splitX = rects[k - 1].rect.right;
-        _highlightFillPaint.color = palette.activeAyahBand;
-        canvas.drawRRect(
-          RRect.fromRectAndCorners(
-            Rect.fromLTRB(splitX, top, right, bottom),
-            topRight: _highlightCornerRadius,
-            bottomRight: _highlightCornerRadius,
-          ),
-          _highlightFillPaint,
-        );
-        _highlightFillPaint.color = palette.leadWordBand;
-        canvas.drawRRect(
-          RRect.fromRectAndCorners(
-            Rect.fromLTRB(left, top, splitX, bottom),
-            topLeft: _highlightCornerRadius,
-            bottomLeft: _highlightCornerRadius,
-          ),
-          _highlightFillPaint,
-        );
-      } else {
-        final splitRight = rects[activeWordIdx].rect.right;
-        final splitLeft = rects[activeWordIdx].rect.left;
-        _highlightFillPaint.color = palette.activeAyahBand;
-        canvas.drawRRect(
-          RRect.fromRectAndCorners(
-            Rect.fromLTRB(splitRight, top, right, bottom),
-            topRight: _highlightCornerRadius,
-            bottomRight: _highlightCornerRadius,
-          ),
-          _highlightFillPaint,
-        );
-        _highlightFillPaint.color = palette.leadWordBand;
-        canvas.drawRect(
-          Rect.fromLTRB(splitLeft, top, splitRight, bottom),
-          _highlightFillPaint,
-        );
-        _highlightFillPaint.color = palette.activeAyahBand;
-        canvas.drawRRect(
-          RRect.fromRectAndCorners(
-            Rect.fromLTRB(left, top, splitLeft, bottom),
-            topLeft: _highlightCornerRadius,
-            bottomLeft: _highlightCornerRadius,
-          ),
-          _highlightFillPaint,
-        );
+        break;
       }
     }
+    motion.setTarget(target, epoch: epoch, animate: animate);
+
+    void paintBand(TrackingBandTarget? band, double opacity) {
+      if (band == null || opacity == 0) return;
+      final lead = palette.leadWordBand;
+      final base = band.ayah == (activeSurah, activeAyah)
+          ? palette.activeAyahBand.a
+          : 0.0;
+      // Source-over alpha needed to reproduce the original lead color over
+      // the ayah band, rather than stacking two full-strength gray fills.
+      _highlightFillPaint.color = lead.withValues(
+        alpha: (lead.a - base) / (1 - base) * opacity,
+      );
+      canvas.drawRRect(band.box, _highlightFillPaint);
+    }
+
+    paintBand(motion.current, motion.currentOpacity);
   }
 
   /// Single-pass overlay: Paints colored vector glyphs directly over base ink
@@ -348,10 +282,12 @@ class MushafOverlays {
 }
 
 class _LineHighlightGeometry {
+  final int row;
   final RRect outerRRect;
   final List<({QvpWordInfo word, Rect rect})> wordRects;
 
   const _LineHighlightGeometry({
+    required this.row,
     required this.outerRRect,
     required this.wordRects,
   });
@@ -415,12 +351,22 @@ class _PageWordLayoutCache {
     }
 
     final byLine = <int, List<QvpWordInfo>>{};
-    for (final w in ayahWords) {
-      (byLine[w.line] ??= []).add(w);
+    if (layout?.reflowed == true) {
+      // A reflowed layout places words on its own rows; an unplaced word has no
+      // row, and falling back to its printed line would collide with row keys.
+      for (final w in ayahWords) {
+        final row = page.layoutWordRow(w.index);
+        if (row != null) (byLine[row] ??= []).add(w);
+      }
+    } else {
+      for (final w in ayahWords) {
+        (byLine[w.line] ??= []).add(w);
+      }
     }
 
     final list = <_LineHighlightGeometry>[];
-    for (final lineWords in byLine.values) {
+    for (final entry in byLine.entries) {
+      final lineWords = entry.value;
       if (lineWords.isEmpty) continue;
       if (lineWords.length > 1) {
         lineWords.sort((w1, w2) => w1.word.compareTo(w2.word));
@@ -474,7 +420,11 @@ class _PageWordLayoutCache {
       }
 
       list.add(
-        _LineHighlightGeometry(outerRRect: outerRRect, wordRects: rects),
+        _LineHighlightGeometry(
+          row: entry.key,
+          outerRRect: outerRRect,
+          wordRects: rects,
+        ),
       );
     }
 
